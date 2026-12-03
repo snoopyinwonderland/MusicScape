@@ -39,6 +39,7 @@ export interface MusicMatch {
 
 export interface AnalyzeResponse {
   request_id: string;
+  preview_data_url: string;
   photo_contour: Contour;
   reference_contour?: Contour | null;
   fused_contour: Contour;

@@ -12,7 +12,7 @@ from app.music.catalog import MelodyCatalog
 from app.music.matcher import match
 from app.pipeline.alignment import align, fuse
 from app.pipeline.features import contour_to_query
-from app.pipeline.preprocess import load_image
+from app.pipeline.preprocess import load_image, preview_data_url
 from app.pipeline.reference import get_reference_provider
 from app.pipeline.reference.horizon import column_azimuths
 from app.pipeline.segmentation import get_segmenter
@@ -38,7 +38,7 @@ def run_analysis(
         timings[name] = round((time.perf_counter() - t0) * 1000, 1)
 
     with timed("preprocess"):
-        prepared = load_image(data, settings.max_image_side, meta.hfov_deg)
+        prepared = load_image(data, settings.max_image_side, meta.hfov_deg, meta.roll_deg)
 
     with timed("segmentation"):
         seg = get_segmenter(
@@ -104,6 +104,7 @@ def run_analysis(
     az_end = float(azimuths[-1]) if azimuths is not None else None
     return AnalyzeResponse(
         request_id=uuid.uuid4().hex,
+        preview_data_url=preview_data_url(prepared.rgb),
         photo_contour=Contour(samples=to_optional_list(photo), azimuth_start_deg=az_start,
                               azimuth_end_deg=az_end),
         reference_contour=(

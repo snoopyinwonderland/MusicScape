@@ -16,7 +16,7 @@ class CaptureMeta(BaseModel):
     heading_deg: float | None = Field(default=None, ge=0, lt=360)
     # Camera tilt. pitch > 0 = looking up.
     pitch_deg: float | None = None
-    roll_deg: float | None = None
+    roll_deg: float | None = Field(default=None, allow_inf_nan=False)
     # Horizontal field of view. Falls back to EXIF focal length, then a default.
     hfov_deg: float | None = Field(default=None, gt=0, lt=180)
     captured_at: datetime | None = None
@@ -64,6 +64,7 @@ class MusicMatch(BaseModel):
 
 class AnalyzeResponse(BaseModel):
     request_id: str
+    preview_data_url: str  # JPEG of the exact frame used for all normalized coordinates
     photo_contour: Contour
     reference_contour: Contour | None = None
     fused_contour: Contour

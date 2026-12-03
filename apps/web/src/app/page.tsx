@@ -65,7 +65,7 @@ export default function Home() {
           사진 찍기 / 선택
           <input
             type="file"
-            accept="image/*"
+            accept="image/*,.heic,.heif"
             capture="environment"
             hidden
             disabled={busy}
@@ -107,7 +107,7 @@ export default function Home() {
 
       {imageUrl && (
         <ContourOverlay
-          imageUrl={imageUrl}
+          imageUrl={result?.preview_data_url ?? imageUrl}
           ranges={ranges}
           onChange={setRanges}
           editable={!!result && !busy}

@@ -1,6 +1,6 @@
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Response, UploadFile
 from pydantic import ValidationError
 
 from app.config import Settings, get_settings
@@ -34,7 +34,8 @@ def list_tracks(catalog: Annotated[MelodyCatalog, Depends(get_catalog)]) -> list
 
 @router.post("/analyze", response_model=AnalyzeResponse)
 async def analyze(
-    image: Annotated[UploadFile, File(description="Landscape photo (JPEG/PNG/HEIC→JPEG)")],
+    response: Response,
+    image: Annotated[UploadFile, File(description="Landscape photo (JPEG/PNG/HEIC)")],
     meta: Annotated[str, Form(description="CaptureMeta as a JSON string")],
     settings: Annotated[Settings, Depends(get_settings)],
     catalog: Annotated[MelodyCatalog, Depends(get_catalog)],
@@ -52,4 +53,5 @@ async def analyze(
         raise HTTPException(status_code=400, detail="Empty image")
 
     # TODO(codex): run in a threadpool / worker queue once real models make this slow.
+    response.headers["Cache-Control"] = "no-store"
     return run_analysis(data, capture, settings, catalog)
