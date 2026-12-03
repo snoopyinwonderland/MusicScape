@@ -33,8 +33,9 @@ def viewpoint(
 ) -> ViewpointResponse:
     az = column_azimuths(request.heading_deg, request.hfov_deg, settings.contour_samples)
     position = CaptureMeta(lat=request.lat, lon=request.lon, heading_deg=request.heading_deg)
-    angles = provider.horizon_profile(position, az, request.eye_height_m)
-    warnings: list[str] = []
+    profile = provider.horizon_profile(position, az, request.eye_height_m)
+    angles = profile.angles
+    warnings = list(profile.warnings)
     matches = []
     if angles is None:
         warnings.append("reference_unavailable: 기준 지평선 데이터가 없습니다.")
@@ -57,6 +58,7 @@ def viewpoint(
         span = np.ptp(values)
         display[finite] = (values - values.min()) / span if span > 0 else 0.5
     return ViewpointResponse(
+        ground_source=profile.ground_source,
         horizon=Contour(
             samples=to_optional_list(display), azimuth_start_deg=az[0], azimuth_end_deg=az[-1]
         ),
@@ -118,9 +120,12 @@ def _scan(
     source: MelodySource,
 ) -> ScanResponse:
     bearings = np.arange(0, 360, PANORAMA_STEP)
-    panorama = provider.horizon_profile(CaptureMeta(lat=lat, lon=lon, heading_deg=0), bearings)
+    profile = provider.horizon_profile(CaptureMeta(lat=lat, lon=lon, heading_deg=0), bearings)
+    panorama = profile.angles
     if panorama is None:
         return ScanResponse(
+            ground_source=profile.ground_source,
+            warnings=[*profile.warnings, "reference_unavailable"],
             panorama_deg=[None] * len(bearings), directions=[], best_heading_deg=None
         )
     queries, headings, turns = [], [], []
@@ -144,6 +149,8 @@ def _scan(
                 )
     directions = distinct_neighbors(directions, step)
     return ScanResponse(
+        ground_source=profile.ground_source,
+        warnings=list(profile.warnings),
         panorama_deg=to_optional_list(panorama),
         directions=directions,
         best_heading_deg=directions[0].heading_deg if directions else None,
