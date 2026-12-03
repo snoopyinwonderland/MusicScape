@@ -13,7 +13,12 @@ import { fromContour } from "@/lib/polyline";
 import { getPosition, readOrientation, requestOrientationPermission } from "@/lib/sensors";
 import type { AnalyzeResponse, CaptureMeta, ExcludedRange, MusicMatch, PolylinePoint } from "@/lib/types";
 
-const DEFAULT_SOUND: SoundSettings = { key: { tonic: 0, mode: "major" }, notes: 24, bpm: 100 };
+const DEFAULT_SOUND: SoundSettings = {
+  instrument: "piano",
+  key: { tonic: 0, mode: "major" },
+  notes: 24,
+  bpm: 100,
+};
 
 type Status = "idle" | "locating" | "analyzing" | "done" | "error";
 
@@ -47,6 +52,7 @@ export default function Home() {
   function startPlayback(id: string, events: NoteEvent[], overlay: (number | null)[] | null) {
     play(events, {
       bpm: sound.bpm,
+      instrument: sound.instrument,
       onProgress: setPlayhead,
       onEnd: () => {
         setPlaying(null);

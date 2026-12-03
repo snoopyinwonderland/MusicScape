@@ -162,15 +162,21 @@ uv run python scripts/build_shape_index.py --musicsearch K:/MusicSearch --licens
 
 ## 소리 (apps/web/src/lib/melody.ts, player.ts)
 
-악보를 그리지 않고 Web Audio로 바로 재생한다. 음색은 **피아노 샘플**이다.
+악보를 그리지 않고 Web Audio로 바로 재생한다. 악기는 **피아노(기본), 뮤직박스, 첼로** 중에서 고른다.
+고른 악기는 스카이라인과 매칭 구간 재생 모두에 쓰인다.
 
-- `apps/web/public/samples/piano/<midi>.mp3`: A0–C8, 단3도 간격 30개, 약 0.65MB.
-  FluidR3_GM(Frank Wen), gleitz/midi-js-soundfonts 렌더링, **CC BY 3.0**.
-  MusicSearch의 `public/samples/piano/`를 그대로 복사했다.
-  출처는 `public/samples/README.md`와 화면 하단 문구에 남긴다(라이선스 조건).
-- 각 음은 가장 가까운 샘플(최대 1반음 차이)을 재생 속도로 조옮김해 낸다. 필요한 샘플만 첫 재생 때 받아 캐시한다.
-  음이 끝나면 0.18초 동안 줄어든다(페달 없이 건반을 뗀 느낌).
-  샘플을 못 받으면 삼각파 합성음으로 대신하고 콘솔에 경고를 남긴다.
+| 악기 | 샘플 (`apps/web/public/samples/<악기>/<midi>.mp3`) | 편한 음역(옥타브 이동 기준) | 음 끝 처리 |
+|---|---|---|---|
+| 피아노 | A0–C8, 30개, 656KB (MusicSearch에서 복사) | G3–E6 | 0.18초 줄어듦 |
+| 뮤직박스 | C4–A7, 16개, 239KB (gleitz/midi-js-soundfonts에서 내려받음) | C5–E7 | 샘플이 자연히 끝날 때까지 울림(최대 1.2초 더) |
+| 첼로 | C2–A5, 16개, 400KB (MusicSearch에서 복사) | G2–D5 | 0.12초 줄어듦 |
+
+- 모두 FluidR3_GM(Frank Wen), **CC BY 3.0**이다. 출처는 `public/samples/README.md`와 화면 문구에 남긴다(라이선스 조건).
+- 3반음 간격이라, 각 음은 가장 가까운 샘플(최대 1반음 차이)을 재생 속도로 조옮김해 낸다.
+  필요한 샘플만 첫 재생 때 받아 캐시한다.
+- 악기 음역에 맞추려고 선율 전체를 **옥타브 단위로만** 옮긴다(조성은 그대로).
+  예: 스카이라인 선율(C4 부근)은 첼로에서 한 옥타브 아래로, 뮤직박스에서 한 옥타브 위로 간다.
+- 샘플을 못 받으면 삼각파 합성음으로 대신하고 콘솔에 경고를 남긴다.
 
 - **내 스카이라인 듣기**: 윤곽에는 조성이 없으므로 사용자가 **으뜸음(12개)과 음계**를 고른다.
   음계는 장조, 단조, 장조 5음, 단조 5음이다. 기본값은 C장조, 24음, 100 BPM.

@@ -1,12 +1,14 @@
-// Piano playback with Web Audio. Samples: public/samples/piano/<midi>.mp3, one every three
-// semitones (FluidR3_GM, CC BY 3.0 — see public/samples/README.md). Each note plays the nearest
-// sample at a shifted rate. If samples cannot load, a simple synth tone is used instead.
+// Sampled playback with Web Audio. Samples: public/samples/<instrument>/<midi>.mp3, one every
+// three semitones (FluidR3_GM, CC BY 3.0 — see public/samples/README.md). Each note plays the
+// nearest sample at a shifted rate, after moving the melody by octaves into the instrument's
+// range. If samples cannot load, a simple synth tone is used instead.
 // Only one thing plays at a time; starting a new playback stops the previous one.
 import { midiToHz, type NoteEvent } from "./melody";
-import { nearestSample, sampleUrl } from "./samples";
+import { INSTRUMENTS, nearestSample, octaveShiftFor, sampleUrl, type Instrument, type InstrumentBank } from "./samples";
 
 export interface PlayOptions {
   bpm?: number;
+  instrument?: Instrument;
   /** Called every animation frame with playback position 0..1 (time-proportional). */
   onProgress?: (position: number) => void;
   onEnd?: () => void;
@@ -16,12 +18,9 @@ export interface Playback {
   stop: () => void;
 }
 
-/** Release after note-off, like lifting a key without pedal. */
-const RELEASE_S = 0.18;
-
 let context: AudioContext | null = null;
 let current: Playback | null = null;
-const buffers = new Map<number, Promise<AudioBuffer | null>>();
+const buffers = new Map<string, Promise<AudioBuffer | null>>();
 
 /** Must first be called from a user gesture (browsers block audio until then). */
 function audioContext(): AudioContext {
@@ -30,18 +29,19 @@ function audioContext(): AudioContext {
   return context;
 }
 
-function loadSample(ac: AudioContext, sample: number): Promise<AudioBuffer | null> {
-  let pending = buffers.get(sample);
+function loadSample(ac: AudioContext, instrument: Instrument, sample: number): Promise<AudioBuffer | null> {
+  const key = `${instrument}/${sample}`;
+  let pending = buffers.get(key);
   if (!pending) {
-    pending = fetch(sampleUrl(sample))
+    pending = fetch(sampleUrl(instrument, sample))
       .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(`HTTP ${r.status}`))))
       .then((data) => ac.decodeAudioData(data))
       .catch((err) => {
-        console.warn(`piano sample ${sample} unavailable, using synth`, err);
-        buffers.delete(sample); // retry next time
+        console.warn(`${key} sample unavailable, using synth`, err);
+        buffers.delete(key); // retry next time
         return null;
       });
-    buffers.set(sample, pending);
+    buffers.set(key, pending);
   }
   return pending;
 }
@@ -54,7 +54,7 @@ export function stopPlayback() {
 /** Schedule one note; returns the source node so it can be stopped early. */
 function scheduleNote(
   ac: AudioContext, out: AudioNode, midi: number, start: number, end: number,
-  buffer: AudioBuffer | null, sample: number,
+  buffer: AudioBuffer | null, sample: number, bank: InstrumentBank,
 ): AudioScheduledSourceNode {
   const env = ac.createGain();
   env.connect(out);
@@ -63,10 +63,14 @@ function scheduleNote(
     src.buffer = buffer;
     src.playbackRate.value = 2 ** ((midi - sample) / 12);
     env.gain.setValueAtTime(1, start);
-    env.gain.setTargetAtTime(0, end, RELEASE_S / 3);
+    const rate = src.playbackRate.value;
+    const natural = start + buffer.duration / rate;
+    // A music box tine rings on; piano and cello stop shortly after the written end.
+    const off = bank.ring ? Math.min(natural, end + bank.release) : end;
+    env.gain.setTargetAtTime(0, off, bank.release / 3);
     src.connect(env);
     src.start(start);
-    src.stop(end + RELEASE_S * 2);
+    src.stop(Math.min(natural, off + bank.release * 2));
     return src;
   }
   const osc = ac.createOscillator();
@@ -82,11 +86,16 @@ function scheduleNote(
   return osc;
 }
 
-export function play(events: NoteEvent[], { bpm = 100, onProgress, onEnd }: PlayOptions = {}): Playback {
+export function play(
+  input: NoteEvent[], { bpm = 100, instrument = "piano", onProgress, onEnd }: PlayOptions = {},
+): Playback {
   stopPlayback();
+  const bank = INSTRUMENTS[instrument];
+  const shift = octaveShiftFor(input.map((e) => e.midi), instrument);
+  const events = input.map((e) => ({ ...e, midi: e.midi + shift }));
   const ac = audioContext(); // created synchronously, inside the click
   const master = ac.createGain();
-  master.gain.value = 0.8;
+  master.gain.value = bank.gain;
   master.connect(ac.destination);
 
   let stopped = false;
@@ -114,19 +123,19 @@ export function play(events: NoteEvent[], { bpm = 100, onProgress, onEnd }: Play
   const playback: Playback = { stop: () => finish(false) };
   current = playback;
 
-  const samples = [...new Set(events.map((e) => nearestSample(e.midi)))];
+  const samples = [...new Set(events.map((e) => nearestSample(e.midi, instrument)))];
   onProgress?.(0);
-  void Promise.all(samples.map((s) => loadSample(ac, s))).then((loaded) => {
+  void Promise.all(samples.map((s) => loadSample(ac, instrument, s))).then((loaded) => {
     if (stopped) return;
     const bySample = new Map(samples.map((s, i) => [s, loaded[i]]));
     const secondsPerBeat = 60 / bpm;
     const t0 = ac.currentTime + 0.05;
     const totalBeats = events.reduce((end, e) => Math.max(end, e.start + e.duration), 0);
     sources = events.map((e) => {
-      const sample = nearestSample(e.midi);
+      const sample = nearestSample(e.midi, instrument);
       const start = t0 + e.start * secondsPerBeat;
       return scheduleNote(ac, master, e.midi, start, start + e.duration * secondsPerBeat,
-        bySample.get(sample) ?? null, sample);
+        bySample.get(sample) ?? null, sample, bank);
     });
 
     const tick = () => {

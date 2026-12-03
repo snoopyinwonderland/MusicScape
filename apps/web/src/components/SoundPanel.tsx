@@ -1,6 +1,8 @@
 import { MODE_LABELS, TONIC_NAMES, keyLabel, type Key, type Mode } from "@/lib/melody";
+import { INSTRUMENTS, type Instrument } from "@/lib/samples";
 
 export interface SoundSettings {
+  instrument: Instrument;
   key: Key;
   notes: number;
   bpm: number;
@@ -23,7 +25,7 @@ const NOTE_COUNTS = [16, 24, 32];
  * Matched melodies keep their original key; "1위 곡 조성으로" copies its estimated key here.
  */
 export function SoundPanel({ settings, onChange, playing, onToggle, disabled, suggestedKey }: Props) {
-  const { key, notes, bpm } = settings;
+  const { instrument, key, notes, bpm } = settings;
   const sameAsSuggested =
     suggestedKey && suggestedKey.tonic === key.tonic && suggestedKey.mode === key.mode;
 
@@ -37,8 +39,17 @@ export function SoundPanel({ settings, onChange, playing, onToggle, disabled, su
       </div>
       <p className="muted">
         윤곽에는 조성이 없어서 어떤 조로 들을지 정해야 합니다. 가장 낮은 곳이 으뜸음, 가장 높은 곳이
-        한 옥타브 반 위가 됩니다.
+        한 옥타브 반 위가 됩니다. 악기는 아래 곡 구간 듣기에도 적용되며, 악기 음역에 맞춰 옥타브만 옮깁니다.
       </p>
+      <div className="segmented instrument" role="radiogroup" aria-label="악기">
+        {(Object.keys(INSTRUMENTS) as Instrument[]).map((id) => (
+          <button key={id} type="button" role="radio" aria-checked={instrument === id}
+            aria-pressed={instrument === id}
+            onClick={() => onChange({ ...settings, instrument: id })}>
+            {INSTRUMENTS[id].label}
+          </button>
+        ))}
+      </div>
       <div className="sound-grid">
         <label>
           으뜸음
@@ -87,7 +98,7 @@ export function SoundPanel({ settings, onChange, playing, onToggle, disabled, su
         </button>
       )}
       <p className="credit">
-        피아노 음원: FluidR3_GM (Frank Wen),{" "}
+        악기 음원: FluidR3_GM (Frank Wen),{" "}
         <a href="https://creativecommons.org/licenses/by/3.0/" target="_blank" rel="noreferrer">CC BY 3.0</a>
       </p>
     </section>
