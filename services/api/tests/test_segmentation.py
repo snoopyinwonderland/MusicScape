@@ -1,5 +1,6 @@
 import os
-from unittest.mock import Mock
+import sys
+from unittest.mock import MagicMock, Mock
 
 import numpy as np
 import pytest
@@ -9,13 +10,19 @@ from app.pipeline.segmentation import SemanticSegmenter
 
 
 def test_label_mapping_and_empty_reserved_mask(monkeypatch):
-    labels = {0: "road", 1: "wall", 7: " Sky "}
-    classes = np.array([[7, 1], [0, 7]])
-    def predict(rgb):
-        return classes == module.sky_label_id(labels)
-
-    monkeypatch.setattr(module, "_predictor", lambda *args: predict)
-    seg = SemanticSegmenter().segment(np.zeros((2, 2, 3), dtype=np.uint8))
+    torch, transformers = MagicMock(), MagicMock()
+    monkeypatch.setitem(sys.modules, "torch", torch)
+    monkeypatch.setitem(sys.modules, "transformers", transformers)
+    model = transformers.AutoModelForSemanticSegmentation.from_pretrained().to().eval()
+    model.config.id2label = {0: "road", 1: "wall", 7: " Sky "}
+    model.return_value.logits.shape = (1, 8, 1, 1)
+    predicted = Mock()
+    predicted.cpu().numpy.return_value = np.array([[7, 1], [0, 7]])
+    resize = torch.nn.functional.interpolate
+    resize.return_value[0].max.return_value = (Mock(), predicted)
+    seg = SemanticSegmenter("fake-ade20k-map").segment(np.zeros((2, 2, 3), dtype=np.uint8))
+    assert not seg.model_unavailable
+    assert resize.call_args.kwargs["size"] == (2, 2)
     np.testing.assert_array_equal(seg.sky_mask, [[True, False], [False, True]])
     assert not seg.dynamic_mask.any()
 
