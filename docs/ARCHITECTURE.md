@@ -1,4 +1,4 @@
-# Soundscape — Architecture
+# MusicScape — Architecture
 
 사진 속 **정적인 윤곽**(산 능선, 마천루 스카이라인)을 추출하고, 촬영 위치(GPS·방위각)에서
 지형/건물 데이터로 계산한 **기준 지평선**과 맞춰 보정한 뒤, 그 윤곽을 멜로디 곡선으로 보고
@@ -57,7 +57,7 @@ flowchart LR
 
 ## 좌표에서 계산하는 기준 지평선
 
-사진 분석은 `SOUNDSCAPE_REFERENCE_PROVIDER=dem`일 때 같은 관측점의 기준을 정렬·융합한다.
+사진 분석은 `MUSICSCAPE_REFERENCE_PROVIDER=dem`일 때 같은 관측점의 기준을 정렬·융합한다.
 관측점에 표고가 없거나 모든 광선에 데이터가 없으면 `reference_unavailable`을 반환한다.
 두 지도 API는 사진 설정과 독립적으로 로컬 데이터를 사용한다. 업로드나 지도 요청 중에는 외부 지리 서비스를 호출하지 않는다.
 
@@ -77,7 +77,7 @@ uv run --extra geo python scripts/fetch_dem.py --bbox 126 33 127 34
 uv run --extra geo python scripts/fetch_buildings.py --osm https://download.geofabrik.de/asia/south-korea-latest.osm.pbf
 ```
 
-범위를 생략하면 DEM 다운로드가 대한민국 범위의 공개 타일을 선택한다. 육지 주변까지 포함할 때는 최대 광선 거리만큼 여유를 둔다. 사용 허가를 확보한 고해상도 GeoTIFF는 `SOUNDSCAPE_PREFERRED_DEM_DIR`에 둔다. 투영 좌표계를 파일에서 읽고 우선 타일의 결측은 GLO-30으로 보완한다.
+범위를 생략하면 DEM 다운로드가 대한민국 범위의 공개 타일을 선택한다. 육지 주변까지 포함할 때는 최대 광선 거리만큼 여유를 둔다. 사용 허가를 확보한 고해상도 GeoTIFF는 `MUSICSCAPE_PREFERRED_DEM_DIR`에 둔다. 투영 좌표계를 파일에서 읽고 우선 타일의 결측은 GLO-30으로 보완한다.
 
 건물 도구의 `--molit`에 국토교통부에서 받은 SHP/ZIP/GeoJSON 파일 또는 직접 다운로드 HTTPS 주소를 전달한다. `--height-field`와 `--levels-field`에는 배포본의 데이터 명세에서 확인한 필드명을 넣는다. `--osm`과 한 명령에 함께 주면 두 출처를 담은 SQLite R-tree 색인을 만든다. 두 옵션 모두 여러 번 쓸 수 있다. 높이(m)를 우선하고 없으면 지상층수 × 3.2m를 쓴다. 두 값이 모두 없는 건물은 제외한다. 같은 건물의 외곽선이 겹치면(겹친 면적이 작은 쪽의 절반 초과) 국토교통부 자료를 우선한다. 원본과 완성 DB는 로컬에서 관리한다.
 
@@ -96,8 +96,8 @@ uv run --extra geo python scripts/fetch_buildings.py --osm https://download.geof
 
 ## 하늘 분할
 
-기본 설정은 `SOUNDSCAPE_SEGMENTER=semantic`, `SOUNDSCAPE_DEVICE=cpu`다.
-`SOUNDSCAPE_SEGMENTATION_MODEL` 기본값은 ADE20K용 `openmmlab/upernet-convnext-tiny`다.
+기본 설정은 `MUSICSCAPE_SEGMENTER=semantic`, `MUSICSCAPE_DEVICE=cpu`다.
+`MUSICSCAPE_SEGMENTATION_MODEL` 기본값은 ADE20K용 `openmmlab/upernet-convnext-tiny`다.
 배포 모델 카드에 명시된 라이선스는 MIT다. [모델 카드](https://huggingface.co/openmmlab/upernet-convnext-tiny)
 
 `uv sync --extra ml`로 설치한다. 첫 호출에서 프로세서와 모델을 로드하며 모델 ID·장치별로 캐시한다.
@@ -107,7 +107,7 @@ uv run --extra geo python scripts/fetch_buildings.py --osm https://download.geof
 해당 실패도 캐시하므로 모델 설치 또는 복구 뒤에는 API를 재시작한다.
 
 기본 3px 정사각 커널로 하늘 마스크에 closing을 적용해 얇은 선을 지운다.
-`SOUNDSCAPE_SKYLINE_MIN_WIDTH_PX`는 분석 해상도 기준이며 1이면 가는 첨탑도 보존한다.
+`MUSICSCAPE_SKYLINE_MIN_WIDTH_PX`는 분석 해상도 기준이며 1이면 가는 첨탑도 보존한다.
 상단과 4방향으로 연결된 하늘을 남긴 뒤, 하늘에 둘러싸인 작은 구멍을 채운다.
 
 ## 이동 물체 제외 전략
@@ -149,18 +149,18 @@ uv run --extra geo python scripts/fetch_buildings.py --osm https://download.geof
 MAE는 예측과 라벨이 모두 있는 bin의 평균 절대 높이 오차(사진 높이 비율)이며,
 평가 coverage는 라벨이 있는 bin 중 예측이 나온 비율이다. 모델 폴백이 발생하면 평가를 중단한다.
 기본 단위 테스트는 오프라인으로 실행한다. 실제 체크포인트 검사는 환경 변수
-`SOUNDSCAPE_RUN_MODEL_TESTS=1`을 설정하고 `uv run --extra ml pytest -m model`로 실행한다.
+`MUSICSCAPE_RUN_MODEL_TESTS=1`을 설정하고 `uv run --extra ml pytest -m model`로 실행한다.
 
 ## 음악 데이터
 
-멜로디 출처는 `MelodySource`(`app/music/source.py`) 뒤에 숨긴다. `SOUNDSCAPE_MELODY_SOURCE`:
+멜로디 출처는 `MelodySource`(`app/music/source.py`) 뒤에 숨긴다. `MUSICSCAPE_MELODY_SOURCE`:
 
 - `shape_index`(기본): MusicSearch 데이터로 만든 **윤곽 색인**(`data/shape-index/`, git 제외).
   색인이 없으면 샘플로 폴백하고 `melody_index_unavailable` 경고를 낸다.
 - `sample`: 손 채보 퍼블릭 도메인 7곡(`data/melodies/sample_catalog.json`). 테스트와 개발용.
 - `GET /api/v1/melody-source`가 현재 출처, 곡 수, 라이선스 범위, 폴백 사유를 돌려준다.
 
-### 윤곽 색인 (MusicSearch → Soundscape)
+### 윤곽 색인 (MusicSearch → MusicScape)
 MusicSearch(`K:\MusicSearch`)의 기존 색인은 음정 3-gram으로 **같은 음정**을 찾는 구조라,
 연속 곡선인 능선과는 맞지 않는다. 같은 데이터에서 **모양 비교용 색인**을 따로 만든다.
 Music Composition 데이터는 반주 마디·화성 통계라 선율 목록으로 쓰지 않는다.
@@ -193,8 +193,8 @@ uv run python scripts/build_shape_index.py --musicsearch K:/MusicSearch --licens
 
 | 대상 | 조건 | 설정 / 상수 | 어기면 |
 |---|---|---|---|
-| 사진 윤곽 | 유효 윤곽(자동+직접 그림)이 화면 폭의 40% 이상 | `SOUNDSCAPE_MIN_QUERY_SPAN=0.4` | 매칭 안 함, `query_too_short` |
-| 사진 윤곽 | 의미 있는 굴곡 2번 이상 | `SOUNDSCAPE_MIN_QUERY_TURNS=2` | 매칭 안 함, `query_too_simple` |
+| 사진 윤곽 | 유효 윤곽(자동+직접 그림)이 화면 폭의 40% 이상 | `MUSICSCAPE_MIN_QUERY_SPAN=0.4` | 매칭 안 함, `query_too_short` |
+| 사진 윤곽 | 의미 있는 굴곡 2번 이상 | `MUSICSCAPE_MIN_QUERY_TURNS=2` | 매칭 안 함, `query_too_simple` |
 | 멜로디 구간 | 16음 이상 | `shape_index.MIN_WINDOW_NOTES` | 색인 안 함 |
 | 멜로디 구간 | 굴곡 2번 이상, 각 굴곡 2반음 이상 | 빌드 `--min-turns` | 색인 안 함 |
 

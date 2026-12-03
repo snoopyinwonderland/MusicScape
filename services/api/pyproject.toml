@@ -1,5 +1,5 @@
 [project]
-name = "soundscape-api"
+name = "musicscape-api"
 version = "0.1.0"
 description = "Skyline/ridge contour extraction, GPS reference horizon alignment, and melody-contour matching."
 readme = "README.md"

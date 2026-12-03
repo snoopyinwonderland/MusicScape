@@ -12,7 +12,7 @@ DEFAULT_SEGMENTATION_MODEL = "openmmlab/upernet-convnext-tiny"
 
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_prefix="SOUNDSCAPE_", env_file=".env", extra="ignore")
+    model_config = SettingsConfigDict(env_prefix="MUSICSCAPE_", env_file=".env", extra="ignore")
 
     cors_origins: list[str] = ["http://localhost:3000"]
 

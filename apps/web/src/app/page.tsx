@@ -115,7 +115,7 @@ export default function Home() {
   return (
     <main>
       <header>
-        <h1>Soundscape</h1>
+        <h1>MusicScape</h1>
         <p className="muted">
           산 능선과 빌딩 스카이라인을 찍으면, 그 윤곽과 닮은 멜로디를 찾아 일치율을 보여줍니다.
         </p>

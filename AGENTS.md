@@ -1,4 +1,4 @@
-# AGENTS.md — Soundscape
+# AGENTS.md — MusicScape
 
 Instructions for coding agents (Codex etc.) working in this repo.
 
@@ -55,7 +55,7 @@ npm run typecheck && npm run build
 - Keep pipeline stages pure functions over numpy arrays; I/O only in providers (`reference/dem.py`,
   catalog loading). New implementations go behind the existing Protocols
   (`Segmenter`, `ReferenceProvider`) and are selected via settings (`app/config.py`, env prefix
-  `SOUNDSCAPE_`).
+  `MUSICSCAPE_`).
 - Heavy deps (torch, rasterio, mido) stay in optional extras and are imported lazily.
 - Every algorithm change comes with a test (synthetic fixtures are fine; see `tests/test_skyline.py`).
 - Never commit DEM tiles, model weights, user photos, or copyrighted melodies/audio.

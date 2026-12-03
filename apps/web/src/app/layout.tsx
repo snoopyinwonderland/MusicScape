@@ -2,7 +2,7 @@ import type { Metadata, Viewport } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Soundscape",
+  title: "MusicScape",
   description: "풍경의 윤곽에서 음악을 찾습니다",
 };
 
