@@ -9,6 +9,7 @@ position/heading** (DEM + buildings), treat the contour as a melody curve, and r
 **best-matching music with a match percentage**.
 
 Read `docs/ARCHITECTURE.md` first, then pick work from `docs/ROADMAP.md`.
+Detailed task briefs live in `docs/tasks/` (e.g. `M2-A.md`, then `M2-B.md`).
 Code locations needing work are marked `TODO(codex)`.
 
 ## Layout
