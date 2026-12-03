@@ -6,7 +6,17 @@ from pydantic import ValidationError
 from app.config import Settings, get_settings
 from app.music.source import get_melody_source
 from app.pipeline.orchestrator import run_analysis
-from app.schemas import AnalyzeResponse, CaptureMeta, MelodySourceInfo
+from app.pipeline.reference.dem import get_dem_provider
+from app.pipeline.viewpoint import scan, viewpoint
+from app.schemas import (
+    AnalyzeResponse,
+    CaptureMeta,
+    MelodySourceInfo,
+    ScanRequest,
+    ScanResponse,
+    ViewpointRequest,
+    ViewpointResponse,
+)
 
 router = APIRouter()
 
@@ -52,3 +62,15 @@ async def analyze(
     # TODO(codex): run in a threadpool / worker queue once real models make this slow.
     response.headers["Cache-Control"] = "no-store"
     return run_analysis(data, capture, settings, get_melody_source(settings))
+
+
+@router.post("/viewpoint")
+def analyze_viewpoint(request: ViewpointRequest,
+                      settings: Annotated[Settings, Depends(get_settings)]) -> ViewpointResponse:
+    return viewpoint(request, settings, get_dem_provider(settings), get_melody_source(settings))
+
+
+@router.post("/viewpoint/scan")
+def scan_viewpoint(request: ScanRequest,
+                   settings: Annotated[Settings, Depends(get_settings)]) -> ScanResponse:
+    return scan(request, settings, get_dem_provider(settings), get_melody_source(settings))

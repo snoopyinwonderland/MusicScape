@@ -36,7 +36,7 @@ def match(query: np.ndarray, catalog: MelodyCatalog, top_k: int) -> list[TrackSc
     return scores[:top_k]
 
 
-def _score_track(q: np.ndarray, track: Track) -> TrackScore | None:
+def track_windows(track: Track) -> tuple[list[np.ndarray], list[tuple[int, int]]]:
     curve = track.curve
     windows: list[np.ndarray] = []
     spans: list[tuple[int, int]] = []
@@ -49,6 +49,11 @@ def _score_track(q: np.ndarray, track: Track) -> TrackScore | None:
             spans.append((start, start + length - 1))
         if length == curve.size:
             break
+    return windows, spans
+
+
+def _score_track(q: np.ndarray, track: Track) -> TrackScore | None:
+    windows, spans = track_windows(track)
     if not windows:
         return None
 

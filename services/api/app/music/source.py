@@ -1,5 +1,6 @@
 """Where candidate melodies come from: the bundled sample catalog or a built shape index."""
 
+from collections.abc import Hashable
 from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
@@ -10,7 +11,8 @@ import numpy as np
 from app.config import Settings
 from app.music.catalog import MelodyCatalog
 from app.music.excerpt import ExcerptData, build_excerpt, straight_stream
-from app.music.matcher import match
+from app.music.matcher import match, track_windows
+from app.pipeline.features import znorm
 
 
 @dataclass
@@ -36,8 +38,10 @@ class SourceInfo:
     license_scope: str
 
 
-class MelodySource(Protocol):
+class MelodySource(Hashable, Protocol):
     def info(self) -> SourceInfo: ...
+
+    def coarse_scores(self, queries: np.ndarray) -> np.ndarray: ...
 
     def match(self, query: np.ndarray, top_k: int) -> list[MelodyMatch]:
         """`query` is the skyline curve (any length, left→right). Best first."""
@@ -52,6 +56,12 @@ class SampleCatalogSource:
 
     def info(self) -> SourceInfo:
         return SourceInfo("sample", len(self.catalog.tracks), "public-domain")
+
+    def coarse_scores(self, queries: np.ndarray) -> np.ndarray:
+        windows = [w for track in self.catalog.tracks for w in track_windows(track)[0]]
+        if not windows:
+            return np.full(len(queries), -np.inf)
+        return (queries @ znorm(np.stack(windows), axis=1).T).max(axis=1) / queries.shape[1]
 
     def match(self, query: np.ndarray, top_k: int) -> list[MelodyMatch]:
         return [
