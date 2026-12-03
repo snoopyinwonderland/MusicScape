@@ -2,15 +2,18 @@
 
 각 항목은 독립 PR 단위. 완료 기준을 테스트로 남길 것. 코드 안의 `TODO(codex)` 주석이 해당 위치.
 
-## M1 — 실제 사진에서 쓸 만한 윤곽
-- [ ] **SegformerSegmenter** (`pipeline/segmentation.py`): ADE20K 계열 모델로 sky / dynamic 마스크.
-  `uv sync --extra ml`. 모델은 지연 로드·캐시. 설정 `SOUNDSCAPE_SEGMENTER=segformer`.
-  완료 기준: 사람/차가 능선을 가린 샘플 사진에서 해당 열이 NaN, 나머지 오차 < 2% 높이.
-- [ ] 흐린 하늘·전선·나뭇가지에 강한 스카이라인 후처리(형태학 연산, 얇은 구조 제거).
-- [ ] roll 보정(수평 맞추기), HEIC 입력, EXIF GPS 폴백 (`preprocess.py`).
-- [ ] 테스트용 실사진 fixture 세트(`services/api/tests/fixtures/`, 라이선스 확인된 사진만).
+## M1 — 실사진의 정적 스카이라인과 수동 제외
+
+- [x] ADE20K 하늘 분할, 모델·장치 설정, 최초 로드 캐시와 heuristic 폴백 경고.
+- [x] 상단 연결 성분 선택, 하늘 내부의 작은 구멍 채우기, 설정 가능한 폭의 얇은 구조 제거.
+- [x] 수동 제외 구간 검증·병합, 50% bin 기준, 제외 후 정적 윤곽 비율과 보정.
+- [x] 웹에서 마우스·터치 드래그와 탭 삭제, 같은 사진·센서값으로 다시 분석.
+- [x] roll 수평 보정과 크롭, HEIC 디코딩, API와 웹에서 같은 분석 프레임 사용.
+- [x] 라이선스가 확인된 실사진과 수동 라벨, 클릭 라벨 도구와 MAE·coverage 비교.
+  현재 평가 사진 1장에서 semantic MAE 0.00606, heuristic MAE 0.08559, 양쪽 coverage 100%.
 
 ## M2 — GPS 기준 지평선
+- [ ] 센서 위치를 사용할 수 없을 때 사진의 EXIF GPS를 읽는 폴백.
 - [ ] DEM 타일 샘플러 (`reference/dem.py::_sampler`): Copernicus GLO-30 GeoTIFF, 쌍선형 보간, 캐시.
   타일 다운로드 스크립트 `scripts/fetch_dem.py`. 데이터는 git에 넣지 않음.
 - [ ] OSM 건물 압출 (`reference/buildings.py`): Overpass 결과 캐시, height/levels 사용.
