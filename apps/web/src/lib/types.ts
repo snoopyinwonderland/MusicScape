@@ -2,6 +2,8 @@
 // from http://localhost:8000/openapi.json — see AGENTS.md).
 
 export type ExcludedRange = [number, number];
+/** [x 0..1 left→right, h 0..1 bottom→top] in the analyzed frame. */
+export type PolylinePoint = [number, number];
 
 export interface CaptureMeta {
   lat: number;
@@ -16,6 +18,8 @@ export interface CaptureMeta {
   captured_at?: string | null;
   /** Normalized horizontal intervals in the analyzed frame. */
   excluded_ranges?: ExcludedRange[];
+  /** User-drawn skyline; replaces the auto-detected one wherever it spans. */
+  manual_polyline?: PolylinePoint[];
 }
 
 export interface Contour {
@@ -41,6 +45,7 @@ export interface AnalyzeResponse {
   request_id: string;
   preview_data_url: string;
   photo_contour: Contour;
+  manual_contour?: Contour | null;
   reference_contour?: Contour | null;
   fused_contour: Contour;
   location_fit?: number | null;

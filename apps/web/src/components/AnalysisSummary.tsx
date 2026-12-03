@@ -3,6 +3,7 @@ import type { AnalyzeResponse } from "@/lib/types";
 const WARNING_TEXT: Record<string, string> = {
   heuristic_segmenter: "하늘 검출 정확도가 낮을 수 있음",
   model_unavailable: "하늘 분할 모델을 불러오지 못해 기본 분할기를 사용했습니다.",
+  manual_too_short: "직접 그린 윤곽이 너무 짧아 반영되지 않았습니다. 가로로 더 길게 그려 주세요.",
   low_coverage: "사용 가능한 스카이라인이 적습니다. 하늘이 더 보이게 찍어 보세요.",
   no_heading: "나침반 방향이 없어 GPS 기준 지평선 비교를 건너뛰었습니다.",
   reference_unavailable: "GPS 기준 지평선(DEM) 기능이 아직 준비되지 않았습니다.",

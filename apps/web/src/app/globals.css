@@ -7,6 +7,7 @@
   --photo: #ffd166;
   --reference: #7cc4ff;
   --fused: #06d6a0;
+  --manual: #ff8fc7;
   --danger: #ff6b6b;
   color-scheme: dark;
 }
@@ -55,6 +56,21 @@ h2 { margin: 32px 0 12px; font-size: 1.15rem; }
 }
 .excluded.draft { pointer-events: none; }
 .exclusion-help { margin: 0 0 8px; color: var(--muted); }
+.frame.draw .excluded { pointer-events: none; }
+.line-manual { stroke: var(--manual); stroke-width: 3; stroke-linejoin: round; }
+.handle {
+  position: absolute; width: 18px; height: 18px; margin: -9px 0 0 -9px; border-radius: 50%;
+  background: var(--manual); border: 2px solid #0b1020; cursor: grab; touch-action: none;
+}
+.legend.manual::before { background: var(--manual); }
+
+.edit-tools { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 4px 0 12px; }
+.segmented { display: inline-flex; border: 1px solid #2a2f3a; border-radius: 10px; overflow: hidden; }
+.segmented button {
+  padding: 8px 14px; border: 0; background: var(--surface); color: var(--muted); font: inherit; cursor: pointer;
+}
+.segmented button[aria-pressed="true"] { background: var(--accent); color: #0b1020; font-weight: 600; }
+.button.small { padding: 8px 12px; font-size: 0.9rem; }
 .overlay figcaption {
   display: flex; gap: 14px; height: 32px; align-items: center; padding: 0 10px;
   background: var(--surface); font-size: 0.8rem; color: var(--muted);

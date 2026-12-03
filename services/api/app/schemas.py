@@ -35,13 +35,31 @@ class CaptureMeta(BaseModel):
                 merged.append((start, end))
         return merged
 
+    # User-drawn skyline in the analyzed frame: points (x 0..1 left→right, h 0..1 bottom→top),
+    # joined as a polyline. Wherever it spans, it replaces the auto-detected skyline.
+    manual_polyline: list[tuple[float, float]] = Field(default_factory=list, max_length=256)
+
+    @field_validator("manual_polyline")
+    @classmethod
+    def validate_polyline(cls, points: list[tuple[float, float]]) -> list[tuple[float, float]]:
+        if not points:
+            return []
+        if len(points) < 2:
+            raise ValueError("A polyline needs at least 2 points")
+        if not all(0 <= x <= 1 and 0 <= h <= 1 for x, h in points):
+            raise ValueError("Polyline points must lie within [0, 1]")
+        ordered = sorted(points)
+        if any(b[0] <= a[0] for a, b in zip(ordered, ordered[1:], strict=False)):
+            raise ValueError("Polyline x values must be distinct")
+        return ordered
+
 
 class Contour(BaseModel):
     """A skyline as a 1-D profile sampled left→right across the frame.
 
     `samples[i]` is the height of the skyline in column bin i, normalized to 0 (bottom of frame)
-    .. 1 (top of frame). `None` means the column is unreliable (occluded by a moving object,
-    no sky detected, etc.).
+    .. 1 (top of frame). `None` means the column is unreliable (excluded by the user,
+    no sky detected, outside a drawn polyline, etc.).
     """
 
     samples: list[float | None]
@@ -65,12 +83,15 @@ class MusicMatch(BaseModel):
 class AnalyzeResponse(BaseModel):
     request_id: str
     preview_data_url: str  # JPEG of the exact frame used for all normalized coordinates
+    # Auto-detected skyline after manual exclusions.
     photo_contour: Contour
+    # The user's polyline rasterized to bins; None when nothing was drawn.
+    manual_contour: Contour | None = None
     reference_contour: Contour | None = None
     fused_contour: Contour
     # 0..1 — how well the photo skyline agrees with the GPS reference horizon. None if no reference.
     location_fit: float | None = Field(default=None, ge=0, le=1)
-    # 0..1 — fraction of usable photo bins after manual exclusions.
+    # 0..1 — fraction of usable bins after manual exclusions and the drawn polyline.
     static_coverage: float = Field(ge=0, le=1)
     matches: list[MusicMatch]
     warnings: list[str] = []

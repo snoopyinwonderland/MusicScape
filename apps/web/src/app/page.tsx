@@ -3,11 +3,12 @@
 import { useEffect, useState } from "react";
 
 import { AnalysisSummary } from "@/components/AnalysisSummary";
-import { ContourOverlay } from "@/components/ContourOverlay";
+import { ContourOverlay, type EditMode } from "@/components/ContourOverlay";
 import { MatchList } from "@/components/MatchList";
 import { analyze } from "@/lib/api";
+import { fromContour } from "@/lib/polyline";
 import { getPosition, readOrientation, requestOrientationPermission } from "@/lib/sensors";
-import type { AnalyzeResponse, CaptureMeta, ExcludedRange } from "@/lib/types";
+import type { AnalyzeResponse, CaptureMeta, ExcludedRange, PolylinePoint } from "@/lib/types";
 
 type Status = "idle" | "locating" | "analyzing" | "done" | "error";
 
@@ -19,6 +20,8 @@ export default function Home() {
   const [result, setResult] = useState<AnalyzeResponse | null>(null);
   const [capture, setCapture] = useState<CaptureMeta | null>(null);
   const [ranges, setRanges] = useState<ExcludedRange[]>([]);
+  const [points, setPoints] = useState<PolylinePoint[]>([]);
+  const [mode, setMode] = useState<EditMode>("exclude");
   const [manual, setManual] = useState({ lat: "", lon: "", heading: "" });
 
   useEffect(() => {
@@ -39,7 +42,12 @@ export default function Home() {
         meta = await buildMeta(manual);
       }
       setStatus("analyzing");
-      const response = await analyze(file, { ...meta, excluded_ranges: ranges });
+      const response = await analyze(file, {
+        ...meta,
+        excluded_ranges: ranges,
+        // A single point is not a line yet; send nothing rather than get a 422.
+        manual_polyline: points.length > 1 ? points : [],
+      });
       setCapture(meta);
       setResult(response);
       setStatus("done");
@@ -76,6 +84,8 @@ export default function Home() {
               setResult(null);
               setCapture(null);
               setRanges([]);
+              setPoints([]);
+              setMode("exclude");
               setError(null);
               setStatus("idle");
             }}
@@ -105,11 +115,39 @@ export default function Home() {
 
       {error && <p className="error">{error}</p>}
 
+      {result && (
+        <div className="edit-tools" role="toolbar" aria-label="윤곽 편집">
+          <div className="segmented">
+            <button type="button" aria-pressed={mode === "exclude"} onClick={() => setMode("exclude")}>
+              구간 제외
+            </button>
+            <button type="button" aria-pressed={mode === "draw"} onClick={() => setMode("draw")}>
+              윤곽 직접 그리기
+            </button>
+          </div>
+          {mode === "draw" && (
+            <>
+              <button type="button" className="button small" disabled={busy}
+                onClick={() => setPoints(fromContour(result.fused_contour))}>
+                현재 윤곽에서 시작
+              </button>
+              <button type="button" className="button small" disabled={busy || points.length === 0}
+                onClick={() => setPoints([])}>
+                모두 지우기
+              </button>
+            </>
+          )}
+        </div>
+      )}
+
       {imageUrl && (
         <ContourOverlay
           imageUrl={result?.preview_data_url ?? imageUrl}
+          mode={mode}
           ranges={ranges}
           onChange={setRanges}
+          points={points}
+          onPointsChange={setPoints}
           editable={!!result && !busy}
           photo={result?.photo_contour}
           reference={result?.reference_contour}

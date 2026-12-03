@@ -87,3 +87,55 @@ def test_reanalysis_excludes_merged_ranges_and_fills_gaps():
     assert result["photo_contour"]["samples"][32:64] == [None] * 32
     assert all(v is not None for v in result["fused_contour"]["samples"])
     assert result["static_coverage"] == initial["static_coverage"] - 0.25
+
+
+@pytest.mark.parametrize(
+    "polyline",
+    [
+        [[0.5, 0.5]],  # a single point is not a line
+        [[0.1, 0.5], [1.2, 0.5]],  # x out of range
+        [[0.1, -0.1], [0.5, 0.5]],  # h out of range
+        [[0.3, 0.5], [0.3, 0.7]],  # duplicate x
+        [[0.0, 0.5], [1.0, 0.5]] + [[i / 1000, 0.5] for i in range(1, 256)],  # > 256 points
+    ],
+)
+def test_invalid_manual_polyline_returns_422(polyline):
+    response = client.post(
+        "/api/v1/analyze",
+        files={"image": ("photo.jpg", _jpeg())},
+        data={"meta": json.dumps({"lat": 0, "lon": 0, "manual_polyline": polyline})},
+    )
+    assert response.status_code == 422
+
+
+def test_manual_polyline_replaces_auto_skyline_where_drawn():
+    # Drawn right-to-left on purpose: the API sorts points by x.
+    meta = {
+        "lat": 0,
+        "lon": 0,
+        "excluded_ranges": [[0.0, 0.5]],
+        "manual_polyline": [[0.5, 0.9], [0.0, 0.1]],
+    }
+    response = client.post(
+        "/api/v1/analyze",
+        files={"image": ("photo.jpg", _jpeg())},
+        data={"meta": json.dumps(meta)},
+    )
+    assert response.status_code == 200, response.text
+    body = response.json()
+    manual = body["manual_contour"]["samples"]
+    assert all(v is not None for v in manual[:64]) and manual[64:] == [None] * 64
+    assert manual[0] < manual[63]
+    # The excluded left half is restored by the drawing, so coverage stays complete.
+    assert body["photo_contour"]["samples"][:64] == [None] * 64
+    assert body["fused_contour"]["samples"][:64] == manual[:64]
+    assert body["static_coverage"] > 0.9
+
+
+def test_no_manual_polyline_means_no_manual_contour():
+    response = client.post(
+        "/api/v1/analyze",
+        files={"image": ("photo.jpg", _jpeg())},
+        data={"meta": json.dumps({"lat": 0, "lon": 0})},
+    )
+    assert response.json()["manual_contour"] is None

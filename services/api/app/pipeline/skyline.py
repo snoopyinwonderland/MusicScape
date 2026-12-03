@@ -52,6 +52,29 @@ def exclude_bins(profile: np.ndarray, ranges: list[tuple[float, float]]) -> np.n
     return result
 
 
+def rasterize_polyline(points: list[tuple[float, float]], n_samples: int) -> np.ndarray:
+    """Heights at the bin centres inside the polyline's x-span; NaN elsewhere.
+
+    `points` must be sorted by strictly increasing x (CaptureMeta validates this).
+    """
+    out = np.full(n_samples, np.nan)
+    if len(points) < 2:
+        return out
+    xs, hs = np.asarray(points, dtype=np.float64).T
+    centres = (np.arange(n_samples) + 0.5) / n_samples
+    inside = (centres >= xs[0]) & (centres <= xs[-1])
+    out[inside] = np.interp(centres[inside], xs, hs)
+    return out
+
+
+def overlay_manual(auto: np.ndarray, manual: np.ndarray) -> np.ndarray:
+    """Drawn bins win over auto-detected (and user-excluded) bins."""
+    combined = auto.copy()
+    drawn = ~np.isnan(manual)
+    combined[drawn] = manual[drawn]
+    return combined
+
+
 def coverage(profile: np.ndarray) -> float:
     return float(np.mean(~np.isnan(profile))) if profile.size else 0.0
 

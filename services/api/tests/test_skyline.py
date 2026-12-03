@@ -2,7 +2,12 @@ import numpy as np
 
 from app.pipeline.alignment import align
 from app.pipeline.segmentation import HeuristicSegmenter
-from app.pipeline.skyline import exclude_bins, extract_skyline
+from app.pipeline.skyline import (
+    exclude_bins,
+    extract_skyline,
+    overlay_manual,
+    rasterize_polyline,
+)
 
 
 def _synthetic_mountain(h: int = 200, w: int = 400) -> tuple[np.ndarray, np.ndarray]:
@@ -41,3 +46,20 @@ def test_half_bin_and_disjoint_subintervals():
     result = exclude_bins(original, ranges)
     np.testing.assert_array_equal(np.isnan(result), [True, False, True, True])
     assert original.all()
+
+
+def test_rasterize_polyline_interpolates_within_span_only() -> None:
+    profile = rasterize_polyline([(0.25, 0.2), (0.75, 0.6)], 8)
+    # Bin centres: 0.0625, 0.1875, 0.3125, ... 0.9375
+    assert np.isnan(profile[[0, 1, 6, 7]]).all()
+    np.testing.assert_allclose(profile[2:6], [0.25, 0.35, 0.45, 0.55])
+
+
+def test_rasterize_polyline_shorter_than_a_bin_is_empty() -> None:
+    assert np.isnan(rasterize_polyline([(0.01, 0.5), (0.02, 0.5)], 8)).all()
+
+
+def test_drawn_bins_override_auto_and_exclusions() -> None:
+    auto = np.array([0.1, np.nan, 0.3, 0.4])
+    manual = np.array([np.nan, 0.9, 0.8, np.nan])
+    np.testing.assert_array_equal(overlay_manual(auto, manual), [0.1, 0.9, 0.8, 0.4])

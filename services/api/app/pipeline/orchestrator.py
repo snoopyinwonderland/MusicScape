@@ -16,7 +16,14 @@ from app.pipeline.preprocess import load_image, preview_data_url
 from app.pipeline.reference import get_reference_provider
 from app.pipeline.reference.horizon import column_azimuths
 from app.pipeline.segmentation import get_segmenter
-from app.pipeline.skyline import coverage, exclude_bins, extract_skyline, to_optional_list
+from app.pipeline.skyline import (
+    coverage,
+    exclude_bins,
+    extract_skyline,
+    overlay_manual,
+    rasterize_polyline,
+    to_optional_list,
+)
 from app.schemas import AnalyzeResponse, CaptureMeta, Contour, MusicMatch
 
 LOW_COVERAGE = 0.4
@@ -52,7 +59,14 @@ def run_analysis(
     with timed("skyline"):
         photo = extract_skyline(seg, n, settings.skyline_min_width_px)
         photo = exclude_bins(photo, meta.excluded_ranges)
-    static_cov = coverage(photo)
+        manual: np.ndarray | None = None
+        skyline = photo
+        if meta.manual_polyline:
+            manual = rasterize_polyline(meta.manual_polyline, n)
+            if np.isnan(manual).all():
+                warnings.append("manual_too_short: 그린 윤곽이 너무 짧아 반영되지 않았습니다.")
+            skyline = overlay_manual(photo, manual)
+    static_cov = coverage(skyline)
     if static_cov < LOW_COVERAGE:
         warnings.append("low_coverage: little usable skyline in the photo")
 
@@ -72,14 +86,14 @@ def run_analysis(
     location_fit: float | None = None
     with timed("alignment"):
         if reference_deg is not None:
-            result = align(photo, reference_deg, max_shift_bins=int(n * MAX_SHIFT_FRACTION))
+            result = align(skyline, reference_deg, max_shift_bins=int(n * MAX_SHIFT_FRACTION))
             if result is None:
                 warnings.append("alignment_failed: photo and reference do not overlap")
             else:
                 aligned_ref = result.reference_in_photo_space
                 location_fit = result.fit
 
-    fused = fuse(photo, aligned_ref)
+    fused = fuse(skyline, aligned_ref)
 
     matches: list[MusicMatch] = []
     with timed("matching"):
@@ -107,6 +121,11 @@ def run_analysis(
         preview_data_url=preview_data_url(prepared.rgb),
         photo_contour=Contour(samples=to_optional_list(photo), azimuth_start_deg=az_start,
                               azimuth_end_deg=az_end),
+        manual_contour=(
+            Contour(samples=to_optional_list(manual), azimuth_start_deg=az_start,
+                    azimuth_end_deg=az_end)
+            if manual is not None else None
+        ),
         reference_contour=(
             Contour(samples=to_optional_list(aligned_ref), azimuth_start_deg=az_start,
                     azimuth_end_deg=az_end)
