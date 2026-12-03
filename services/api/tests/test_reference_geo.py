@@ -83,7 +83,7 @@ def test_roof_intersections_and_official_source_priority(tmp_path):
     assert feature("molit", polygon, 22, 5)[1] == 22
     build(db, [*molit(path, "height", "floors"), other])
     terrain = np.zeros(4)
-    actual = add_buildings(
+    actual, inside = add_buildings(
         terrain,
         0,
         0,
@@ -93,6 +93,7 @@ def test_roof_intersections_and_official_source_priority(tmp_path):
         db,
         3000,
     )
+    assert not inside
     assert actual[0] == pytest.approx(np.degrees(np.arctan2(16 - 1.6, 100)), abs=0.04)
     np.testing.assert_array_equal(actual[1:], terrain[1:])
     assert not terrain.any()

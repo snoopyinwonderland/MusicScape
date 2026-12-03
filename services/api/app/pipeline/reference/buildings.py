@@ -15,12 +15,12 @@ def add_buildings(
     lon: float,
     azimuths: np.ndarray,
     observer_m: float,
-    sample: ElevationSampler,
+    ground: ElevationSampler,
     database: Path,
     radius: float,
-) -> np.ndarray:
+) -> tuple[np.ndarray, bool]:
     if not database.is_file():
-        return terrain
+        return terrain, False
     import shapely
 
     dy = np.degrees(radius / EARTH_RADIUS_M)
@@ -34,7 +34,7 @@ def add_buildings(
             (lon + dx, lon - dx, lat + dy, lat - dy),
         ).fetchall()
     if not rows:
-        return terrain
+        return terrain, False
     footprints = shapely.from_wkb([row[2] for row in rows])
     scale = np.array([radius / dx, radius / dy])
     local = shapely.transform(footprints, lambda xy: (xy - [lon, lat]) * scale)
@@ -53,17 +53,18 @@ def add_buildings(
     origin = shapely.Point(0, 0)
     # The observer is at ground level. Omit the enclosing footprint's own walls.
     keep = ~shapely.intersects(local, origin)
+    inside = bool((~keep).any())
     local, heights = local[keep], heights[keep]
     az = np.radians(azimuths)
     ends = radius * np.column_stack((np.sin(az), np.cos(az)))
     rays = shapely.linestrings(np.stack((np.zeros_like(ends), ends), axis=1))
     ray, building = shapely.STRtree(local).query(rays, predicate="intersects")
     if not ray.size:
-        return terrain
+        return terrain, inside
     # Sample base elevations once per footprint, only for buildings reached by a ray.
     used, inverse = np.unique(building, return_inverse=True)
     xy = shapely.get_coordinates(shapely.point_on_surface(local[used])) / scale + [lon, lat]
-    roof = sample(xy[:, 1], xy[:, 0]) + heights[used]
+    roof = ground(xy[:, 1], xy[:, 0]) + heights[used]
     hits = shapely.intersection(rays[ray], local[building])
     near = shapely.distance(origin, hits)
     # A roof below the eye subtends its highest angle at the farther roof edge.
@@ -76,4 +77,4 @@ def add_buildings(
     angles = np.degrees(np.arctan2(height - drop, distance))
     result = terrain.copy()
     np.fmax.at(result, ray, angles)
-    return result
+    return result, inside

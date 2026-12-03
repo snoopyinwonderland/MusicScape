@@ -27,6 +27,8 @@ class Settings(BaseSettings):
     reference_provider: Literal["none", "dem"] = "none"
     dem_dir: Path = SERVICE_ROOT / "data" / "dem"
 
+    ground_dem_dir: Path | None = None
+    ground_radius_m: float = Field(default=60, gt=0, le=500)
     preferred_dem_dir: Path | None = None
     horizon_max_distance_m: float = Field(default=50_000, gt=0, le=200_000)
     buildings_db: Path = SERVICE_ROOT / "data/buildings/footprints.sqlite"

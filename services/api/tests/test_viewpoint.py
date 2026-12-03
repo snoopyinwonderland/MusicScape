@@ -43,6 +43,7 @@ def test_view_and_photo_use_same_reference(client):
     api, sampler = client
     point = {"lat": 37, "lon": 127, "heading_deg": 0}
     view = api.post("/api/v1/viewpoint", json=point).raise_for_status().json()
+    assert view["ground_source"] == "surface_min" and "ground_estimated" in view["warnings"]
     assert len(view["horizon_deg"]) == len(view["horizon"]["samples"]) == 128
     assert view["horizon"]["azimuth_start_deg"] > 300
     assert min(view["horizon"]["samples"]) == 0 and max(view["horizon"]["samples"]) == 1
@@ -66,6 +67,7 @@ def test_scan_samples_once_caches_rounded_key_and_wraps_neighbors(client):
     api, sampler = client
     args = {"lat": 37, "lon": 127, "step_deg": 10}
     result = api.post("/api/v1/viewpoint/scan", json=args).raise_for_status().json()
+    assert result["ground_source"] == "surface_min" and "ground_estimated" in result["warnings"]
     assert len(result["panorama_deg"]) == 720
     assert result["best_heading_deg"] == result["directions"][0]["heading_deg"]
     assert 0 < len(result["directions"]) <= 6

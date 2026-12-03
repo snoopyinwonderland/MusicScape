@@ -1,6 +1,9 @@
 import type { AnalyzeResponse } from "@/lib/types";
 
 const WARNING_TEXT: Record<string, string> = {
+  ground_estimated: "지면 높이 자료가 없어 주변 최저 표면으로 눈높이를 추정했습니다.",
+  ground_from_surface: "주변 지면 자료가 없어 이 지점의 표면 높이를 사용했습니다.",
+  observer_in_building: "선택한 지점이 건물 안에 있어 해당 건물의 벽을 제외했습니다.",
   heuristic_segmenter: "하늘 검출 정확도가 낮을 수 있음",
   model_unavailable: "하늘 분할 모델을 불러오지 못해 기본 분할기를 사용했습니다.",
   manual_too_short: "직접 그린 윤곽이 너무 짧아 반영되지 않았습니다. 가로로 더 길게 그려 주세요.",

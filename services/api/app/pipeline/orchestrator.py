@@ -76,7 +76,9 @@ def run_analysis(
             warnings.append("no_heading: GPS reference horizon skipped")
         else:
             azimuths = column_azimuths(meta.heading_deg, prepared.hfov_deg, n)
-            reference_deg = get_reference_provider(settings).horizon_profile(meta, azimuths)
+            profile = get_reference_provider(settings).horizon_profile(meta, azimuths)
+            reference_deg = profile.angles
+            warnings.extend(profile.warnings)
             if settings.reference_provider == "dem" and reference_deg is None:
                 warnings.append("reference_unavailable: 기준 지평선 데이터가 없습니다.")
 

@@ -98,7 +98,10 @@ export interface ScanRequest extends ViewLocation {
   step_deg?: number;
 }
 
+export type GroundSource = "dtm" | "surface_min" | "surface";
+
 export interface ViewpointResponse {
+  ground_source: GroundSource;
   horizon: Contour;
   horizon_deg: (number | null)[];
   matches: MusicMatch[];
@@ -112,6 +115,8 @@ export interface ScanDirection {
 }
 
 export interface ScanResponse {
+  ground_source: GroundSource;
+  warnings: string[];
   panorama_deg: (number | null)[];
   directions: ScanDirection[];
   best_heading_deg: number | null;

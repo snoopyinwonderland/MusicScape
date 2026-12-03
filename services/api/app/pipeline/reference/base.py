@@ -1,19 +1,27 @@
 from collections.abc import Hashable
+from dataclasses import dataclass
 from typing import Protocol
 
 import numpy as np
 
 from app.config import Settings
-from app.schemas import CaptureMeta
+from app.schemas import CaptureMeta, GroundSource
+
+
+@dataclass(frozen=True)
+class HorizonProfile:
+    angles: np.ndarray | None = None
+    ground_source: GroundSource = "surface"
+    warnings: tuple[str, ...] = ()
 
 
 class ReferenceProvider(Hashable, Protocol):
     def horizon_profile(
         self, meta: CaptureMeta, azimuths_deg: np.ndarray, eye_height_m: float = 1.6
-    ) -> np.ndarray | None:
+    ) -> HorizonProfile:
         """Elevation angle (degrees above the horizontal) of the skyline at each azimuth.
 
-        Return None when no reference can be produced (no heading, no DEM coverage, ...).
+        Return an empty profile when no reference is available.
         """
         ...
 
@@ -23,8 +31,8 @@ class NoReferenceProvider:
 
     def horizon_profile(
         self, meta: CaptureMeta, azimuths_deg: np.ndarray, eye_height_m: float = 1.6
-    ) -> np.ndarray | None:
-        return None
+    ) -> HorizonProfile:
+        return HorizonProfile()
 
 
 def get_reference_provider(settings: Settings) -> ReferenceProvider:

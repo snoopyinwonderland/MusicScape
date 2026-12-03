@@ -63,7 +63,7 @@ flowchart LR
 
 - `POST /api/v1/viewpoint`는 위도·경도·방위와 수평 화각(기본 60°)에서 128개 열의 고도각을 계산한다. `horizon_deg`는 도 단위이고 `horizon.samples`는 그 시야의 최저·최고각을 0–1로 바꾼 표시값이다. 평평한 시야는 0.5, 결측은 양쪽에서 `null`이다. 사진과 같은 굴곡·coverage 조건과 음악 검색을 적용한다.
 - `POST /api/v1/viewpoint/scan`은 북쪽부터 시계방향으로 0.5°마다 지평선을 한 번 계산한다. 이 720개 값에서 화각별 창을 추출해 상관점수를 계산하고, 상위 6개 방향을 DTW로 재정렬한다. 이웃 방향(북쪽 경계 포함)에서 같은 곡이 나오면 가장 높은 점수의 방향을 남긴다. 유효한 곡이 없으면 방향 목록은 비고 `best_heading_deg`는 `null`이다.
-- 관측 표고는 DEM + 눈높이(기본 1.6m)다. 광선은 2km까지 30m 간격, 이후에는 거리에 비례해 간격을 넓혀 기본 50km까지 진행한다. 지구 곡률과 표준 굴절 계수 0.13을 적용한다. 건물은 지역 평면에서 외곽선과 광선의 교차를 구하고 더 높은 고도각을 취한다. 관측점을 포함하는 건물은 건너뛴다.
+- 관측 표고는 지면 + 눈높이(기본 1.6m)다. 각 관측점과 건물 바닥에서 DTM을 우선하고, 결측이면 DSM의 주변 원판(기본 반경 60m, 중심 포함 13개 보간점)의 최솟값을 사용한다. 이웃 표본이 전부 결측이면 중심 DSM으로 돌아간다. 장애물을 검사하는 광선은 그대로 DSM을 따른다. 광선은 2km까지 30m 간격, 이후에는 거리에 비례해 간격을 넓혀 기본 50km까지 진행한다. 지구 곡률과 표준 굴절 계수 0.13을 적용한다. 건물은 지역 평면에서 외곽선과 광선의 교차를 구하고 더 높은 고도각을 취한다. 관측점을 포함하는 건물 벽은 제외하고 `observer_in_building`을 알린다. 지도 응답 `ground_source`는 관측점에 적용한 `dtm`, `surface_min`, `surface` 중 하나다. 후자의 두 경우 `ground_estimated`, `ground_from_surface`를 각각 반환한다. 관측 고도 자체가 없으면 마지막 후보인 `surface`와 `reference_unavailable`을 반환한다.
 - 타일 경계 상자로 읽을 범위를 좁히고 열린 파일을 최대 8개 캐시한다. 스캔 결과는 좌표를 소수 다섯째 자리로 반올림하고 화각·간격·설정·데이터 공급자별로 최근 64개를 프로세스 메모리에 둔다. 로컬 데이터를 교체한 후 서버를 재시작해 캐시를 갱신한다.
 
 ### 데이터 준비
@@ -77,22 +77,23 @@ uv run --extra geo python scripts/fetch_dem.py --bbox 126 33 127 34
 uv run --extra geo python scripts/fetch_buildings.py --osm https://download.geofabrik.de/asia/south-korea-latest.osm.pbf
 ```
 
-범위를 생략하면 DEM 다운로드가 대한민국 범위의 공개 타일을 선택한다. 육지 주변까지 포함할 때는 최대 광선 거리만큼 여유를 둔다. 사용 허가를 확보한 고해상도 GeoTIFF는 `MUSICSCAPE_PREFERRED_DEM_DIR`에 둔다. 투영 좌표계를 파일에서 읽고 우선 타일의 결측은 GLO-30으로 보완한다.
+범위를 생략하면 DEM 다운로드가 대한민국 범위의 공개 타일을 선택한다. 육지 주변까지 포함할 때는 최대 광선 거리만큼 여유를 둔다. 수관·지붕을 포함하는 고해상도 **DSM**은 `MUSICSCAPE_PREFERRED_DEM_DIR`에 둔다. 맨땅 **DTM** GeoTIFF는 별도 폴더(예: `data/dem/ground/`)에 복사하고 `MUSICSCAPE_GROUND_DEM_DIR`를 그 경로로 설정한다. 표고 단위는 미터이며 DSM과 수직 기준을 맞춘다. DTM 폴더는 관측점·건물 바닥 전용이다. 추정 반경은 `MUSICSCAPE_GROUND_RADIUS_M`로 조절한다. 투영 좌표계를 파일에서 읽고 우선 타일의 결측은 GLO-30으로 보완한다.
 
 건물 도구의 `--molit`에 국토교통부에서 받은 SHP/ZIP/GeoJSON 파일 또는 직접 다운로드 HTTPS 주소를 전달한다. `--height-field`와 `--levels-field`에는 배포본의 데이터 명세에서 확인한 필드명을 넣는다. `--osm`과 한 명령에 함께 주면 두 출처를 담은 SQLite R-tree 색인을 만든다. 두 옵션 모두 여러 번 쓸 수 있다. 높이(m)를 우선하고 없으면 지상층수 × 3.2m를 쓴다. 두 값이 모두 없는 건물은 제외한다. 같은 건물의 외곽선이 겹치면(겹친 면적이 작은 쪽의 절반 초과) 국토교통부 자료를 우선한다. 원본과 완성 DB는 로컬에서 관리한다.
 
 ### 출처, 이용 조건과 해석
 
 - **Copernicus DEM GLO-30**은 약 30m 격자의 표면고도 모델(DSM)이다. 공개 GLO-30의 사용·가공·재배포 시 제품 라이선스의 출처·면책 표기를 따른다. 이 문서의 전망점 그림에도 아래 표기가 적용된다. [Copernicus 제품 설명](https://dataspace.copernicus.eu/explore-data/data-collections/copernicus-contributing-missions/collections-description/COP-DEM) · [라이선스](https://documentation.dataspace.copernicus.eu/APIs/SentinelHub/Data/DEM/resources/license/License-COPDEM-30.pdf) · [공개 타일과 배포 범위](https://copernicus-dem-30m.s3.amazonaws.com/readme.html)
-- **국토지리정보원 수치표고모델**은 공개 범위와 이용 조건이 해상도·배포본에 따라 다르다. 국토지리정보원 제공 규정 제55조와 개별 자료의 제공·공개 조건을 확인한 뒤 허가된 파일을 우선 디렉터리에 둔다. 90m 공개 자료의 조건이 5m 자료에도 적용된다고 가정하지 않는다. [제공 규정](https://www.law.go.kr/LSW/admRulInfoP.do?admRulSeq=2100000272806&chrClsCd=010201) · [공공데이터포털 DEM](https://www.data.go.kr/data/15059920/fileData.do)
+- **국토지리정보원 수치표고모델**은 공개 범위와 이용 조건이 해상도·배포본에 따라 다르다. 국토지리정보원 제공 규정 제55조와 개별 자료의 제공·공개 조건을 확인한 뒤 허가된 지면 모델 파일을 DTM 디렉터리에 둔다. 90m 공개 자료의 조건이 5m 자료에도 적용된다고 가정하지 않는다. [제공 규정](https://www.law.go.kr/LSW/admRulInfoP.do?admRulSeq=2100000272806&chrClsCd=010201) · [공공데이터포털 DEM](https://www.data.go.kr/data/15059920/fileData.do)
+- **OpenLandMap GEDTM30**은 전 지구 약 30m DTM이다. 데이터는 CC BY 4.0으로 상업 이용·가공이 가능하다. 사용하는 버전의 저자, DOI, 라이선스와 변경(예: 관심 영역 잘라내기)을 표시한다. 필요한 영역을 미터 단위 GeoTIFF로 잘라 DTM 폴더에 배치한다. [원본 배포·인용 정보](https://zenodo.org/records/14900181) · [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)
 - **국토교통부 GIS건물통합정보** 공개 WFS는 공공누리 제1유형(출처표시)이다. 실제 쓰는 배포본의 제공기관·기준일·이용 조건을 보관한다. **OSM** 건물은 © OpenStreetMap contributors, ODbL 1.0이다. 공개 결과에 출처를 표기하고 파생 데이터베이스를 배포할 때에는 ODbL의 동일조건 의무를 확인한다. [국토교통부 WFS](https://www.data.go.kr/data/15123970/openapi.do) · [Geofabrik 대한민국 추출본](https://download.geofabrik.de/asia/south-korea.html) · [OSM 저작권과 라이선스](https://www.openstreetmap.org/copyright)
-- 수목·전선·안테나 등은 개별 장애물로 모델링하지 않는다. DSM에는 수관이나 지붕이 이미 들어갈 수 있어 그 위에 건물 높이를 더하면 고도각을 과대평가할 수 있다. 층고 추정, 건물 누락, 표고 해상도와 관측위치 오차도 영향을 준다. 바다와 타일 부재는 결측으로 취급하며, 광선 일부만 자료가 있어도 관측된 표본으로 최댓값을 구하므로 먼 능선이 빠질 수 있다.
+- 수목·전선·안테나 등은 개별 장애물로 모델링하지 않는다. 수관과 지붕은 DSM에 남아 먼 능선을 가릴 수 있다. 30m 격자에서 개별 가로수·가는 구조물은 거의 분리되지 않는다. DTM 없이 주변 최솟값을 쓰면 경사지에서는 실제보다 낮게, 넓은 지붕이나 연속 수관 아래에서는 높게 추정할 수 있다. 층고 추정, 건물 누락, 표고 해상도와 관측위치 오차도 영향을 준다. 바다와 타일 부재는 결측으로 취급하며, 광선 일부만 자료가 있어도 관측된 표본으로 최댓값을 구하므로 먼 능선이 빠질 수 있다.
 
 > produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved
 >
 > The organisations in charge of the Copernicus programme by law or by delegation do not incur any liability for any use of the Copernicus WorldDEM-30.
 
-[실데이터 검증 그림과 관측 조건](validation/m2-a.md)
+[M2-A 검증 조건](validation/m2-a.md) · [M2-C 지면 기준 변경 전후 비교](validation/m2-c.md)
 
 ## 하늘 분할
 

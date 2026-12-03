@@ -2,14 +2,17 @@
 
 from functools import cached_property, lru_cache
 from pathlib import Path
+from typing import cast
 
 import numpy as np
 
 from app.config import Settings
+from app.pipeline.reference.base import HorizonProfile
 from app.pipeline.reference.buildings import add_buildings
+from app.pipeline.reference.ground import ground_heights
 from app.pipeline.reference.horizon import EYE_HEIGHT_M, ElevationSampler, compute_horizon
 from app.pipeline.reference.tiles import TileSampler
-from app.schemas import CaptureMeta
+from app.schemas import CaptureMeta, GroundSource
 
 
 class DemReferenceProvider:
@@ -20,8 +23,12 @@ class DemReferenceProvider:
         max_distance_m: float = 50_000,
         buildings_db: Path | None = None,
         radius_m: float = 3_000,
+        ground_dir: Path | None = None,
+        ground_radius_m: float = 60,
     ) -> None:
         self.dem_dir = dem_dir
+        self.ground_dir = ground_dir
+        self.ground_radius_m = ground_radius_m
         self.preferred = preferred
         self.max_distance_m = max_distance_m
         self.buildings_db = buildings_db
@@ -32,35 +39,59 @@ class DemReferenceProvider:
         directories = [self.preferred, self.dem_dir] if self.preferred else [self.dem_dir]
         return TileSampler(directories)
 
+    @cached_property
+    def ground_tiles(self) -> TileSampler | None:
+        return TileSampler([self.ground_dir]) if self.ground_dir else None
+
     def _sampler(self) -> ElevationSampler:
         return self.tiles
 
     def horizon_profile(
         self, meta: CaptureMeta, azimuths_deg: np.ndarray, eye_height_m: float = EYE_HEIGHT_M
-    ) -> np.ndarray | None:
+    ) -> HorizonProfile:
         try:
             sample = self._sampler()
         except ImportError:
-            return None
-        ground = sample(np.array([meta.lat]), np.array([meta.lon]))[0]
-        if not np.isfinite(ground):
-            return None
-        observer = float(ground + eye_height_m)
+            return HorizonProfile()
+        ground, sources = ground_heights(
+            np.array([meta.lat]),
+            np.array([meta.lon]),
+            sample,
+            self.ground_tiles,
+            self.ground_radius_m,
+        )
+        source = cast(GroundSource, str(sources[0]))
+        if not np.isfinite(ground[0]):
+            return HorizonProfile()
+        warnings = []
+        if source == "surface_min":
+            warnings.append("ground_estimated")
+        elif source == "surface":
+            warnings.append("ground_from_surface")
+        observer = float(ground[0] + eye_height_m)
         terrain = compute_horizon(
             sample, meta.lat, meta.lon, observer, azimuths_deg, max_distance_m=self.max_distance_m
         )
         if self.buildings_db is not None:
-            terrain = add_buildings(
+
+            def roof_ground(lat: np.ndarray, lon: np.ndarray) -> np.ndarray:
+                return ground_heights(lat, lon, sample, self.ground_tiles, self.ground_radius_m)[0]
+
+            terrain, inside = add_buildings(
                 terrain,
                 meta.lat,
                 meta.lon,
                 azimuths_deg,
                 observer,
-                sample,
+                roof_ground,
                 self.buildings_db,
                 self.radius_m,
             )
-        return terrain if np.isfinite(terrain).any() else None
+            if inside:
+                warnings.append("observer_in_building")
+        return HorizonProfile(
+            terrain if np.isfinite(terrain).any() else None, source, tuple(warnings)
+        )
 
 
 _provider = lru_cache(maxsize=4)(DemReferenceProvider)
@@ -73,4 +104,6 @@ def get_dem_provider(settings: Settings) -> DemReferenceProvider:
         settings.horizon_max_distance_m,
         settings.buildings_db,
         settings.building_radius_m,
+        settings.ground_dem_dir,
+        settings.ground_radius_m,
     )

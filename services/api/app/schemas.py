@@ -1,6 +1,7 @@
 """API contracts. Mirror any change in apps/web/src/lib/types.ts (or regenerate from OpenAPI)."""
 
 from datetime import datetime
+from typing import Literal
 
 from pydantic import BaseModel, Field, field_validator
 
@@ -144,7 +145,11 @@ class ScanRequest(ViewLocation):
     step_deg: float = Field(default=10, ge=0.5, le=360)
 
 
+GroundSource = Literal["dtm", "surface_min", "surface"]
+
+
 class ViewpointResponse(BaseModel):
+    ground_source: GroundSource
     horizon: Contour
     horizon_deg: list[float | None]
     matches: list[MusicMatch]
@@ -158,6 +163,8 @@ class ScanDirection(BaseModel):
 
 
 class ScanResponse(BaseModel):
+    ground_source: GroundSource
+    warnings: list[str]
     panorama_deg: list[float | None]
     directions: list[ScanDirection]
     best_heading_deg: float | None
