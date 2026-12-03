@@ -86,12 +86,21 @@ h2 { margin: 32px 0 12px; font-size: 1.15rem; }
 .match-foot { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
 .match-foot a { color: var(--accent); }
 .matches li.playing { outline: 2px solid var(--melody); }
-.staff { margin-top: 10px; background: var(--bg); border-radius: 8px; padding: 6px 8px 4px; overflow-x: auto; }
-.staff svg { display: block; }
-.staff-legend { margin: 2px 0 0; font-size: 0.75rem; color: var(--muted); display: flex; gap: 6px; align-items: center; }
+/* Grid items default to min-width: auto and would grow to the score's width; keep them
+   at the card width so the score scrolls inside instead of widening the page. */
+.matches li { min-width: 0; }
+.staff { margin-top: 10px; min-width: 0; max-width: 100%; }
+.staff-scroll {
+  max-width: 100%;
+  background: #fff; border-radius: 8px; overflow-x: auto; overflow-y: hidden;
+  -webkit-overflow-scrolling: touch; overscroll-behavior-x: contain;
+}
+.staff-scroll svg { display: block; max-width: none; }
+.staff-legend { margin: 6px 0 0; font-size: 0.75rem; color: var(--muted); display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .staff-legend .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-left: 6px; }
-.staff-legend .dot.matched { background: #c9a7ff; }
-.staff-legend .dot.context { background: #6b7280; }
+.staff-legend .dot.matched { background: #6d28d9; }
+.staff-legend .dot.context { background: #a1a1aa; }
+.staff-legend .dot.active { background: #e11d48; }
 
 .edit-tools { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 4px 0 12px; }
 .segmented { display: inline-flex; border: 1px solid #2a2f3a; border-radius: 10px; overflow: hidden; }
