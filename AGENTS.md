@@ -20,8 +20,9 @@ apps/web/            Next.js 16 + React 19 + TypeScript (UI, camera, sensors)
 services/api/        FastAPI + numpy, managed by uv (Python ≥ 3.12)
   app/schemas.py     API contracts (source of truth)
   app/pipeline/      preprocess → segmentation → skyline → reference → alignment → features
-  app/music/         catalog, matcher (DTW), ingest (MIDI → catalog, TODO)
+  app/music/         source (MelodySource), shape_index (MusicSearch-built), catalog + matcher (DTW)
   data/melodies/     sample melody catalog (public-domain, dev only)
+  data/shape-index/  built by scripts/build_shape_index.py from K:\MusicSearch (git-ignored)
   tests/             pytest
 docs/                ARCHITECTURE.md, ROADMAP.md
 ```

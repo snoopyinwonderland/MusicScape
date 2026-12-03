@@ -98,9 +98,9 @@ class AnalyzeResponse(BaseModel):
     timings_ms: dict[str, float] = {}
 
 
-class TrackSummary(BaseModel):
-    track_id: str
-    title: str
-    artist: str
-    license: str
-    note_count: int
+class MelodySourceInfo(BaseModel):
+    name: str  # "sample" | "shape_index"
+    track_count: int
+    license_scope: str  # e.g. "open" (public domain + CC0) or "all"
+    # Set when the configured source is missing and the sample catalog is used instead.
+    fallback_reason: str | None = None

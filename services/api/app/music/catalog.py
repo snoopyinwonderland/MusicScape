@@ -6,12 +6,9 @@ transcription, licensed data, or user uploads). See docs/ARCHITECTURE.md → "Mu
 
 import json
 from dataclasses import dataclass, field
-from functools import lru_cache
 from pathlib import Path
 
 import numpy as np
-
-from app.config import get_settings
 
 SAMPLES_PER_BEAT = 4
 
@@ -61,11 +58,3 @@ class MelodyCatalog:
         return cls(tracks=tracks)
 
 
-@lru_cache
-def _load(path: Path) -> MelodyCatalog:
-    return MelodyCatalog.from_json(path)
-
-
-def get_catalog() -> MelodyCatalog:
-    # TODO(codex): move to a DB (SQLite/Postgres) + precomputed index once the catalog grows.
-    return _load(get_settings().melody_catalog_path)

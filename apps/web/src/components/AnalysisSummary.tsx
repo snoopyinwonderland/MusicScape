@@ -9,7 +9,23 @@ const WARNING_TEXT: Record<string, string> = {
   reference_unavailable: "GPS 기준 지평선(DEM) 기능이 아직 준비되지 않았습니다.",
   alignment_failed: "사진 윤곽과 기준 지평선을 맞추지 못했습니다.",
   no_contour: "윤곽을 찾지 못했습니다.",
+  query_too_short:
+    "윤곽이 너무 짧아 음악을 찾지 않았습니다. 짧은 윤곽은 거의 모든 곡과 비슷해 보이기 때문입니다. 능선이 더 넓게 보이게 찍거나 제외 구간을 줄이거나, 꺾은선을 더 길게 그려 주세요.",
+  query_too_simple:
+    "윤곽의 굴곡이 적어 음악을 찾지 않았습니다. 봉우리가 두 개 이상 보이도록 찍거나 꺾은선을 그려 주세요.",
+  melody_index_unavailable: "음악 색인이 없어 샘플 7곡에서만 찾았습니다.",
 };
+
+/** Known codes get fixed copy; otherwise show the API's own text after "code: ". */
+function warningText(w: string) {
+  const i = w.indexOf(":");
+  const code = i === -1 ? w : w.slice(0, i);
+  const detail = i === -1 ? "" : w.slice(i + 1).trim();
+  const base = WARNING_TEXT[code];
+  if (!base) return detail || w;
+  // Keep the API's numbers (e.g. "윤곽이 화면 폭의 30%뿐입니다") next to the explanation.
+  return code.startsWith("query_too_") && detail ? `${detail} ${base}` : base;
+}
 
 export function AnalysisSummary({ result }: { result: AnalyzeResponse }) {
   return (
@@ -18,10 +34,7 @@ export function AnalysisSummary({ result }: { result: AnalyzeResponse }) {
       <Stat label="정적 윤곽 비율" value={result.static_coverage} hint="제외 구간을 뺀 뒤 남은 사진 윤곽" />
       {result.warnings.length > 0 && (
         <ul className="warnings">
-          {result.warnings.map((w) => {
-            const code = w.split(":")[0];
-            return <li key={w}>{WARNING_TEXT[code] ?? w}</li>;
-          })}
+          {result.warnings.map((w) => <li key={w}>{warningText(w)}</li>)}
         </ul>
       )}
     </section>

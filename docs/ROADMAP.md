@@ -22,7 +22,9 @@
 
 ## M3 — 음악 매칭 품질
 - [ ] `music/ingest.py`: MIDI/MusicXML → 멜로디 추출 CLI.
-- [ ] 카탈로그를 SQLite로 이전 + 사전 계산 윈도우 인덱스, LB_Keogh 프리필터, numba DTW.
+- [x] MusicSearch 데이터로 윤곽 색인(`scripts/build_shape_index.py`, 공개 저작물 31,529곡) + 상관 후보 → DTW 재순위.
+- [x] 길이 제한: 질의 폭 40%·굴곡 2번, 멜로디 구간 16음·굴곡 2번.
+- [ ] 구간 길이별 점수 정규화(지금은 16음 구간이 상위에 몰림), 리듬(음 길이) 반영 여부 평가.
 - [ ] TAU 보정: 사람이 라벨링한 (윤곽, 곡) 쌍으로 `similarity`가 직관적 퍼센트가 되도록.
 - [ ] 좌우 반전·역행(retrograde) 옵션, 봉우리 강조 가중치.
 

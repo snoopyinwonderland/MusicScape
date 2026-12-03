@@ -113,10 +113,52 @@ MAE는 예측과 라벨이 모두 있는 bin의 평균 절대 높이 오차(사�
 `SOUNDSCAPE_RUN_MODEL_TESTS=1`을 설정하고 `uv run --extra ml pytest -m model`로 실행한다.
 
 ## 음악 데이터
-- 카탈로그 = 단선율(멜로디) MIDI 음높이 + 박 길이. 샘플: `services/api/data/melodies/sample_catalog.json`
-  (퍼블릭 도메인 작품의 간략한 직접 채보, 개발용).
-- **저작권**: 저작권이 있는 곡의 멜로디·음원은 라이선스 확보 없이 카탈로그에 넣지 않는다.
-  미리듣기는 라이선스된 API(예: 스트리밍 서비스의 공식 API)로만 연결.
+
+멜로디 출처는 `MelodySource`(`app/music/source.py`) 뒤에 숨긴다. `SOUNDSCAPE_MELODY_SOURCE`:
+
+- `shape_index`(기본): MusicSearch 데이터로 만든 **윤곽 색인**(`data/shape-index/`, git 제외).
+  색인이 없으면 샘플로 폴백하고 `melody_index_unavailable` 경고를 낸다.
+- `sample`: 손 채보 퍼블릭 도메인 7곡(`data/melodies/sample_catalog.json`). 테스트와 개발용.
+- `GET /api/v1/melody-source`가 현재 출처, 곡 수, 라이선스 범위, 폴백 사유를 돌려준다.
+
+### 윤곽 색인 (MusicSearch → Soundscape)
+MusicSearch(`K:\MusicSearch`)의 기존 색인은 음정 3-gram으로 **같은 음정**을 찾는 구조라,
+연속 곡선인 능선과는 맞지 않는다. 같은 데이터에서 **모양 비교용 색인**을 따로 만든다.
+Music Composition 데이터는 반주 마디·화성 통계라 선율 목록으로 쓰지 않는다.
+
+```powershell
+cd services/api
+uv run python scripts/build_shape_index.py --musicsearch K:/MusicSearch            # 공개 저작물
+uv run python scripts/build_shape_index.py --musicsearch K:/MusicSearch --licenses all  # 내부 연구용
+```
+
+- 입력(읽기 전용): `search-index-v2/search.sqlite`(제목·작곡가·주선율 점수·라이선스),
+  `contour-sidecar-v1.sqlite`(stream별 MIDI 음높이), `youtube-matches.json`(대표 영상, 있으면 미리듣기).
+- 선택: 기본 `open` = 라이선스 `publicdomain`·`cc-zero` 또는 접근 정책 `public-domain`,
+  그리고 `license_conflict` 없음. 작품마다 주선율 점수가 가장 높은 stream 하나(점수 ≥ 0.6).
+  2026-12-03 빌드: 31,529곡, 구간 1,118,742개, 약 94MB, 87초.
+- 축: 음표 순서(리듬 무시). 능선의 가로축을 시간 대신 "음표 순서"로 본다.
+- 구간: 16·24·32음, 절반씩 겹침. 같은 모양 구간은 하나만, 굴곡 2번 미만이나 표준편차 1반음 미만은 제외.
+- 검색: 32점 z-정규화 벡터의 상관(내적)으로 후보 4,000구간 → 작품·제목당 1개, 200개 →
+  64점 밴드 DTW로 최종 순위. 일치율은 샘플 매칭과 같은 `exp(-DTW / TAU)`. 질의당 약 0.15초.
+- 결과의 `melody_start`/`melody_end`는 그 곡 주선율의 음표 번호(0부터)다.
+
+### 길이 제한 (너무 짧은 윤곽 거르기)
+짧거나 굴곡이 거의 없는 윤곽은 거의 모든 곡과 비슷하게 나온다. 양쪽에 하한을 둔다.
+
+| 대상 | 조건 | 설정 / 상수 | 어기면 |
+|---|---|---|---|
+| 사진 윤곽 | 유효 윤곽(자동+직접 그림)이 화면 폭의 40% 이상 | `SOUNDSCAPE_MIN_QUERY_SPAN=0.4` | 매칭 안 함, `query_too_short` |
+| 사진 윤곽 | 의미 있는 굴곡 2번 이상 | `SOUNDSCAPE_MIN_QUERY_TURNS=2` | 매칭 안 함, `query_too_simple` |
+| 멜로디 구간 | 16음 이상 | `shape_index.MIN_WINDOW_NOTES` | 색인 안 함 |
+| 멜로디 구간 | 굴곡 2번 이상, 각 굴곡 2반음 이상 | 빌드 `--min-turns` | 색인 안 함 |
+
+"굴곡"은 `features.count_turns`의 지그재그 기준이다. 전체 높이 범위의 15% 이상 되돌아올 때만
+방향 전환으로 센다. 봉우리 하나(오르고 내림)는 1번, 봉우리 둘은 3번이다.
+알려진 경향: 현재는 16음 구간이 상위에 많이 오른다. 길이별 가중이나 정규화는 후속 조정 과제다.
+
+- **저작권**: `--licenses all` 색인은 저작권 곡(research-preview 등)을 포함하므로 내부 연구용으로만 쓴다.
+  공개 서비스에는 `open` 색인만 쓴다.
 
 ## 웹 (apps/web)
 - Next.js App Router, 클라이언트 페이지 하나(`src/app/page.tsx`).

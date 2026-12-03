@@ -10,7 +10,9 @@ from app.main import create_app
 from tests.test_skyline import _synthetic_mountain
 
 app = create_app()
-app.dependency_overrides[get_settings] = lambda: Settings(segmenter="heuristic")
+app.dependency_overrides[get_settings] = lambda: Settings(
+    segmenter="heuristic", melody_source="sample"
+)
 client = TestClient(app)
 
 
@@ -139,3 +141,32 @@ def test_no_manual_polyline_means_no_manual_contour():
         data={"meta": json.dumps({"lat": 0, "lon": 0})},
     )
     assert response.json()["manual_contour"] is None
+
+
+def _analyze(meta: dict) -> dict:
+    response = client.post(
+        "/api/v1/analyze",
+        files={"image": ("photo.jpg", _jpeg())},
+        data={"meta": json.dumps({"lat": 0, "lon": 0, **meta})},
+    )
+    assert response.status_code == 200, response.text
+    return response.json()
+
+
+def test_short_contour_is_not_matched():
+    # Excluding 70% of the width leaves less than the 40% minimum span.
+    body = _analyze({"excluded_ranges": [[0.0, 0.7]]})
+    assert body["matches"] == []
+    assert any(w.startswith("query_too_short") for w in body["warnings"])
+
+
+def test_featureless_contour_is_not_matched():
+    # A drawn straight line over the whole frame has no turns.
+    body = _analyze({"manual_polyline": [[0.0, 0.3], [1.0, 0.6]]})
+    assert body["matches"] == []
+    assert any(w.startswith("query_too_simple") for w in body["warnings"])
+
+
+def test_melody_source_endpoint_reports_sample():
+    body = client.get("/api/v1/melody-source").json()
+    assert body["name"] == "sample" and body["track_count"] == 7

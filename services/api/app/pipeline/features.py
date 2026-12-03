@@ -28,6 +28,41 @@ def smooth(seq: np.ndarray, radius: int = 1) -> np.ndarray:
     return np.convolve(padded, kernel, mode="valid")
 
 
+def count_turns(seq: np.ndarray, min_swing_fraction: float = 0.15, min_swing: float = 0.0) -> int:
+    """Number of significant direction changes (zigzag filter).
+
+    A move only counts once it reverses by at least `max(range × min_swing_fraction, min_swing)`,
+    so jitter is ignored. One hump (up then down) = 1 turn; a W shape = 3.
+    """
+    seq = np.asarray(seq, dtype=np.float64)
+    if seq.size < 3:
+        return 0
+    threshold = max(float(seq.max() - seq.min()) * min_swing_fraction, min_swing)
+    if threshold <= 0:
+        return 0
+    low = high = extreme = float(seq[0])
+    direction = 0
+    turns = 0
+    for v in seq[1:]:
+        if direction == 0:
+            low, high = min(low, v), max(high, v)
+            if v - low >= threshold:
+                direction, extreme = 1, v
+            elif high - v >= threshold:
+                direction, extreme = -1, v
+        elif direction == 1:
+            if v > extreme:
+                extreme = v
+            elif extreme - v >= threshold:
+                direction, extreme, turns = -1, v, turns + 1
+        else:
+            if v < extreme:
+                extreme = v
+            elif v - extreme >= threshold:
+                direction, extreme, turns = 1, v, turns + 1
+    return turns
+
+
 def contour_to_query(fused: np.ndarray) -> np.ndarray:
     """Skyline (left→right) becomes a melody-like curve (time→pitch)."""
     # TODO(codex): optional quantization to a scale and peak emphasis (summits as accents).

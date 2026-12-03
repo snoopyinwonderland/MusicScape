@@ -27,8 +27,18 @@ class Settings(BaseSettings):
     reference_provider: Literal["none", "dem"] = "none"
     dem_dir: Path = SERVICE_ROOT / "data" / "dem"
 
+    # "shape_index" = melodies built from MusicSearch (scripts/build_shape_index.py);
+    # falls back to the bundled sample catalog with a warning when the index is missing.
+    melody_source: Literal["sample", "shape_index"] = "shape_index"
+    shape_index_dir: Path = SERVICE_ROOT / "data" / "shape-index"
     melody_catalog_path: Path = SERVICE_ROOT / "data" / "melodies" / "sample_catalog.json"
     top_k: int = 5
+
+    # Length limits: short or nearly featureless contours match almost every melody.
+    # Valid skyline (detected or drawn) must cover this fraction of the frame width...
+    min_query_span: float = Field(default=0.4, ge=0, le=1)
+    # ...and have at least this many significant direction changes (see features.count_turns).
+    min_query_turns: int = Field(default=2, ge=0)
 
 
 @lru_cache

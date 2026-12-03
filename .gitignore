@@ -21,6 +21,7 @@ __pycache__/
 services/api/data/dem/
 services/api/data/models/
 services/api/data/uploads/
+services/api/data/shape-index/
 *.tif
 *.tiff
 
