@@ -42,7 +42,8 @@ async def analyze(
     try:
         capture = CaptureMeta.model_validate_json(meta)
     except ValidationError as exc:
-        raise HTTPException(status_code=422, detail=exc.errors()) from exc
+        errors = exc.errors(include_context=False, include_input=False)
+        raise HTTPException(status_code=422, detail=errors) from exc
 
     data = await image.read()
     if len(data) > MAX_UPLOAD_BYTES:

@@ -39,6 +39,19 @@ def _bin_columns(heights: np.ndarray, n_samples: int) -> np.ndarray:
     return out
 
 
+def exclude_bins(profile: np.ndarray, ranges: list[tuple[float, float]]) -> np.ndarray:
+    """Blank bins at least half covered by the validated, disjoint ranges."""
+    result = profile.copy()
+    left = np.arange(profile.size)
+    overlap = np.zeros(profile.size)
+    for start, end in ranges:
+        # Measure in bin widths so the threshold is exactly half a bin.
+        overlap += np.maximum(0, np.minimum(left + 1, end * profile.size)
+                              - np.maximum(left, start * profile.size))
+    result[overlap >= 0.5] = np.nan
+    return result
+
+
 def coverage(profile: np.ndarray) -> float:
     return float(np.mean(~np.isnan(profile))) if profile.size else 0.0
 

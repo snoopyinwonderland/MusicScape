@@ -1,6 +1,7 @@
 import io
 import json
 
+import pytest
 from fastapi.testclient import TestClient
 from PIL import Image
 
@@ -46,3 +47,43 @@ def test_analyze_rejects_bad_meta() -> None:
         data={"meta": json.dumps({"lat": 999, "lon": 0})},
     )
     assert res.status_code == 422
+
+
+@pytest.mark.parametrize(
+    "ranges",
+    [
+        [[-0.1, 0.3]],
+        [[0.3, 1.2]],
+        [[0.4, 0.4]],
+        [[0.6, 0.2]],
+        [[0.1]],
+        [[0.1, 0.3]] * 21,
+    ],
+)
+def test_invalid_excluded_ranges_return_422(ranges):
+    response = client.post(
+        "/api/v1/analyze",
+        files={"image": ("photo.jpg", _jpeg())},
+        data={"meta": json.dumps({"lat": 0, "lon": 0, "excluded_ranges": ranges})},
+    )
+    assert response.status_code == 422
+
+
+def test_reanalysis_excludes_merged_ranges_and_fills_gaps():
+    photo = _jpeg()
+    meta = {"lat": 0, "lon": 0}
+
+    def analyze(ranges):
+        response = client.post(
+            "/api/v1/analyze",
+            files={"image": ("photo.jpg", photo)},
+            data={"meta": json.dumps({**meta, "excluded_ranges": ranges})},
+        )
+        assert response.status_code == 200
+        return response.json()
+
+    initial = analyze([])
+    result = analyze([[0.25, 0.4], [0.35, 0.5]])
+    assert result["photo_contour"]["samples"][32:64] == [None] * 32
+    assert all(v is not None for v in result["fused_contour"]["samples"])
+    assert result["static_coverage"] == initial["static_coverage"] - 0.25

@@ -16,7 +16,7 @@ from app.pipeline.preprocess import load_image
 from app.pipeline.reference import get_reference_provider
 from app.pipeline.reference.horizon import column_azimuths
 from app.pipeline.segmentation import get_segmenter
-from app.pipeline.skyline import coverage, extract_skyline, to_optional_list
+from app.pipeline.skyline import coverage, exclude_bins, extract_skyline, to_optional_list
 from app.schemas import AnalyzeResponse, CaptureMeta, Contour, MusicMatch
 
 LOW_COVERAGE = 0.4
@@ -51,6 +51,7 @@ def run_analysis(
 
     with timed("skyline"):
         photo = extract_skyline(seg, n, settings.skyline_min_width_px)
+        photo = exclude_bins(photo, meta.excluded_ranges)
     static_cov = coverage(photo)
     if static_cov < LOW_COVERAGE:
         warnings.append("low_coverage: little usable skyline in the photo")

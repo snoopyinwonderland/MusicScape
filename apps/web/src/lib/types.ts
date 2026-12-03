@@ -1,6 +1,8 @@
 // Mirrors services/api/app/schemas.py. Keep in sync (or generate with openapi-typescript
 // from http://localhost:8000/openapi.json — see AGENTS.md).
 
+export type ExcludedRange = [number, number];
+
 export interface CaptureMeta {
   lat: number;
   lon: number;
@@ -12,6 +14,8 @@ export interface CaptureMeta {
   roll_deg?: number | null;
   hfov_deg?: number | null;
   captured_at?: string | null;
+  /** Normalized horizontal intervals in the analyzed frame. */
+  excluded_ranges?: ExcludedRange[];
 }
 
 export interface Contour {
