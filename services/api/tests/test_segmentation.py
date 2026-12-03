@@ -39,7 +39,7 @@ def test_failed_load_is_cached(monkeypatch):
 
 
 @pytest.mark.model
-@pytest.mark.skipif(os.getenv("SOUNDSCAPE_RUN_MODEL_TESTS") != "1", reason="opt-in model test")
+@pytest.mark.skipif(os.getenv("MUSICSCAPE_RUN_MODEL_TESTS") != "1", reason="opt-in model test")
 def test_real_model_output():
     rgb = np.zeros((63, 95, 3), dtype=np.uint8)
     seg = SemanticSegmenter().segment(rgb)

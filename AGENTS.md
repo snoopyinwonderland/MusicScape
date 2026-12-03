@@ -1,4 +1,4 @@
-# AGENTS.md — Soundscape
+# AGENTS.md — MusicScape
 
 Instructions for coding agents (Codex etc.) working in this repo.
 
@@ -9,7 +9,9 @@ position/heading** (DEM + buildings), treat the contour as a melody curve, and r
 **best-matching music with a match percentage**.
 
 Read `docs/ARCHITECTURE.md` first, then pick work from `docs/ROADMAP.md`.
-Detailed task briefs live in `docs/tasks/` (e.g. `M2-A.md`, then `M2-B.md`).
+Detailed task briefs live in `docs/tasks/` (`M2-A.md` done; `M2-B.md` and `M2-C.md` open, any order).
+Product principle: match the outline a person standing there actually sees. Nearby buildings or
+street trees hiding distant ridges are intended; never filter near occluders out by distance.
 Code locations needing work are marked `TODO(codex)`.
 
 ## Layout
@@ -55,7 +57,7 @@ npm run typecheck && npm run build
 - Keep pipeline stages pure functions over numpy arrays; I/O only in providers (`reference/dem.py`,
   catalog loading). New implementations go behind the existing Protocols
   (`Segmenter`, `ReferenceProvider`) and are selected via settings (`app/config.py`, env prefix
-  `SOUNDSCAPE_`).
+  `MUSICSCAPE_`).
 - Heavy deps (torch, rasterio, mido) stay in optional extras and are imported lazily.
 - Every algorithm change comes with a test (synthetic fixtures are fine; see `tests/test_skyline.py`).
 - Never commit DEM tiles, model weights, user photos, or copyrighted melodies/audio.

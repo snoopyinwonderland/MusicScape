@@ -30,7 +30,7 @@ DEM(지형)과 건물 높이로 계산한다. 결과는 사진 윤곽과 같은 
 - 관측 높이 = 그 지점의 DEM 높이 + 눈높이 1.6m. 건물 옥상 관측 옵션은 이번 범위에서 제외한다.
 
 ## 3. 사진 분석에 연결
-- `SOUNDSCAPE_REFERENCE_PROVIDER=dem`이면 기존 `align`/`fuse` 경로로 `location_fit`과 `reference_contour`가 채워진다.
+- `MUSICSCAPE_REFERENCE_PROVIDER=dem`이면 기존 `align`/`fuse` 경로로 `location_fit`과 `reference_contour`가 채워진다.
 - 데이터가 없는 지역은 기존처럼 `reference_unavailable` 경고를 낸다.
 
 ## 4. 새 API

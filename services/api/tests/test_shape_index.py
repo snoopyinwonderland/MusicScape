@@ -78,6 +78,8 @@ def test_index_finds_the_melody_with_the_same_shape(tmp_path: Path) -> None:
 
     # A "skyline" with the target's first 24-note shape, transposed and stretched.
     query = np.interp(np.linspace(0, 23, 128), np.arange(24), np.asarray(target[:24]) * 0.7 + 3)
+    coarse = index.coarse_scores(np.stack([query, np.ones_like(query)]))
+    assert coarse[0] > 0.95 and coarse[1] == pytest.approx(0)
     results = index.match(query, top_k=3)
     assert results[0].title == "target"
     assert results[0].similarity > 0.8

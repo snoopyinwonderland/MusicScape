@@ -127,3 +127,37 @@ class MelodySourceInfo(BaseModel):
     license_scope: str  # e.g. "open" (public domain + CC0) or "all"
     # Set when the configured source is missing and the sample catalog is used instead.
     fallback_reason: str | None = None
+
+
+class ViewLocation(BaseModel):
+    lat: float = Field(ge=-90, le=90)
+    lon: float = Field(ge=-180, le=180)
+    hfov_deg: float = Field(default=60, gt=0, lt=180)
+
+
+class ViewpointRequest(ViewLocation):
+    heading_deg: float = Field(ge=0, lt=360)
+    eye_height_m: float = Field(default=1.6, gt=0, allow_inf_nan=False)
+
+
+class ScanRequest(ViewLocation):
+    step_deg: float = Field(default=10, ge=0.5, le=360)
+
+
+class ViewpointResponse(BaseModel):
+    horizon: Contour
+    horizon_deg: list[float | None]
+    matches: list[MusicMatch]
+    warnings: list[str]
+
+
+class ScanDirection(BaseModel):
+    heading_deg: float
+    best: MusicMatch
+    turns: int
+
+
+class ScanResponse(BaseModel):
+    panorama_deg: list[float | None]
+    directions: list[ScanDirection]
+    best_heading_deg: float | None

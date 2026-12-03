@@ -1,4 +1,4 @@
-// Verovio ships no TypeScript declarations; only what Soundscape uses (mirrors MusicSearch).
+// Verovio ships no TypeScript declarations; only what MusicScape uses (mirrors MusicSearch).
 declare module "verovio/wasm" {
   const createVerovioModule: () => Promise<unknown>;
   export default createVerovioModule;

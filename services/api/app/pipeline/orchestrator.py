@@ -4,14 +4,13 @@ import time
 import uuid
 from collections.abc import Iterator
 from contextlib import contextmanager
-from dataclasses import asdict
 
 import numpy as np
 
 from app.config import Settings
+from app.music.query import eligible_query, match_query
 from app.music.source import LoadedSource
 from app.pipeline.alignment import align, fuse
-from app.pipeline.features import contour_to_query, count_turns
 from app.pipeline.preprocess import load_image, preview_data_url
 from app.pipeline.reference import get_reference_provider
 from app.pipeline.reference.horizon import column_azimuths
@@ -24,7 +23,7 @@ from app.pipeline.skyline import (
     rasterize_polyline,
     to_optional_list,
 )
-from app.schemas import AnalyzeResponse, CaptureMeta, Contour, Excerpt, MusicMatch
+from app.schemas import AnalyzeResponse, CaptureMeta, Contour, MusicMatch
 
 LOW_COVERAGE = 0.4
 # Heading search window for alignment, as a fraction of the frame width.
@@ -77,10 +76,9 @@ def run_analysis(
             warnings.append("no_heading: GPS reference horizon skipped")
         else:
             azimuths = column_azimuths(meta.heading_deg, prepared.hfov_deg, n)
-            try:
-                reference_deg = get_reference_provider(settings).horizon_profile(meta, azimuths)
-            except NotImplementedError:
-                warnings.append("reference_unavailable: provider not implemented")
+            reference_deg = get_reference_provider(settings).horizon_profile(meta, azimuths)
+            if settings.reference_provider == "dem" and reference_deg is None:
+                warnings.append("reference_unavailable: 기준 지평선 데이터가 없습니다.")
 
     aligned_ref: np.ndarray | None = None
     location_fit: float | None = None
@@ -97,38 +95,10 @@ def run_analysis(
 
     matches: list[MusicMatch] = []
     with timed("matching"):
-        query = contour_to_query(fused) if not np.isnan(fused).all() else None
-        if query is None:
-            warnings.append("no_contour: nothing to match")
-        elif static_cov < settings.min_query_span:
-            # Short contours match almost any melody; refuse rather than flood the results.
-            warnings.append(
-                f"query_too_short: 윤곽이 화면 폭의 {round(static_cov * 100)}%뿐입니다 "
-                f"(최소 {round(settings.min_query_span * 100)}%)."
-            )
-        elif (turns := count_turns(query)) < settings.min_query_turns:
-            warnings.append(
-                f"query_too_simple: 윤곽의 굴곡이 {turns}번뿐입니다 "
-                f"(최소 {settings.min_query_turns}번)."
-            )
-        else:
-            if melodies.fallback_reason:
-                warnings.append(f"melody_index_unavailable: {melodies.fallback_reason}")
-            for m in melodies.source.match(query, settings.top_k):
-                matches.append(
-                    MusicMatch(
-                        track_id=m.track_id,
-                        title=m.title,
-                        artist=m.artist,
-                        similarity=round(m.similarity, 4),
-                        melody_start=m.melody_start,
-                        melody_end=m.melody_end,
-                        melody_pitches=m.pitches or [],
-                        excerpt=Excerpt.model_validate(asdict(m.excerpt)) if m.excerpt else None,
-                        license=m.license,
-                        preview_url=m.preview_url,
-                    )
-                )
+        eligible = eligible_query(fused, static_cov, settings.min_query_span,
+                                  settings.min_query_turns, warnings)
+        if eligible:
+            matches = match_query(eligible[0], melodies, settings.top_k, warnings)
 
     az_start = float(azimuths[0]) if azimuths is not None else None
     az_end = float(azimuths[-1]) if azimuths is not None else None

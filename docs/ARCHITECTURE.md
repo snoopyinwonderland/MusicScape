@@ -1,4 +1,4 @@
-# Soundscape — Architecture
+# MusicScape — Architecture
 
 사진 속 **정적인 윤곽**(산 능선, 마천루 스카이라인)을 추출하고, 촬영 위치(GPS·방위각)에서
 지형/건물 데이터로 계산한 **기준 지평선**과 맞춰 보정한 뒤, 그 윤곽을 멜로디 곡선으로 보고
@@ -31,7 +31,7 @@ flowchart LR
 | 1. 전처리 | `preprocess.py` | JPEG·PNG·HEIC, roll → RGB 배열, 수평 화각 | EXIF 방향 적용, 리사이즈, roll 수평 보정, 빈 모서리 크롭. 크롭 폭에 맞춰 화각 갱신 |
 | 2. 분할 | `segmentation.py` | RGB → 하늘 마스크 | ADE20K 모델로 하늘을 분류. 모델 로드 실패 시 열별 엣지 검출 방식으로 폴백 |
 | 3. 스카이라인 | `mask_cleanup.py`, `skyline.py` | 하늘 마스크, 제외 구간, 직접 그린 꺾은선 → 128칸 윤곽 | 얇은 구조 제거, 상단 연결 성분 선택, 작은 구멍 채우기. 열 높이의 중앙값을 구한 뒤 제외 bin을 NaN으로 처리하고, 꺾은선이 지나는 bin은 그 값으로 덮어씀 |
-| 4. 기준 지평선 | `reference/` | (lat, lon, heading, hfov) → 열별 고도각(°) | `horizon.compute_horizon`(레이마칭·지구곡률·굴절) 동작. **TODO**: DEM 타일 샘플러, OSM 건물 |
+| 4. 기준 지평선 | `reference/` | (lat, lon, heading, hfov) → 열별 고도각(°) | 로컬 DEM을 쌍선형 보간하고 거리별 간격·지구곡률·굴절을 반영. 3km 안의 건물 외곽선과 교차하는 방위에서는 지붕 고도각도 반영 |
 | 5. 정렬·융합 | `alignment.py` | 사진 프로파일 + 기준(°) → 정렬된 기준, `location_fit`, 융합 프로파일 | 수평 이동 탐색 + 선형 적합(`photo ≈ a·ref + b`). NaN 구간을 기준으로 채움 |
 | 6. 특징 | `features.py` | 융합 프로파일 → 길이 64 z-정규화 곡선 | 동작 |
 | 7. 매칭 | `music/matcher.py` | 쿼리 곡선 × 카탈로그 → Top-K `similarity` | 멀티 윈도우 + 밴드 DTW 동작. **TODO**: 보정(TAU), 대규모 인덱스 |
@@ -55,10 +55,49 @@ flowchart LR
 폰 나침반은 5–20° 틀리고 pitch/FOV도 부정확하다. 각도를 그대로 투영하는 대신 수평 이동(±15% 프레임)과
 선형 스케일/오프셋을 탐색해 맞춘다. 정밀 투영(FOV·pitch 기반)은 이후 개선 과제.
 
+## 좌표에서 계산하는 기준 지평선
+
+사진 분석은 `MUSICSCAPE_REFERENCE_PROVIDER=dem`일 때 같은 관측점의 기준을 정렬·융합한다.
+관측점에 표고가 없거나 모든 광선에 데이터가 없으면 `reference_unavailable`을 반환한다.
+두 지도 API는 사진 설정과 독립적으로 로컬 데이터를 사용한다. 업로드나 지도 요청 중에는 외부 지리 서비스를 호출하지 않는다.
+
+- `POST /api/v1/viewpoint`는 위도·경도·방위와 수평 화각(기본 60°)에서 128개 열의 고도각을 계산한다. `horizon_deg`는 도 단위이고 `horizon.samples`는 그 시야의 최저·최고각을 0–1로 바꾼 표시값이다. 평평한 시야는 0.5, 결측은 양쪽에서 `null`이다. 사진과 같은 굴곡·coverage 조건과 음악 검색을 적용한다.
+- `POST /api/v1/viewpoint/scan`은 북쪽부터 시계방향으로 0.5°마다 지평선을 한 번 계산한다. 이 720개 값에서 화각별 창을 추출해 상관점수를 계산하고, 상위 6개 방향을 DTW로 재정렬한다. 이웃 방향(북쪽 경계 포함)에서 같은 곡이 나오면 가장 높은 점수의 방향을 남긴다. 유효한 곡이 없으면 방향 목록은 비고 `best_heading_deg`는 `null`이다.
+- 관측 표고는 DEM + 눈높이(기본 1.6m)다. 광선은 2km까지 30m 간격, 이후에는 거리에 비례해 간격을 넓혀 기본 50km까지 진행한다. 지구 곡률과 표준 굴절 계수 0.13을 적용한다. 건물은 지역 평면에서 외곽선과 광선의 교차를 구하고 더 높은 고도각을 취한다. 관측점을 포함하는 건물은 건너뛴다.
+- 타일 경계 상자로 읽을 범위를 좁히고 열린 파일을 최대 8개 캐시한다. 스캔 결과는 좌표를 소수 다섯째 자리로 반올림하고 화각·간격·설정·데이터 공급자별로 최근 64개를 프로세스 메모리에 둔다. 로컬 데이터를 교체한 후 서버를 재시작해 캐시를 갱신한다.
+
+### 데이터 준비
+
+`services/api`에서 실행한다. API가 ML 분할도 사용한다면 설치 시 `--extra ml`을 함께 지정한다.
+
+```powershell
+uv sync --extra geo
+uv run --extra geo python scripts/fetch_dem.py --bbox 126 37 128 39
+uv run --extra geo python scripts/fetch_dem.py --bbox 126 33 127 34
+uv run --extra geo python scripts/fetch_buildings.py --osm https://download.geofabrik.de/asia/south-korea-latest.osm.pbf
+```
+
+범위를 생략하면 DEM 다운로드가 대한민국 범위의 공개 타일을 선택한다. 육지 주변까지 포함할 때는 최대 광선 거리만큼 여유를 둔다. 사용 허가를 확보한 고해상도 GeoTIFF는 `MUSICSCAPE_PREFERRED_DEM_DIR`에 둔다. 투영 좌표계를 파일에서 읽고 우선 타일의 결측은 GLO-30으로 보완한다.
+
+건물 도구의 `--molit`에 국토교통부에서 받은 SHP/ZIP/GeoJSON 파일 또는 직접 다운로드 HTTPS 주소를 전달한다. `--height-field`와 `--levels-field`에는 배포본의 데이터 명세에서 확인한 필드명을 넣는다. `--osm`과 한 명령에 함께 주면 두 출처를 담은 SQLite R-tree 색인을 만든다. 두 옵션 모두 여러 번 쓸 수 있다. 높이(m)를 우선하고 없으면 지상층수 × 3.2m를 쓴다. 두 값이 모두 없는 건물은 제외한다. 같은 건물의 외곽선이 겹치면(겹친 면적이 작은 쪽의 절반 초과) 국토교통부 자료를 우선한다. 원본과 완성 DB는 로컬에서 관리한다.
+
+### 출처, 이용 조건과 해석
+
+- **Copernicus DEM GLO-30**은 약 30m 격자의 표면고도 모델(DSM)이다. 공개 GLO-30의 사용·가공·재배포 시 제품 라이선스의 출처·면책 표기를 따른다. 이 문서의 전망점 그림에도 아래 표기가 적용된다. [Copernicus 제품 설명](https://dataspace.copernicus.eu/explore-data/data-collections/copernicus-contributing-missions/collections-description/COP-DEM) · [라이선스](https://documentation.dataspace.copernicus.eu/APIs/SentinelHub/Data/DEM/resources/license/License-COPDEM-30.pdf) · [공개 타일과 배포 범위](https://copernicus-dem-30m.s3.amazonaws.com/readme.html)
+- **국토지리정보원 수치표고모델**은 공개 범위와 이용 조건이 해상도·배포본에 따라 다르다. 국토지리정보원 제공 규정 제55조와 개별 자료의 제공·공개 조건을 확인한 뒤 허가된 파일을 우선 디렉터리에 둔다. 90m 공개 자료의 조건이 5m 자료에도 적용된다고 가정하지 않는다. [제공 규정](https://www.law.go.kr/LSW/admRulInfoP.do?admRulSeq=2100000272806&chrClsCd=010201) · [공공데이터포털 DEM](https://www.data.go.kr/data/15059920/fileData.do)
+- **국토교통부 GIS건물통합정보** 공개 WFS는 공공누리 제1유형(출처표시)이다. 실제 쓰는 배포본의 제공기관·기준일·이용 조건을 보관한다. **OSM** 건물은 © OpenStreetMap contributors, ODbL 1.0이다. 공개 결과에 출처를 표기하고 파생 데이터베이스를 배포할 때에는 ODbL의 동일조건 의무를 확인한다. [국토교통부 WFS](https://www.data.go.kr/data/15123970/openapi.do) · [Geofabrik 대한민국 추출본](https://download.geofabrik.de/asia/south-korea.html) · [OSM 저작권과 라이선스](https://www.openstreetmap.org/copyright)
+- 수목·전선·안테나 등은 개별 장애물로 모델링하지 않는다. DSM에는 수관이나 지붕이 이미 들어갈 수 있어 그 위에 건물 높이를 더하면 고도각을 과대평가할 수 있다. 층고 추정, 건물 누락, 표고 해상도와 관측위치 오차도 영향을 준다. 바다와 타일 부재는 결측으로 취급하며, 광선 일부만 자료가 있어도 관측된 표본으로 최댓값을 구하므로 먼 능선이 빠질 수 있다.
+
+> produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved
+>
+> The organisations in charge of the Copernicus programme by law or by delegation do not incur any liability for any use of the Copernicus WorldDEM-30.
+
+[실데이터 검증 그림과 관측 조건](validation/m2-a.md)
+
 ## 하늘 분할
 
-기본 설정은 `SOUNDSCAPE_SEGMENTER=semantic`, `SOUNDSCAPE_DEVICE=cpu`다.
-`SOUNDSCAPE_SEGMENTATION_MODEL` 기본값은 ADE20K용 `openmmlab/upernet-convnext-tiny`다.
+기본 설정은 `MUSICSCAPE_SEGMENTER=semantic`, `MUSICSCAPE_DEVICE=cpu`다.
+`MUSICSCAPE_SEGMENTATION_MODEL` 기본값은 ADE20K용 `openmmlab/upernet-convnext-tiny`다.
 배포 모델 카드에 명시된 라이선스는 MIT다. [모델 카드](https://huggingface.co/openmmlab/upernet-convnext-tiny)
 
 `uv sync --extra ml`로 설치한다. 첫 호출에서 프로세서와 모델을 로드하며 모델 ID·장치별로 캐시한다.
@@ -68,7 +107,7 @@ flowchart LR
 해당 실패도 캐시하므로 모델 설치 또는 복구 뒤에는 API를 재시작한다.
 
 기본 3px 정사각 커널로 하늘 마스크에 closing을 적용해 얇은 선을 지운다.
-`SOUNDSCAPE_SKYLINE_MIN_WIDTH_PX`는 분석 해상도 기준이며 1이면 가는 첨탑도 보존한다.
+`MUSICSCAPE_SKYLINE_MIN_WIDTH_PX`는 분석 해상도 기준이며 1이면 가는 첨탑도 보존한다.
 상단과 4방향으로 연결된 하늘을 남긴 뒤, 하늘에 둘러싸인 작은 구멍을 채운다.
 
 ## 이동 물체 제외 전략
@@ -110,18 +149,18 @@ flowchart LR
 MAE는 예측과 라벨이 모두 있는 bin의 평균 절대 높이 오차(사진 높이 비율)이며,
 평가 coverage는 라벨이 있는 bin 중 예측이 나온 비율이다. 모델 폴백이 발생하면 평가를 중단한다.
 기본 단위 테스트는 오프라인으로 실행한다. 실제 체크포인트 검사는 환경 변수
-`SOUNDSCAPE_RUN_MODEL_TESTS=1`을 설정하고 `uv run --extra ml pytest -m model`로 실행한다.
+`MUSICSCAPE_RUN_MODEL_TESTS=1`을 설정하고 `uv run --extra ml pytest -m model`로 실행한다.
 
 ## 음악 데이터
 
-멜로디 출처는 `MelodySource`(`app/music/source.py`) 뒤에 숨긴다. `SOUNDSCAPE_MELODY_SOURCE`:
+멜로디 출처는 `MelodySource`(`app/music/source.py`) 뒤에 숨긴다. `MUSICSCAPE_MELODY_SOURCE`:
 
 - `shape_index`(기본): MusicSearch 데이터로 만든 **윤곽 색인**(`data/shape-index/`, git 제외).
   색인이 없으면 샘플로 폴백하고 `melody_index_unavailable` 경고를 낸다.
 - `sample`: 손 채보 퍼블릭 도메인 7곡(`data/melodies/sample_catalog.json`). 테스트와 개발용.
 - `GET /api/v1/melody-source`가 현재 출처, 곡 수, 라이선스 범위, 폴백 사유를 돌려준다.
 
-### 윤곽 색인 (MusicSearch → Soundscape)
+### 윤곽 색인 (MusicSearch → MusicScape)
 MusicSearch(`K:\MusicSearch`)의 기존 색인은 음정 3-gram으로 **같은 음정**을 찾는 구조라,
 연속 곡선인 능선과는 맞지 않는다. 같은 데이터에서 **모양 비교용 색인**을 따로 만든다.
 Music Composition 데이터는 반주 마디·화성 통계라 선율 목록으로 쓰지 않는다.
@@ -154,8 +193,8 @@ uv run python scripts/build_shape_index.py --musicsearch K:/MusicSearch --licens
 
 | 대상 | 조건 | 설정 / 상수 | 어기면 |
 |---|---|---|---|
-| 사진 윤곽 | 유효 윤곽(자동+직접 그림)이 화면 폭의 40% 이상 | `SOUNDSCAPE_MIN_QUERY_SPAN=0.4` | 매칭 안 함, `query_too_short` |
-| 사진 윤곽 | 의미 있는 굴곡 2번 이상 | `SOUNDSCAPE_MIN_QUERY_TURNS=2` | 매칭 안 함, `query_too_simple` |
+| 사진 윤곽 | 유효 윤곽(자동+직접 그림)이 화면 폭의 40% 이상 | `MUSICSCAPE_MIN_QUERY_SPAN=0.4` | 매칭 안 함, `query_too_short` |
+| 사진 윤곽 | 의미 있는 굴곡 2번 이상 | `MUSICSCAPE_MIN_QUERY_TURNS=2` | 매칭 안 함, `query_too_simple` |
 | 멜로디 구간 | 16음 이상 | `shape_index.MIN_WINDOW_NOTES` | 색인 안 함 |
 | 멜로디 구간 | 굴곡 2번 이상, 각 굴곡 2반음 이상 | 빌드 `--min-turns` | 색인 안 함 |
 

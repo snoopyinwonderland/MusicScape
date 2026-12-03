@@ -99,6 +99,16 @@ class ShapeIndex:
         lo, hi = int(self.offsets[stream]), int(self.offsets[stream + 1])
         return StreamNotes(**{name: self.notes[name][lo:hi] for name in NOTE_COLUMNS})
 
+    def coarse_scores(self, queries: np.ndarray) -> np.ndarray:
+        """Best stage-one correlation per heading, sweeping the mapped index once."""
+        q = np.stack([znorm(resample(query, VECTOR_DIM)) for query in queries]).astype(np.float32)
+        best = np.full(len(q), -np.inf)
+        for start in range(0, len(self.vectors), 16_384):
+            block = self.vectors[start:start + 16_384].astype(np.float32)
+            scores = block @ q.T
+            best = np.maximum(best, scores.max(axis=0))
+        return best / VECTOR_DIM
+
     def match(self, query: np.ndarray, top_k: int) -> list[MelodyMatch]:
         n = self.windows.shape[0]
         if n == 0:

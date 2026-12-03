@@ -6,7 +6,7 @@ const WARNING_TEXT: Record<string, string> = {
   manual_too_short: "직접 그린 윤곽이 너무 짧아 반영되지 않았습니다. 가로로 더 길게 그려 주세요.",
   low_coverage: "사용 가능한 스카이라인이 적습니다. 하늘이 더 보이게 찍어 보세요.",
   no_heading: "나침반 방향이 없어 GPS 기준 지평선 비교를 건너뛰었습니다.",
-  reference_unavailable: "GPS 기준 지평선(DEM) 기능이 아직 준비되지 않았습니다.",
+  reference_unavailable: "이 위치에서 사용할 수 있는 지형 데이터가 없습니다.",
   alignment_failed: "사진 윤곽과 기준 지평선을 맞추지 못했습니다.",
   no_contour: "윤곽을 찾지 못했습니다.",
   query_too_short:

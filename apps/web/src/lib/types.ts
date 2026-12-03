@@ -82,3 +82,37 @@ export interface AnalyzeResponse {
   warnings: string[];
   timings_ms: Record<string, number>;
 }
+
+export interface ViewLocation {
+  lat: number;
+  lon: number;
+  hfov_deg?: number;
+}
+
+export interface ViewpointRequest extends ViewLocation {
+  heading_deg: number;
+  eye_height_m?: number;
+}
+
+export interface ScanRequest extends ViewLocation {
+  step_deg?: number;
+}
+
+export interface ViewpointResponse {
+  horizon: Contour;
+  horizon_deg: (number | null)[];
+  matches: MusicMatch[];
+  warnings: string[];
+}
+
+export interface ScanDirection {
+  heading_deg: number;
+  best: MusicMatch;
+  turns: number;
+}
+
+export interface ScanResponse {
+  panorama_deg: (number | null)[];
+  directions: ScanDirection[];
+  best_heading_deg: number | null;
+}

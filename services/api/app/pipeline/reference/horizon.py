@@ -32,16 +32,21 @@ def compute_horizon(
 ) -> np.ndarray:
     """Max elevation angle (deg) along each azimuth, with earth curvature + refraction.
 
-    Uses a local flat-earth offset for lat/lon, fine for < ~100 km.
-    TODO(codex): adaptive step (fine near, coarse far) and geodesic offsets via pyproj.
+    Distances progress from native DEM spacing to coarser steps at long range.
+    Sample locations follow great-circle bearings, including across the antimeridian.
     """
-    d = np.arange(step_m, max_distance_m + step_m, step_m)  # (D,)
-    az = np.radians(np.asarray(azimuths_deg, dtype=np.float64))[:, None]  # (A, 1)
-
-    north = d[None, :] * np.cos(az)
-    east = d[None, :] * np.sin(az)
-    lat_p = lat + np.degrees(north / EARTH_RADIUS_M)
-    lon_p = lon + np.degrees(east / (EARTH_RADIUS_M * np.cos(np.radians(lat))))
+    near = np.arange(step_m, min(2_000, max_distance_m), step_m)
+    far = np.arange(0, max(0, np.log(max_distance_m / 2_000)), np.log1p(step_m / 2_000))
+    d = np.r_[near, 2_000 * np.exp(far), max_distance_m]
+    az = np.radians(azimuths_deg)[:, None]
+    phi = np.radians(lat)
+    arc = d / EARTH_RADIUS_M
+    sin_lat = np.sin(phi) * np.cos(arc) + np.cos(phi) * np.sin(arc) * np.cos(az)
+    lat_p = np.arcsin(np.clip(sin_lat, -1, 1))
+    delta_lon = np.arctan2(np.sin(az) * np.sin(arc) * np.cos(phi),
+                           np.cos(arc) - np.sin(phi) * np.sin(lat_p))
+    lon_p = (lon + np.degrees(delta_lon) + 180) % 360 - 180
+    lat_p = np.degrees(lat_p)
 
     z = sample_elevation(lat_p, lon_p)  # (A, D)
     curvature_drop = d**2 * (1 - REFRACTION_K) / (2 * EARTH_RADIUS_M)

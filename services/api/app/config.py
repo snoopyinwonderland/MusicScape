@@ -12,7 +12,7 @@ DEFAULT_SEGMENTATION_MODEL = "openmmlab/upernet-convnext-tiny"
 
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_prefix="SOUNDSCAPE_", env_file=".env", extra="ignore")
+    model_config = SettingsConfigDict(env_prefix="MUSICSCAPE_", env_file=".env", extra="ignore")
 
     cors_origins: list[str] = ["http://localhost:3000"]
 
@@ -26,6 +26,11 @@ class Settings(BaseSettings):
     device: str = "cpu"
     reference_provider: Literal["none", "dem"] = "none"
     dem_dir: Path = SERVICE_ROOT / "data" / "dem"
+
+    preferred_dem_dir: Path | None = None
+    horizon_max_distance_m: float = Field(default=50_000, gt=0, le=200_000)
+    buildings_db: Path = SERVICE_ROOT / "data/buildings/footprints.sqlite"
+    building_radius_m: float = Field(default=3_000, gt=0, le=20_000)
 
     # "shape_index" = melodies built from MusicSearch (scripts/build_shape_index.py);
     # falls back to the bundled sample catalog with a warning when the index is missing.

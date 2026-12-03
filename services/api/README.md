@@ -1,4 +1,4 @@
-# soundscape-api
+# musicscape-api
 
 FastAPI service: photo → static skyline contour → GPS reference alignment → melody matching.
 

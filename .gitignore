@@ -19,6 +19,7 @@ __pycache__/
 
 # Large / private data
 services/api/data/dem/
+services/api/data/buildings/
 services/api/data/models/
 services/api/data/uploads/
 services/api/data/shape-index/
