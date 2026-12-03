@@ -4,8 +4,6 @@ import numpy as np
 
 from app.pipeline.segmentation import SegmentationResult
 
-# How many pixels below the skyline to check for moving objects.
-DYNAMIC_PROBE_PX = 6
 # A bin is valid only if at least this fraction of its columns are valid.
 MIN_VALID_FRACTION = 0.5
 
@@ -24,14 +22,6 @@ def extract_skyline(seg: SegmentationResult, n_samples: int) -> np.ndarray:
     heights[~has_ground] = np.nan
     # Column whose top is not sky at all → no skyline visible (e.g. a tree fills the frame).
     heights[row <= 0] = np.nan
-
-    # Drop columns where the skyline pixel touches a moving object.
-    if seg.dynamic_mask.any():
-        for x in np.flatnonzero(~np.isnan(heights)):
-            r = int(row[x])
-            lo, hi = max(0, r - DYNAMIC_PROBE_PX), min(h, r + DYNAMIC_PROBE_PX)
-            if seg.dynamic_mask[lo:hi, x].any():
-                heights[x] = np.nan
 
     return _bin_columns(heights, n_samples)
 

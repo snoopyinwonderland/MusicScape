@@ -41,9 +41,13 @@ def run_analysis(
         prepared = load_image(data, settings.max_image_side, meta.hfov_deg)
 
     with timed("segmentation"):
-        seg = get_segmenter(settings.segmenter).segment(prepared.rgb)
-    if settings.segmenter == "heuristic":
-        warnings.append("heuristic_segmenter: moving objects are not excluded yet")
+        seg = get_segmenter(
+            settings.segmenter, settings.segmentation_model, settings.device
+        ).segment(prepared.rgb)
+    if seg.model_unavailable:
+        warnings.append("model_unavailable: 하늘 분할 모델을 불러오지 못했습니다.")
+    if settings.segmenter == "heuristic" or seg.model_unavailable:
+        warnings.append("heuristic_segmenter: 하늘 검출 정확도가 낮을 수 있음")
 
     with timed("skyline"):
         photo = extract_skyline(seg, n)

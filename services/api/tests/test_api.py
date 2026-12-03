@@ -4,9 +4,12 @@ import json
 from fastapi.testclient import TestClient
 from PIL import Image
 
-from app.main import app
+from app.config import Settings, get_settings
+from app.main import create_app
 from tests.test_skyline import _synthetic_mountain
 
+app = create_app()
+app.dependency_overrides[get_settings] = lambda: Settings(segmenter="heuristic")
 client = TestClient(app)
 
 

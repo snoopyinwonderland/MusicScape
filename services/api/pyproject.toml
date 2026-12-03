@@ -16,7 +16,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-# Semantic segmentation to exclude moving objects (people, vehicles, animals...).
+# ADE20K sky segmentation.
 ml = ["torch>=2.5", "transformers>=4.46"]
 # DEM tiles (SRTM / Copernicus GLO-30) for the reference horizon.
 geo = ["rasterio>=1.4", "pyproj>=3.7"]
@@ -42,6 +42,7 @@ select = ["E", "F", "I", "B", "UP", "N", "SIM"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+markers = ["model: requires ML extras and checkpoint access"]
 
 [tool.mypy]
 python_version = "3.12"

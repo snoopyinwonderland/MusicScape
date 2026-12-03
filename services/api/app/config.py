@@ -7,6 +7,9 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 SERVICE_ROOT = Path(__file__).resolve().parent.parent
 
 
+DEFAULT_SEGMENTATION_MODEL = "openmmlab/upernet-convnext-tiny"
+
+
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_prefix="SOUNDSCAPE_", env_file=".env", extra="ignore")
 
@@ -16,7 +19,9 @@ class Settings(BaseSettings):
     contour_samples: int = 128
     max_image_side: int = 1600
 
-    segmenter: Literal["heuristic", "segformer"] = "heuristic"
+    segmenter: Literal["heuristic", "semantic"] = "semantic"
+    segmentation_model: str = DEFAULT_SEGMENTATION_MODEL
+    device: str = "cpu"
     reference_provider: Literal["none", "dem"] = "none"
     dem_dir: Path = SERVICE_ROOT / "data" / "dem"
 
