@@ -1,24 +1,17 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useState } from "react";
 
 import { AnalysisSummary } from "@/components/AnalysisSummary";
 import { ContourOverlay, type EditMode } from "@/components/ContourOverlay";
 import { MatchList, matchKey } from "@/components/MatchList";
-import { SoundPanel, type SoundSettings } from "@/components/SoundPanel";
+import { SoundPanel } from "@/components/SoundPanel";
 import { analyze } from "@/lib/api";
-import { contourToMelody, excerptEvents, fitToContour, pitchesToEvents, type NoteEvent } from "@/lib/melody";
-import { play, stopPlayback } from "@/lib/player";
+import { useContourPlayback } from "@/lib/useContourPlayback";
 import { fromContour } from "@/lib/polyline";
 import { getPosition, readOrientation, requestOrientationPermission } from "@/lib/sensors";
-import type { AnalyzeResponse, CaptureMeta, ExcludedRange, MusicMatch, PolylinePoint } from "@/lib/types";
-
-const DEFAULT_SOUND: SoundSettings = {
-  instrument: "piano",
-  key: { tonic: 0, mode: "major" },
-  notes: 24,
-  bpm: 100,
-};
+import type { AnalyzeResponse, CaptureMeta, ExcludedRange, PolylinePoint } from "@/lib/types";
 
 type Status = "idle" | "locating" | "analyzing" | "done" | "error";
 
@@ -33,11 +26,8 @@ export default function Home() {
   const [points, setPoints] = useState<PolylinePoint[]>([]);
   const [mode, setMode] = useState<EditMode>("exclude");
   const [manual, setManual] = useState({ lat: "", lon: "", heading: "" });
-  const [sound, setSound] = useState<SoundSettings>(DEFAULT_SOUND);
-  /** "skyline", a match's track_id, or null. */
-  const [playing, setPlaying] = useState<string | null>(null);
-  const [playhead, setPlayhead] = useState<number | null>(null);
-  const [melodyOverlay, setMelodyOverlay] = useState<(number | null)[] | null>(null);
+  const { sound, setSound, playing, playhead, melodyOverlay, toggleSkyline, toggleMatch } =
+    useContourPlayback(result?.fused_contour.samples);
 
   useEffect(() => {
     if (!file) return;
@@ -45,42 +35,6 @@ export default function Home() {
     setImageUrl(url);
     return () => URL.revokeObjectURL(url);
   }, [file]);
-
-  // A new result (or leaving the page) silences whatever was playing.
-  useEffect(() => () => stopPlayback(), [result]);
-
-  function startPlayback(id: string, events: NoteEvent[], overlay: (number | null)[] | null) {
-    play(events, {
-      bpm: sound.bpm,
-      instrument: sound.instrument,
-      onProgress: setPlayhead,
-      onEnd: () => {
-        setPlaying(null);
-        setPlayhead(null);
-        setMelodyOverlay(null);
-      },
-    });
-    // After play(): stopping the previous playback fires its onEnd, which clears these.
-    setPlaying(id);
-    setMelodyOverlay(overlay);
-  }
-
-  function toggleSkyline() {
-    if (!result) return;
-    if (playing === "skyline") return stopPlayback();
-    const events = contourToMelody(result.fused_contour.samples, sound.key, { notes: sound.notes });
-    startPlayback("skyline", events, null);
-  }
-
-  function toggleMatch(match: MusicMatch) {
-    if (!result) return;
-    if (playing === match.track_id) return stopPlayback();
-    const overlay = fitToContour(match.melody_pitches, result.fused_contour.samples);
-    const events = match.excerpt
-      ? excerptEvents(match.excerpt) // original rhythm
-      : pitchesToEvents(match.melody_pitches);
-    startPlayback(match.track_id, events, overlay);
-  }
 
   const topKey = result?.matches[0] ? matchKey(result.matches[0]) : null;
 
@@ -116,6 +70,7 @@ export default function Home() {
     <main>
       <header>
         <h1>MusicScape</h1>
+        <Link href="/map" className="map-link">지도에서 숨은 멜로디 찾기 ↗</Link>
         <p className="muted">
           산 능선과 빌딩 스카이라인을 찍으면, 그 윤곽과 닮은 멜로디를 찾아 일치율을 보여줍니다.
         </p>

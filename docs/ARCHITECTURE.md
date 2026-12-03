@@ -252,7 +252,9 @@ uv run python scripts/build_shape_index.py --musicsearch K:/MusicSearch --licens
   진행선은 재생 시간에 비례해 사진 위를 가로지른다.
 
 ## 웹 (apps/web)
-- Next.js App Router, 클라이언트 페이지 하나(`src/app/page.tsx`).
+- Next.js App Router의 사진 화면(`/`)과 지도 화면(`/map`)을 링크로 오간다.
+- 지도는 MapLibre GL JS와 OpenFreeMap Liberty 벡터 타일을 쓴다. 지점과 방향 다이얼로 60° 화각을 정하고, 한 방향 지평선이나 360° 스캔을 요청한다. 스캔은 최고점 방향으로 다이얼을 맞추고 지도에 방향별 일치율을 화살표 농도로 표시한다. 방향 버튼을 누르면 해당 파노라마 구간과 곡을 다시 볼 수 있다.
+- 지도 타일은 브라우저에서 OpenFreeMap에 요청한다. 지형·음악 계산은 로컬 API가 담당한다. 사진·지도는 재생 상태 관리와 악기·조성 선택, 곡 목록, 발췌 악보 컴포넌트를 공유한다. [지도 서비스 출처·표기](https://openfreemap.org/quick_start/)
 - `/api/*`는 `next.config.ts`의 rewrite로 FastAPI에 프록시 → 브라우저는 같은 오리진.
 - 센서: `src/lib/sensors.ts`. 위치·방향 센서는 **HTTPS 필요** → 폰 테스트는 `npm run dev:https`.
   iOS는 `DeviceOrientationEvent.requestPermission()`을 탭 핸들러 안에서 호출해야 함.

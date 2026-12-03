@@ -1,0 +1,37 @@
+export const HFOV = 60;
+export const normalizeHeading = (deg: number) => ((deg % 360) + 360) % 360;
+
+export function compassLabel(deg: number) {
+  return ["북", "북동", "동", "남동", "남", "남서", "서", "북서"][Math.round(normalizeHeading(deg) / 45) % 8];
+}
+
+/** Match the server's pinhole projection and interpolate across true north. */
+export function windowFromPanorama(angles: (number | null)[], heading: number, bins = 128) {
+  const window = Array.from({ length: bins }, (_, i) => {
+    const x = 2 * (i + 0.5) / bins - 1;
+    const offset = Math.atan(x * Math.tan(HFOV * Math.PI / 360)) * 180 / Math.PI;
+    const index = normalizeHeading(heading + offset) * angles.length / 360;
+    const k = Math.floor(index), t = index - k;
+    const a = angles[k], b = angles[(k + 1) % angles.length];
+    return a == null || (t > 0 && b == null) ? null : a + ((b ?? a) - a) * t;
+  });
+  const valid = window.filter((v): v is number => v !== null);
+  const min = Math.min(...valid), max = Math.max(...valid);
+  return window.map(v => v === null ? null : max === min ? 0.5 : (v - min) / (max - min));
+}
+
+export function ridgePath(samples: (number | null)[]) {
+  const paths: string[] = [];
+  let start = 0;
+  for (let i = 0; i <= samples.length; i++) {
+    if (i < samples.length && samples[i] !== null) continue;
+    if (start < i) {
+      const step = 640 / samples.length;
+      const points = samples.slice(start, i).map((h, n) =>
+        `L${((start + n + 0.5) * step).toFixed(2)},${(106 - 84 * h!).toFixed(2)}`);
+      paths.push(`M${start * step},120 ${points.join(" ")} L${i * step},120 Z`);
+    }
+    start = i + 1;
+  }
+  return paths.join(" ");
+}

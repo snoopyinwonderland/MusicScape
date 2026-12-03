@@ -20,7 +20,7 @@ const WARNING_TEXT: Record<string, string> = {
 };
 
 /** Known codes get fixed copy; otherwise show the API's own text after "code: ". */
-function warningText(w: string) {
+export function warningText(w: string) {
   const i = w.indexOf(":");
   const code = i === -1 ? w : w.slice(0, i);
   const detail = i === -1 ? "" : w.slice(i + 1).trim();
