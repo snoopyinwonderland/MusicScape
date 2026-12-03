@@ -14,7 +14,7 @@ export function AnalysisSummary({ result }: { result: AnalyzeResponse }) {
   return (
     <section className="summary">
       <Stat label="위치 일치율" value={result.location_fit} hint="사진 윤곽 ↔ GPS 기준 지평선" />
-      <Stat label="정적 윤곽 비율" value={result.static_coverage} hint="움직이는 물체 제외 후 남은 열" />
+      <Stat label="정적 윤곽 비율" value={result.static_coverage} hint="제외 구간을 뺀 뒤 남은 사진 윤곽" />
       {result.warnings.length > 0 && (
         <ul className="warnings">
           {result.warnings.map((w) => {

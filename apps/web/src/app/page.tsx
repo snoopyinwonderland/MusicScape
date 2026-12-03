@@ -7,7 +7,7 @@ import { ContourOverlay } from "@/components/ContourOverlay";
 import { MatchList } from "@/components/MatchList";
 import { analyze } from "@/lib/api";
 import { getPosition, readOrientation, requestOrientationPermission } from "@/lib/sensors";
-import type { AnalyzeResponse, CaptureMeta } from "@/lib/types";
+import type { AnalyzeResponse, CaptureMeta, ExcludedRange } from "@/lib/types";
 
 type Status = "idle" | "locating" | "analyzing" | "done" | "error";
 
@@ -17,6 +17,8 @@ export default function Home() {
   const [status, setStatus] = useState<Status>("idle");
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<AnalyzeResponse | null>(null);
+  const [capture, setCapture] = useState<CaptureMeta | null>(null);
+  const [ranges, setRanges] = useState<ExcludedRange[]>([]);
   const [manual, setManual] = useState({ lat: "", lon: "", heading: "" });
 
   useEffect(() => {
@@ -29,17 +31,17 @@ export default function Home() {
   async function onAnalyze() {
     if (!file) return;
     setError(null);
-    setResult(null);
     try {
-      setStatus("locating");
-      // TODO(codex): sample sensors at shutter time (live camera via getUserMedia) instead of
-      // at analyze time; the user may have turned since taking the photo.
-      await requestOrientationPermission().catch(() => false);
-      const meta = await buildMeta(manual);
-
+      let meta = capture;
+      if (!meta) {
+        setStatus("locating");
+        await requestOrientationPermission().catch(() => false);
+        meta = await buildMeta(manual);
+      }
       setStatus("analyzing");
-      // TODO(codex): downscale/convert (HEIC→JPEG) client-side before upload.
-      setResult(await analyze(file, meta));
+      const response = await analyze(file, { ...meta, excluded_ranges: ranges });
+      setCapture(meta);
+      setResult(response);
       setStatus("done");
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
@@ -66,11 +68,21 @@ export default function Home() {
             accept="image/*"
             capture="environment"
             hidden
-            onChange={(e) => setFile(e.target.files?.[0] ?? null)}
+            disabled={busy}
+            onChange={(e) => {
+              const next = e.target.files?.[0];
+              if (!next) return;
+              setFile(next);
+              setResult(null);
+              setCapture(null);
+              setRanges([]);
+              setError(null);
+              setStatus("idle");
+            }}
           />
         </label>
         <button className="button" disabled={!file || busy} onClick={onAnalyze}>
-          {status === "locating" ? "위치 확인 중…" : status === "analyzing" ? "분석 중…" : "분석"}
+          {status === "locating" ? "위치 확인 중…" : status === "analyzing" ? "분석 중…" : result ? "다시 분석" : "분석"}
         </button>
       </section>
 
@@ -81,6 +93,7 @@ export default function Home() {
             <label key={k}>
               {k === "lat" ? "위도" : k === "lon" ? "경도" : "방위각(°)"}
               <input
+                disabled={busy || !!capture}
                 inputMode="decimal"
                 value={manual[k]}
                 onChange={(e) => setManual({ ...manual, [k]: e.target.value })}
@@ -95,6 +108,9 @@ export default function Home() {
       {imageUrl && (
         <ContourOverlay
           imageUrl={imageUrl}
+          ranges={ranges}
+          onChange={setRanges}
+          editable={!!result && !busy}
           photo={result?.photo_contour}
           reference={result?.reference_contour}
           fused={result?.fused_contour}
