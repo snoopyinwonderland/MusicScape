@@ -2,7 +2,7 @@
 
 from datetime import datetime
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 
 class CaptureMeta(BaseModel):
@@ -16,10 +16,24 @@ class CaptureMeta(BaseModel):
     heading_deg: float | None = Field(default=None, ge=0, lt=360)
     # Camera tilt. pitch > 0 = looking up.
     pitch_deg: float | None = None
-    roll_deg: float | None = None
+    roll_deg: float | None = Field(default=None, allow_inf_nan=False)
     # Horizontal field of view. Falls back to EXIF focal length, then a default.
     hfov_deg: float | None = Field(default=None, gt=0, lt=180)
     captured_at: datetime | None = None
+    excluded_ranges: list[tuple[float, float]] = Field(default_factory=list, max_length=20)
+
+    @field_validator("excluded_ranges")
+    @classmethod
+    def validate_ranges(cls, ranges: list[tuple[float, float]]) -> list[tuple[float, float]]:
+        merged: list[tuple[float, float]] = []
+        for start, end in sorted(ranges):
+            if not 0 <= start < end <= 1:
+                raise ValueError("Expected 0 <= start < end <= 1")
+            if merged and start <= merged[-1][1]:
+                merged[-1] = (merged[-1][0], max(merged[-1][1], end))
+            else:
+                merged.append((start, end))
+        return merged
 
 
 class Contour(BaseModel):
@@ -50,12 +64,13 @@ class MusicMatch(BaseModel):
 
 class AnalyzeResponse(BaseModel):
     request_id: str
+    preview_data_url: str  # JPEG of the exact frame used for all normalized coordinates
     photo_contour: Contour
     reference_contour: Contour | None = None
     fused_contour: Contour
     # 0..1 — how well the photo skyline agrees with the GPS reference horizon. None if no reference.
     location_fit: float | None = Field(default=None, ge=0, le=1)
-    # 0..1 — fraction of columns that were usable (not occluded by moving objects).
+    # 0..1 — fraction of usable photo bins after manual exclusions.
     static_coverage: float = Field(ge=0, le=1)
     matches: list[MusicMatch]
     warnings: list[str] = []

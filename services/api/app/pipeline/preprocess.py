@@ -1,10 +1,15 @@
 """Decode, orient, and downscale the uploaded photo."""
 
+import base64
 import io
+import math
 from dataclasses import dataclass
 
 import numpy as np
 from PIL import Image, ImageOps
+from pillow_heif import register_heif_opener
+
+register_heif_opener()
 
 DEFAULT_HFOV_DEG = 66.0  # typical phone main camera (~26 mm equiv.)
 
@@ -16,18 +21,46 @@ class PreparedImage:
     exif_focal_35mm: float | None
 
 
-def load_image(data: bytes, max_side: int, hfov_hint: float | None) -> PreparedImage:
-    original = Image.open(io.BytesIO(data))
-    focal_35 = _exif_focal_35mm(original)
-    img: Image.Image = ImageOps.exif_transpose(original).convert("RGB")
-
+def load_image(
+    data: bytes, max_side: int, hfov_hint: float | None, roll_deg: float | None = None
+) -> PreparedImage:
+    with Image.open(io.BytesIO(data)) as original:
+        focal_35 = _exif_focal_35mm(original)
+        img = ImageOps.exif_transpose(original).convert("RGB")
     img.thumbnail((max_side, max_side), Image.Resampling.LANCZOS)
-    rgb = np.asarray(img, dtype=np.uint8)
-
     hfov = hfov_hint or (_hfov_from_focal_35(focal_35) if focal_35 else DEFAULT_HFOV_DEG)
-    # TODO(codex): level the horizon using roll_deg (rotate) before contour extraction.
-    # TODO(codex): HEIC support (pillow-heif) and EXIF GPS fallback when the client sends none.
-    return PreparedImage(rgb=rgb, hfov_deg=hfov, exif_focal_35mm=focal_35)
+    if roll_deg:
+        original_width = img.width
+        img = _level_frame(img, roll_deg)
+        hfov = math.degrees(
+            2 * math.atan(math.tan(math.radians(hfov) / 2) * img.width / original_width)
+        )
+    return PreparedImage(np.asarray(img), hfov, focal_35)
+
+
+def _level_frame(img: Image.Image, roll_deg: float) -> Image.Image:
+    """Undo a clockwise slope in the displayed photo, retaining a centered valid crop."""
+    angle = math.remainder(roll_deg, 360)
+    quarter_turns = round(angle / 90)
+    if quarter_turns:
+        img = img.rotate(90 * quarter_turns, expand=True)
+    residual = math.radians(angle - 90 * quarter_turns)
+    if not residual:
+        return img
+    w, h = img.size
+    c, s = math.cos(residual), math.sin(residual)
+    # Project the four crop corners back into the source; both spans must fit.
+    scale = min(w / (w * c + h * abs(s)), h / (w * abs(s) + h * c))
+    cw, ch = max(1, int(w * scale)), max(1, int(h * scale))
+    inverse = (c, -s, (w - cw * c + ch * s) / 2, s, c, (h - cw * s - ch * c) / 2)
+    return img.transform((cw, ch), Image.Transform.AFFINE, inverse, Image.Resampling.BICUBIC)
+
+
+def preview_data_url(rgb: np.ndarray) -> str:
+    """Encode only the prepared pixels for the response, without source metadata."""
+    buf = io.BytesIO()
+    Image.fromarray(rgb).save(buf, format="JPEG", quality=85)
+    return "data:image/jpeg;base64," + base64.b64encode(buf.getvalue()).decode("ascii")
 
 
 def _exif_focal_35mm(img: Image.Image) -> float | None:

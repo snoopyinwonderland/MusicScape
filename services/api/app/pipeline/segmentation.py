@@ -1,20 +1,21 @@
-"""Sky / moving-object segmentation.
+"""Classify sky pixels in the prepared RGB frame."""
 
-The skyline is the lower boundary of the sky. Moving things (people, cars, birds, cranes swinging,
-etc.) must not shape it, so segmenters also return a `dynamic_mask`; skyline columns that touch it
-are dropped and later filled from the GPS reference horizon.
-"""
-
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
+from functools import lru_cache
+from threading import Lock
 from typing import Protocol
 
 import numpy as np
+
+from app.config import DEFAULT_SEGMENTATION_MODEL
 
 
 @dataclass
 class SegmentationResult:
     sky_mask: np.ndarray  # H x W bool, True = sky
-    dynamic_mask: np.ndarray  # H x W bool, True = moving / transient object
+    dynamic_mask: np.ndarray  # Reserved for protocol compatibility; always false.
+    model_unavailable: bool = False
 
 
 class Segmenter(Protocol):
@@ -25,7 +26,7 @@ class HeuristicSegmenter:
     """Dependency-free baseline: scan each column from the top until a strong edge.
 
     Good enough for clear skies over mountains/towers; fails on overcast/white skies, wires,
-    and has no notion of moving objects. Replace with `SegformerSegmenter` for real use.
+    especially with low-contrast boundaries.
     """
 
     def __init__(self, edge_threshold: float = 0.08, smooth_px: int = 1) -> None:
@@ -49,31 +50,79 @@ class HeuristicSegmenter:
         return SegmentationResult(sky_mask=sky, dynamic_mask=np.zeros((h, w), dtype=bool))
 
 
-class SegformerSegmenter:
-    """Semantic segmentation (e.g. SegFormer / Mask2Former trained on ADE20K or Cityscapes).
+def sky_label_id(labels: Mapping[int, str]) -> int:
+    for class_id, label in labels.items():
+        if label.strip().casefold() == "sky":
+            return int(class_id)
+    raise ValueError("Model has no sky label")
 
-    TODO(codex):
-      - Load model lazily (`transformers` extra: `uv sync --extra ml`), cache on first use.
-      - sky_mask = class "sky".
-      - dynamic_mask = union of person, rider, car, truck, bus, train, motorcycle, bicycle,
-        boat, airplane, bird, animal, flag, crane(?) — see DYNAMIC_CLASSES and tune.
-      - Clouds belong to sky; trees are static but noisy → consider a separate "soft" mask.
-    """
 
-    DYNAMIC_CLASSES = (
-        "person", "rider", "car", "truck", "bus", "train", "motorcycle", "bicycle",
-        "boat", "airplane", "bird", "animal", "flag", "balloon",
-    )
+def _load_predictor(model_id: str, device: str) -> Callable[[np.ndarray], np.ndarray]:
+    import torch
+    from transformers import AutoImageProcessor, AutoModelForSemanticSegmentation
+
+    processor = AutoImageProcessor.from_pretrained(model_id)
+    model = AutoModelForSemanticSegmentation.from_pretrained(model_id).to(device).eval()
+    sky_id = sky_label_id(model.config.id2label)
+
+    def predict(rgb: np.ndarray) -> np.ndarray:
+        inputs = processor(images=rgb, return_tensors="pt").to(device)
+        with torch.inference_mode():
+            logits = model(**inputs).logits
+            # Streaming argmax avoids allocating C x H x W scores at camera resolution.
+            best_score = best_label = None
+            for start in range(0, logits.shape[1], 8):
+                scores = torch.nn.functional.interpolate(
+                    logits[:, start:start + 8], size=rgb.shape[:2],
+                    mode="bilinear", align_corners=False,
+                )
+                score, label = scores[0].max(dim=0)
+                if best_score is None:
+                    best_score, best_label = score, label
+                else:
+                    better = score > best_score
+                    best_label = torch.where(better, label + start, best_label)
+                    best_score = torch.maximum(score, best_score)
+            assert best_label is not None
+            return best_label.cpu().numpy() == sky_id
+    return predict
+
+
+@lru_cache(maxsize=4)
+def _predictor(model_id: str, device: str) -> Callable[[np.ndarray], np.ndarray] | None:
+    try:
+        return _load_predictor(model_id, device)
+    except Exception:
+        # Includes absent extras, offline checkpoints and unavailable devices.
+        return None
+
+
+_load_lock = Lock()
+
+
+class SemanticSegmenter:
+    def __init__(self, model_id: str = DEFAULT_SEGMENTATION_MODEL, device: str = "cpu") -> None:
+        self.model_id = model_id
+        self.device = device
 
     def segment(self, rgb: np.ndarray) -> SegmentationResult:
-        raise NotImplementedError("SegformerSegmenter is not implemented yet")
+        with _load_lock:
+            predict = _predictor(self.model_id, self.device)
+        if predict is None:
+            result = HeuristicSegmenter().segment(rgb)
+            result.model_unavailable = True
+            return result
+        sky = predict(rgb)
+        return SegmentationResult(sky, np.zeros_like(sky))
 
 
-def get_segmenter(name: str) -> Segmenter:
+def get_segmenter(
+    name: str, model_id: str = DEFAULT_SEGMENTATION_MODEL, device: str = "cpu"
+) -> Segmenter:
     if name == "heuristic":
         return HeuristicSegmenter()
-    if name == "segformer":
-        return SegformerSegmenter()
+    if name == "semantic":
+        return SemanticSegmenter(model_id, device)
     raise ValueError(f"Unknown segmenter: {name}")
 
 

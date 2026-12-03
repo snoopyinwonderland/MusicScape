@@ -48,11 +48,18 @@ export async function requestOrientationPermission(): Promise<boolean> {
   return true;
 }
 
-/**
- * Read one orientation sample.
- * TODO(codex): average several samples; convert device beta/gamma to *camera* pitch/roll
- * (the back camera looks along -Z, so pitch ≈ beta - 90 in portrait); handle screen rotation.
- */
+/** Clockwise horizon slope in the displayed camera frame, from the vertical in device axes. */
+export function frameRoll(beta: number | null, gamma: number | null, screenAngle: number) {
+  if (beta === null || gamma === null) return null;
+  const radians = Math.PI / 180;
+  const upX = -Math.cos(beta * radians) * Math.sin(gamma * radians);
+  const upY = Math.sin(beta * radians);
+  if (Math.hypot(upX, upY) < 1e-6) return null;
+  const angle = Math.atan2(upX, upY) / radians - screenAngle;
+  return ((angle + 540) % 360) - 180;
+}
+
+/** Read one sample, preferring absolute heading when available. */
 export function readOrientation(timeoutMs = 1500): Promise<Orientation> {
   return new Promise((resolve) => {
     const empty: Orientation = { heading_deg: null, pitch_deg: null, roll_deg: null };
@@ -60,10 +67,11 @@ export function readOrientation(timeoutMs = 1500): Promise<Orientation> {
       resolve(empty);
       return;
     }
+    let latest = empty;
     const timer = setTimeout(() => {
       window.removeEventListener("deviceorientationabsolute", onEvent as EventListener);
       window.removeEventListener("deviceorientation", onEvent as EventListener);
-      resolve(empty);
+      resolve(latest);
     }, timeoutMs);
 
     function onEvent(e: DeviceOrientationEvent & { webkitCompassHeading?: number }) {
@@ -73,15 +81,16 @@ export function readOrientation(timeoutMs = 1500): Promise<Orientation> {
       } else if (e.absolute && e.alpha !== null) {
         heading = (360 - e.alpha) % 360; // Android absolute: alpha is counter-clockwise
       }
+      latest = {
+        heading_deg: heading,
+        pitch_deg: e.beta !== null ? e.beta - 90 : null,
+        roll_deg: frameRoll(e.beta, e.gamma, window.screen.orientation?.angle ?? window.orientation ?? 0),
+      };
       if (heading === null) return;
       clearTimeout(timer);
       window.removeEventListener("deviceorientationabsolute", onEvent as EventListener);
       window.removeEventListener("deviceorientation", onEvent as EventListener);
-      resolve({
-        heading_deg: heading,
-        pitch_deg: e.beta !== null ? e.beta - 90 : null,
-        roll_deg: e.gamma,
-      });
+      resolve(latest);
     }
 
     window.addEventListener("deviceorientationabsolute", onEvent as EventListener);

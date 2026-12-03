@@ -4,7 +4,7 @@ Instructions for coding agents (Codex etc.) working in this repo.
 
 ## What this is
 A web app: the user photographs a landscape; we extract the **static skyline** (mountain ridges,
-building tops — moving objects excluded), align it with the **expected horizon at the GPS
+building tops, with user-selected occlusions excluded), align it with the **expected horizon at the GPS
 position/heading** (DEM + buildings), treat the contour as a melody curve, and return the
 **best-matching music with a match percentage**.
 
@@ -45,6 +45,9 @@ npm run typecheck && npm run build
 ## Rules
 - **Contracts**: `services/api/app/schemas.py` is the source of truth. Any change must be mirrored
   in `apps/web/src/lib/types.ts` in the same change.
+- **Occlusions**: the segmenter classifies sky only. Users drag horizontal ranges on the leveled,
+  cropped analysis preview. Apply exclusions to photo bins before coverage, alignment and fusion.
+  Keep `dynamic_mask` all false for protocol compatibility.
 - **Contour convention**: length `settings.contour_samples` (128), values 0 (bottom)..1 (top),
   left→right, `None`/NaN = unreliable. Reference horizons are degrees internally.
 - Keep pipeline stages pure functions over numpy arrays; I/O only in providers (`reference/dem.py`,

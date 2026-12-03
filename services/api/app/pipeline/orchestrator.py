@@ -12,11 +12,11 @@ from app.music.catalog import MelodyCatalog
 from app.music.matcher import match
 from app.pipeline.alignment import align, fuse
 from app.pipeline.features import contour_to_query
-from app.pipeline.preprocess import load_image
+from app.pipeline.preprocess import load_image, preview_data_url
 from app.pipeline.reference import get_reference_provider
 from app.pipeline.reference.horizon import column_azimuths
 from app.pipeline.segmentation import get_segmenter
-from app.pipeline.skyline import coverage, extract_skyline, to_optional_list
+from app.pipeline.skyline import coverage, exclude_bins, extract_skyline, to_optional_list
 from app.schemas import AnalyzeResponse, CaptureMeta, Contour, MusicMatch
 
 LOW_COVERAGE = 0.4
@@ -38,15 +38,20 @@ def run_analysis(
         timings[name] = round((time.perf_counter() - t0) * 1000, 1)
 
     with timed("preprocess"):
-        prepared = load_image(data, settings.max_image_side, meta.hfov_deg)
+        prepared = load_image(data, settings.max_image_side, meta.hfov_deg, meta.roll_deg)
 
     with timed("segmentation"):
-        seg = get_segmenter(settings.segmenter).segment(prepared.rgb)
-    if settings.segmenter == "heuristic":
-        warnings.append("heuristic_segmenter: moving objects are not excluded yet")
+        seg = get_segmenter(
+            settings.segmenter, settings.segmentation_model, settings.device
+        ).segment(prepared.rgb)
+    if seg.model_unavailable:
+        warnings.append("model_unavailable: 하늘 분할 모델을 불러오지 못했습니다.")
+    if settings.segmenter == "heuristic" or seg.model_unavailable:
+        warnings.append("heuristic_segmenter: 하늘 검출 정확도가 낮을 수 있음")
 
     with timed("skyline"):
-        photo = extract_skyline(seg, n)
+        photo = extract_skyline(seg, n, settings.skyline_min_width_px)
+        photo = exclude_bins(photo, meta.excluded_ranges)
     static_cov = coverage(photo)
     if static_cov < LOW_COVERAGE:
         warnings.append("low_coverage: little usable skyline in the photo")
@@ -99,6 +104,7 @@ def run_analysis(
     az_end = float(azimuths[-1]) if azimuths is not None else None
     return AnalyzeResponse(
         request_id=uuid.uuid4().hex,
+        preview_data_url=preview_data_url(prepared.rgb),
         photo_contour=Contour(samples=to_optional_list(photo), azimuth_start_deg=az_start,
                               azimuth_end_deg=az_end),
         reference_contour=(

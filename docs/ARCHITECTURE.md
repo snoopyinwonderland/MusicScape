@@ -28,9 +28,9 @@ flowchart LR
 
 | 단계 | 모듈 | 입력 → 출력 | 현재 상태 |
 |---|---|---|---|
-| 1. 전처리 | `preprocess.py` | JPEG bytes → RGB 배열, 수평 화각(hfov) | EXIF 회전·리사이즈·35mm 환산 초점거리 → hfov. **TODO**: roll 보정, HEIC, EXIF GPS |
-| 2. 분할 | `segmentation.py` | RGB → `sky_mask`, `dynamic_mask` | `HeuristicSegmenter`(열 단위 엣지 스캔) 동작. **TODO**: `SegformerSegmenter` — 사람·차량·새 등 이동 물체 마스크 |
-| 3. 스카이라인 | `skyline.py` | 마스크 → 길이 N(기본 128) 프로파일, 0..1, 가려진 열 NaN | 동작. 이동 물체에 닿은 열은 NaN |
+| 1. 전처리 | `preprocess.py` | JPEG·PNG·HEIC, roll → RGB 배열, 수평 화각 | EXIF 방향 적용, 리사이즈, roll 수평 보정, 빈 모서리 크롭. 크롭 폭에 맞춰 화각 갱신 |
+| 2. 분할 | `segmentation.py` | RGB → 하늘 마스크 | ADE20K 모델로 하늘을 분류. 모델 로드 실패 시 열별 엣지 검출 방식으로 폴백 |
+| 3. 스카이라인 | `mask_cleanup.py`, `skyline.py` | 하늘 마스크와 제외 구간 → 128칸 사진 윤곽 | 얇은 구조 제거, 상단 연결 성분 선택, 작은 구멍 채우기. 열 높이의 중앙값을 구한 뒤 제외 bin을 NaN으로 처리 |
 | 4. 기준 지평선 | `reference/` | (lat, lon, heading, hfov) → 열별 고도각(°) | `horizon.compute_horizon`(레이마칭·지구곡률·굴절) 동작. **TODO**: DEM 타일 샘플러, OSM 건물 |
 | 5. 정렬·융합 | `alignment.py` | 사진 프로파일 + 기준(°) → 정렬된 기준, `location_fit`, 융합 프로파일 | 수평 이동 탐색 + 선형 적합(`photo ≈ a·ref + b`). NaN 구간을 기준으로 채움 |
 | 6. 특징 | `features.py` | 융합 프로파일 → 길이 64 z-정규화 곡선 | 동작 |
@@ -38,6 +38,10 @@ flowchart LR
 
 ### 좌표·단위 규약
 - **Contour** = 왼→오른쪽 N개 bin, 값은 프레임 높이 정규화(0=하단, 1=상단). `null` = 신뢰 불가.
+- **분석 프레임**은 EXIF 방향을 적용한 뒤 수평을 맞추고 중앙을 크롭한 이미지다.
+  `roll_deg` 양수는 화면에서 오른쪽으로 내려가는 지평선 기울기를 뜻한다.
+  API는 분석에 사용한 RGB 배열을 EXIF 없는 JPEG로 인코딩해 `preview_data_url`에 반환한다.
+  웹의 첫 분석 결과, 윤곽 오버레이, 드래그 좌표는 모두 이 프레임을 사용한다.
 - **기준 지평선**은 내부적으로 고도각(°). 응답의 `reference_contour`는 정렬 후 사진 좌표계로 변환된 값.
 - **heading**: 0=북, 시계방향. **pitch** > 0 = 위를 봄.
 
@@ -45,17 +49,50 @@ flowchart LR
 - `similarity` (곡별, 0..1): `exp(-DTW거리 / TAU)`. DTW 거리는 z-정규화된 곡선 간 평균 |Δ|.
   조옮김(키)·진폭에 불변, 템포 차이는 윈도우 길이(4–16박)와 DTW 밴드로 흡수.
 - `location_fit` (0..1): 정렬된 사진 윤곽과 기준 지평선의 피어슨 상관. 기준 없으면 `null`.
-- `static_coverage` (0..1): 이동 물체 등으로 버려지지 않은 열 비율.
+- `static_coverage` (0..1): 수동 제외까지 적용한 사진 윤곽에서 유효한 bin 수를 전체 bin 수로 나눈 값.
 
 ### 왜 "형태 정렬"인가
 폰 나침반은 5–20° 틀리고 pitch/FOV도 부정확하다. 각도를 그대로 투영하는 대신 수평 이동(±15% 프레임)과
 선형 스케일/오프셋을 탐색해 맞춘다. 정밀 투영(FOV·pitch 기반)은 이후 개선 과제.
 
+## 하늘 분할
+
+기본 설정은 `SOUNDSCAPE_SEGMENTER=semantic`, `SOUNDSCAPE_DEVICE=cpu`다.
+`SOUNDSCAPE_SEGMENTATION_MODEL` 기본값은 ADE20K용 `openmmlab/upernet-convnext-tiny`다.
+배포 모델 카드에 명시된 라이선스는 MIT다. [모델 카드](https://huggingface.co/openmmlab/upernet-convnext-tiny)
+
+`uv sync --extra ml`로 설치한다. 첫 호출에서 프로세서와 모델을 로드하며 모델 ID·장치별로 캐시한다.
+프로세서의 입력 해상도에서 추론하고 클래스 점수를 분석 프레임 크기로 이중선형 보간한 뒤
+픽셀별 argmax를 취한다. 하늘 ID는 모델의 `config.id2label`에서 찾는다.
+로드에 실패하면 `model_unavailable` 경고와 함께 heuristic 결과를 반환한다.
+해당 실패도 캐시하므로 모델 설치 또는 복구 뒤에는 API를 재시작한다.
+
+기본 3px 정사각 커널로 하늘 마스크에 closing을 적용해 얇은 선을 지운다.
+`SOUNDSCAPE_SKYLINE_MIN_WIDTH_PX`는 분석 해상도 기준이며 1이면 가는 첨탑도 보존한다.
+상단과 4방향으로 연결된 하늘을 남긴 뒤, 하늘에 둘러싸인 작은 구멍을 채운다.
+
 ## 이동 물체 제외 전략
-1. **분할**: 이동 가능한 클래스(person, car, bus, bird, …)를 `dynamic_mask`로.
-2. **열 제거**: 스카이라인 지점 ±6px 안에 dynamic 픽셀이 있으면 그 열은 NaN.
-3. **기준으로 채움**: GPS 기준 지평선이 있으면 NaN 구간을 정렬된 기준값으로 채움, 없으면 선형 보간.
-4. (로드맵) **다중 프레임**: 2–3장 연속 촬영 후 열별 중앙값.
+
+1. 첫 분석 결과에서 사용자가 사람·차량·새 등이 능선을 가린 가로 구간을 드래그한다.
+   빨간 띠를 탭하면 선택이 해제된다. 분할기는 하늘만 판별하며 호환 필드 `dynamic_mask`는 항상 False다.
+2. **다시 분석**은 같은 원본 파일과 최초 센서값·촬영 시각을 쓰고 `excluded_ranges`만 갱신한다.
+   구간은 분석 프레임 너비로 정규화한 `[start, end]` 쌍이며 최대 20개, `0 ≤ start < end ≤ 1`이다.
+3. API가 겹치는 구간을 병합한다. 한 bin에서 제외 구간이 차지하는 총길이가 폭의 50% 이상이면
+   그 bin을 NaN으로 바꾸고, 남은 bin으로 coverage와 기준 지평선 정렬을 계산한다.
+4. 사진 윤곽은 빈 구간에서 끊긴다. 보정 윤곽은 정렬된 기준값으로 빈 구간을 먼저 채우고,
+   남은 곳은 이웃 값으로 보간한다. 유효한 점이 전혀 없으면 음악 매칭을 건너뛴다.
+
+### 실사진 평가
+
+`services/api`에서 `uv run python scripts/label_skyline.py 사진경로`를 실행한다.
+능선을 왼쪽부터 클릭하고 Enter를 누르면 같은 이름의 JSON에 128개 높이가 저장된다.
+사진 출처와 라이선스는 [fixture 목록](../services/api/tests/fixtures/photos/README.md)에 기록한다.
+
+`uv run --extra ml python scripts/eval_skyline.py`로 두 분할기를 같은 프레임에서 비교한다.
+MAE는 예측과 라벨이 모두 있는 bin의 평균 절대 높이 오차(사진 높이 비율)이며,
+평가 coverage는 라벨이 있는 bin 중 예측이 나온 비율이다. 모델 폴백이 발생하면 평가를 중단한다.
+기본 단위 테스트는 오프라인으로 실행한다. 실제 체크포인트 검사는 환경 변수
+`SOUNDSCAPE_RUN_MODEL_TESTS=1`을 설정하고 `uv run --extra ml pytest -m model`로 실행한다.
 
 ## 음악 데이터
 - 카탈로그 = 단선율(멜로디) MIDI 음높이 + 박 길이. 샘플: `services/api/data/melodies/sample_catalog.json`
