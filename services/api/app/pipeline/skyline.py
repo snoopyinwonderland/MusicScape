@@ -2,15 +2,16 @@
 
 import numpy as np
 
+from app.pipeline.mask_cleanup import clean_sky
 from app.pipeline.segmentation import SegmentationResult
 
 # A bin is valid only if at least this fraction of its columns are valid.
 MIN_VALID_FRACTION = 0.5
 
 
-def extract_skyline(seg: SegmentationResult, n_samples: int) -> np.ndarray:
+def extract_skyline(seg: SegmentationResult, n_samples: int, min_width_px: int = 3) -> np.ndarray:
     """Return heights in [0, 1] (0 = bottom of frame) per bin, NaN where unreliable."""
-    sky = seg.sky_mask
+    sky = clean_sky(seg.sky_mask, min_width_px)
     h, w = sky.shape
 
     # Skyline row = first non-sky pixel from the top (sky connected to the top edge).

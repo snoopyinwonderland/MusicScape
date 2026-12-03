@@ -50,7 +50,7 @@ def run_analysis(
         warnings.append("heuristic_segmenter: 하늘 검출 정확도가 낮을 수 있음")
 
     with timed("skyline"):
-        photo = extract_skyline(seg, n)
+        photo = extract_skyline(seg, n, settings.skyline_min_width_px)
     static_cov = coverage(photo)
     if static_cov < LOW_COVERAGE:
         warnings.append("low_coverage: little usable skyline in the photo")
