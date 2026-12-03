@@ -1,22 +1,79 @@
-"""Add nearby buildings (skyscraper edges) to a terrain horizon."""
+"""Local indexed building footprints and ray/roof intersections."""
+
+import sqlite3
+from contextlib import closing
+from pathlib import Path
 
 import numpy as np
 
-from app.schemas import CaptureMeta
+from app.pipeline.reference.horizon import EARTH_RADIUS_M, REFRACTION_K, ElevationSampler
 
 
 def add_buildings(
-    terrain_deg: np.ndarray,
-    meta: CaptureMeta,
-    azimuths_deg: np.ndarray,
-    observer_elevation_m: float,
+    terrain: np.ndarray,
+    lat: float,
+    lon: float,
+    azimuths: np.ndarray,
+    observer_m: float,
+    sample: ElevationSampler,
+    database: Path,
+    radius: float,
 ) -> np.ndarray:
-    """Return max(terrain, building elevation angle) per azimuth.
+    if not database.is_file():
+        return terrain
+    import shapely
 
-    TODO(codex):
-      - Fetch footprints within ~3 km from OSM (Overpass API) or a local extract; cache by tile.
-      - Height = `height` tag, else `building:levels` × 3.2 m, else skip.
-      - For each azimuth ray, intersect footprint polygons; angle = atan((base + h - observer) / d).
-      - Respect Overpass usage policy (rate limit, generic User-Agent, no user data in queries).
-    """
-    return terrain_deg
+    dy = np.degrees(radius / EARTH_RADIUS_M)
+    dx = dy / max(1e-8, np.cos(np.radians(lat)))
+    with closing(sqlite3.connect(database.resolve().as_uri() + "?mode=ro", uri=True)) as db:
+        rows = db.execute(
+            """
+            SELECT source, height, geom FROM bounds JOIN footprints USING(id)
+            WHERE west <= ? AND east >= ? AND south <= ? AND north >= ?
+        """,
+            (lon + dx, lon - dx, lat + dy, lat - dy),
+        ).fetchall()
+    if not rows:
+        return terrain
+    footprints = shapely.from_wkb([row[2] for row in rows])
+    scale = np.array([radius / dx, radius / dy])
+    local = shapely.transform(footprints, lambda xy: (xy - [lon, lat]) * scale)
+    heights = np.array([row[1] for row in rows])
+    # Drop OSM duplicates wherever a usable ministry footprint covers the same building.
+    official = np.array([row[0] == "molit" for row in rows])
+    if official.any() and not official.all():
+        osm = np.flatnonzero(~official)
+        a, b = shapely.STRtree(local[official]).query(local[osm], predicate="intersects")
+        other, authority = local[osm[a]], local[official][b]
+        overlap = shapely.area(shapely.intersection(other, authority))
+        keep = np.ones(len(local), dtype=bool)
+        duplicate = overlap > 0.5 * np.minimum(shapely.area(other), shapely.area(authority))
+        keep[osm[a[duplicate]]] = False
+        local, heights = local[keep], heights[keep]
+    origin = shapely.Point(0, 0)
+    # The observer is at ground level. Omit the enclosing footprint's own walls.
+    keep = ~shapely.intersects(local, origin)
+    local, heights = local[keep], heights[keep]
+    az = np.radians(azimuths)
+    ends = radius * np.column_stack((np.sin(az), np.cos(az)))
+    rays = shapely.linestrings(np.stack((np.zeros_like(ends), ends), axis=1))
+    ray, building = shapely.STRtree(local).query(rays, predicate="intersects")
+    if not ray.size:
+        return terrain
+    # Sample base elevations once per footprint, only for buildings reached by a ray.
+    used, inverse = np.unique(building, return_inverse=True)
+    xy = shapely.get_coordinates(shapely.point_on_surface(local[used])) / scale + [lon, lat]
+    roof = sample(xy[:, 1], xy[:, 0]) + heights[used]
+    hits = shapely.intersection(rays[ray], local[building])
+    near = shapely.distance(origin, hits)
+    # A roof below the eye subtends its highest angle at the farther roof edge.
+    points, owner = shapely.get_coordinates(hits, return_index=True)
+    far = near.copy()
+    np.maximum.at(far, owner, np.hypot(points[:, 0], points[:, 1]))
+    height = roof[inverse] - observer_m
+    distance = np.where(height >= 0, near, far)
+    drop = distance**2 * (1 - REFRACTION_K) / (2 * EARTH_RADIUS_M)
+    angles = np.degrees(np.arctan2(height - drop, distance))
+    result = terrain.copy()
+    np.fmax.at(result, ray, angles)
+    return result

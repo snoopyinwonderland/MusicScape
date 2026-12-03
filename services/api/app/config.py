@@ -27,6 +27,11 @@ class Settings(BaseSettings):
     reference_provider: Literal["none", "dem"] = "none"
     dem_dir: Path = SERVICE_ROOT / "data" / "dem"
 
+    preferred_dem_dir: Path | None = None
+    horizon_max_distance_m: float = Field(default=50_000, gt=0, le=200_000)
+    buildings_db: Path = SERVICE_ROOT / "data/buildings/footprints.sqlite"
+    building_radius_m: float = Field(default=3_000, gt=0, le=20_000)
+
     # "shape_index" = melodies built from MusicSearch (scripts/build_shape_index.py);
     # falls back to the bundled sample catalog with a warning when the index is missing.
     melody_source: Literal["sample", "shape_index"] = "shape_index"
