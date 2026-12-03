@@ -16,10 +16,10 @@
 상세 지시문: [tasks/M2-A.md](tasks/M2-A.md)(데이터·API), [tasks/M2-B.md](tasks/M2-B.md)(지도 화면, A 다음).
 
 - [ ] 센서 위치를 사용할 수 없을 때 사진의 EXIF GPS를 읽는 폴백.
-- [ ] DEM 타일 샘플러 (`reference/dem.py::_sampler`): Copernicus GLO-30 GeoTIFF, 쌍선형 보간, 캐시.
+- [x] DEM 타일 샘플러 (`reference/dem.py::_sampler`): Copernicus GLO-30 GeoTIFF, 쌍선형 보간, 캐시.
   타일 다운로드 스크립트 `scripts/fetch_dem.py`. 데이터는 git에 넣지 않음.
-- [ ] 건물 높이 (`reference/buildings.py`): 국토교통부 건물통합정보 → OSM 순서, 로컬에 저장해 사용.
-- [ ] `POST /api/v1/viewpoint`(한 방향), `POST /api/v1/viewpoint/scan`(360° 숨은 멜로디).
+- [x] 건물 높이 (`reference/buildings.py`): 국토교통부 건물통합정보 → OSM 순서, 로컬에 저장해 사용.
+- [x] `POST /api/v1/viewpoint`(한 방향), `POST /api/v1/viewpoint/scan`(360° 숨은 멜로디).
 - [ ] `/map` 화면: 지점·방향 선택, 추정 능선, 방향별 결과, 기존 재생·악보 재사용.
 - [ ] `alignment.py`: 비현실적 스케일·큰 이동 패널티, FOV/pitch 기반 정밀 투영 옵션.
 - [ ] 완료 기준: 알려진 지점(예: 남산·북한산 전망대) 사진에서 `location_fit > 0.8`.
