@@ -13,13 +13,17 @@
   현재 평가 사진 1장에서 semantic MAE 0.00606, heuristic MAE 0.08559, 양쪽 coverage 100%.
 
 ## M2 — GPS 기준 지평선과 지도에서 찾는 숨은 멜로디
-상세 지시문: [tasks/M2-A.md](tasks/M2-A.md)(데이터·API), [tasks/M2-B.md](tasks/M2-B.md)(지도 화면, A 다음).
+상세 지시문: [tasks/M2-A.md](tasks/M2-A.md)(데이터·API), [tasks/M2-B.md](tasks/M2-B.md)(지도 화면, A 다음),
+[tasks/M2-C.md](tasks/M2-C.md)(땅 기준 눈높이, B와 순서 무관).
+
+원칙: 그 자리에 선 사람 눈에 보이는 윤곽 그대로. 가까운 건물·가로수가 먼 산을 가리는 것은 의도한 결과다.
 
 - [ ] 센서 위치를 사용할 수 없을 때 사진의 EXIF GPS를 읽는 폴백.
 - [x] DEM 타일 샘플러 (`reference/dem.py::_sampler`): Copernicus GLO-30 GeoTIFF, 쌍선형 보간, 캐시.
   타일 다운로드 스크립트 `scripts/fetch_dem.py`. 데이터는 git에 넣지 않음.
 - [x] 건물 높이 (`reference/buildings.py`): 국토교통부 건물통합정보 → OSM 순서, 로컬에 저장해 사용.
 - [x] `POST /api/v1/viewpoint`(한 방향), `POST /api/v1/viewpoint/scan`(360° 숨은 멜로디).
+- [ ] 관측 높이를 지면(DTM) + 눈높이로, 건물 옥상도 지면 + 건물 높이로(DSM 이중 계산 제거).
 - [ ] `/map` 화면: 지점·방향 선택, 추정 능선, 방향별 결과, 기존 재생·악보 재사용.
 - [ ] `alignment.py`: 비현실적 스케일·큰 이동 패널티, FOV/pitch 기반 정밀 투영 옵션.
 - [ ] 완료 기준: 알려진 지점(예: 남산·북한산 전망대) 사진에서 `location_fit > 0.8`.

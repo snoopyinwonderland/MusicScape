@@ -9,7 +9,9 @@ position/heading** (DEM + buildings), treat the contour as a melody curve, and r
 **best-matching music with a match percentage**.
 
 Read `docs/ARCHITECTURE.md` first, then pick work from `docs/ROADMAP.md`.
-Detailed task briefs live in `docs/tasks/` (e.g. `M2-A.md`, then `M2-B.md`).
+Detailed task briefs live in `docs/tasks/` (`M2-A.md` done; `M2-B.md` and `M2-C.md` open, any order).
+Product principle: match the outline a person standing there actually sees. Nearby buildings or
+street trees hiding distant ridges are intended; never filter near occluders out by distance.
 Code locations needing work are marked `TODO(codex)`.
 
 ## Layout
