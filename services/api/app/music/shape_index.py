@@ -139,6 +139,7 @@ class ShapeIndex:
                     melody_end=start + length - 1,
                     license=str(meta["license"]),
                     preview_url=meta.get("preview_url"),  # type: ignore[arg-type]
+                    pitches=[int(p) for p in self.window_pitches(row)],
                 )
             )
         return results

@@ -5,10 +5,15 @@ import { useEffect, useState } from "react";
 import { AnalysisSummary } from "@/components/AnalysisSummary";
 import { ContourOverlay, type EditMode } from "@/components/ContourOverlay";
 import { MatchList } from "@/components/MatchList";
+import { SoundPanel, type SoundSettings } from "@/components/SoundPanel";
 import { analyze } from "@/lib/api";
+import { contourToMelody, estimateKey, fitToContour, pitchesToEvents, type NoteEvent } from "@/lib/melody";
+import { play, stopPlayback } from "@/lib/player";
 import { fromContour } from "@/lib/polyline";
 import { getPosition, readOrientation, requestOrientationPermission } from "@/lib/sensors";
-import type { AnalyzeResponse, CaptureMeta, ExcludedRange, PolylinePoint } from "@/lib/types";
+import type { AnalyzeResponse, CaptureMeta, ExcludedRange, MusicMatch, PolylinePoint } from "@/lib/types";
+
+const DEFAULT_SOUND: SoundSettings = { key: { tonic: 0, mode: "major" }, notes: 24, bpm: 100 };
 
 type Status = "idle" | "locating" | "analyzing" | "done" | "error";
 
@@ -23,6 +28,11 @@ export default function Home() {
   const [points, setPoints] = useState<PolylinePoint[]>([]);
   const [mode, setMode] = useState<EditMode>("exclude");
   const [manual, setManual] = useState({ lat: "", lon: "", heading: "" });
+  const [sound, setSound] = useState<SoundSettings>(DEFAULT_SOUND);
+  /** "skyline", a match's track_id, or null. */
+  const [playing, setPlaying] = useState<string | null>(null);
+  const [playhead, setPlayhead] = useState<number | null>(null);
+  const [melodyOverlay, setMelodyOverlay] = useState<(number | null)[] | null>(null);
 
   useEffect(() => {
     if (!file) return;
@@ -30,6 +40,40 @@ export default function Home() {
     setImageUrl(url);
     return () => URL.revokeObjectURL(url);
   }, [file]);
+
+  // A new result (or leaving the page) silences whatever was playing.
+  useEffect(() => () => stopPlayback(), [result]);
+
+  function startPlayback(id: string, events: NoteEvent[], overlay: (number | null)[] | null) {
+    play(events, {
+      bpm: sound.bpm,
+      onProgress: setPlayhead,
+      onEnd: () => {
+        setPlaying(null);
+        setPlayhead(null);
+        setMelodyOverlay(null);
+      },
+    });
+    // After play(): stopping the previous playback fires its onEnd, which clears these.
+    setPlaying(id);
+    setMelodyOverlay(overlay);
+  }
+
+  function toggleSkyline() {
+    if (!result) return;
+    if (playing === "skyline") return stopPlayback();
+    const events = contourToMelody(result.fused_contour.samples, sound.key, { notes: sound.notes });
+    startPlayback("skyline", events, null);
+  }
+
+  function toggleMatch(match: MusicMatch) {
+    if (!result) return;
+    if (playing === match.track_id) return stopPlayback();
+    const overlay = fitToContour(match.melody_pitches, result.fused_contour.samples);
+    startPlayback(match.track_id, pitchesToEvents(match.melody_pitches), overlay);
+  }
+
+  const topKey = result?.matches[0] ? estimateKey(result.matches[0].melody_pitches) : null;
 
   async function onAnalyze() {
     if (!file) return;
@@ -152,14 +196,24 @@ export default function Home() {
           photo={result?.photo_contour}
           reference={result?.reference_contour}
           fused={result?.fused_contour}
+          playhead={playhead}
+          melodyOverlay={melodyOverlay}
         />
       )}
 
       {result && (
         <>
           <AnalysisSummary result={result} />
+          <SoundPanel
+            settings={sound}
+            onChange={setSound}
+            playing={playing === "skyline"}
+            onToggle={toggleSkyline}
+            disabled={result.fused_contour.samples.every((v) => v === null)}
+            suggestedKey={topKey}
+          />
           <h2>어울리는 음악</h2>
-          <MatchList matches={result.matches} />
+          <MatchList matches={result.matches} playingId={playing} onTogglePlay={toggleMatch} />
         </>
       )}
     </main>

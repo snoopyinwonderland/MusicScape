@@ -22,6 +22,8 @@ class MelodyMatch:
     melody_end: int  # note index (inclusive)
     license: str
     preview_url: str | None = None
+    # MIDI pitches of the matched window (melody_start..melody_end), for playback.
+    pitches: list[int] | None = None
 
 
 @dataclass
@@ -59,6 +61,7 @@ class SampleCatalogSource:
                 melody_end=s.melody_end,
                 license=s.track.license,
                 preview_url=s.track.preview_url,
+                pitches=s.track.pitches[s.melody_start : s.melody_end + 1],
             )
             for s in match(query, self.catalog, top_k)
         ]

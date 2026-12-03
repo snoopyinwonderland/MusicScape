@@ -37,6 +37,8 @@ export interface MusicMatch {
   similarity: number;
   melody_start: number;
   melody_end: number;
+  /** MIDI pitches of the matched window in the melody's original key (one per note). */
+  melody_pitches: number[];
   license: string;
   preview_url?: string | null;
 }

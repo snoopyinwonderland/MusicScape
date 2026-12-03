@@ -1,6 +1,14 @@
+import { estimateKey, keyLabel } from "@/lib/melody";
 import type { MusicMatch } from "@/lib/types";
 
-export function MatchList({ matches }: { matches: MusicMatch[] }) {
+interface Props {
+  matches: MusicMatch[];
+  /** track_id currently playing, if any. */
+  playingId: string | null;
+  onTogglePlay: (match: MusicMatch) => void;
+}
+
+export function MatchList({ matches, playingId, onTogglePlay }: Props) {
   if (matches.length === 0) {
     return <p className="muted">일치하는 곡을 찾지 못했습니다.</p>;
   }
@@ -8,8 +16,10 @@ export function MatchList({ matches }: { matches: MusicMatch[] }) {
     <ol className="matches">
       {matches.map((m) => {
         const pct = Math.round(m.similarity * 100);
+        const playing = playingId === m.track_id;
+        const key = estimateKey(m.melody_pitches);
         return (
-          <li key={m.track_id}>
+          <li key={m.track_id} className={playing ? "playing" : undefined}>
             <div className="match-head">
               <span className="title">{m.title}</span>
               <span className="pct">{pct}%</span>
@@ -18,10 +28,21 @@ export function MatchList({ matches }: { matches: MusicMatch[] }) {
             <div className="bar" role="meter" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct}>
               <span style={{ width: `${pct}%` }} />
             </div>
-            <div className="meta">
-              음표 {m.melody_start + 1}–{m.melody_end + 1} 구간 · {m.license}
+            <div className="match-foot">
+              <div className="meta">
+                음표 {m.melody_start + 1}–{m.melody_end + 1} 구간
+                {key && ` · ${keyLabel(key)}(추정)`} · {m.license}
+                {m.preview_url && (
+                  <> · <a href={m.preview_url} target="_blank" rel="noreferrer">원곡 영상</a></>
+                )}
+              </div>
+              {m.melody_pitches.length > 0 && (
+                <button type="button" className="button small" onClick={() => onTogglePlay(m)}
+                  aria-label={`${m.title} 일치 구간 ${playing ? "정지" : "듣기"}`}>
+                  {playing ? "■ 정지" : "▶ 이 구간 듣기"}
+                </button>
+              )}
             </div>
-            {/* TODO(codex): preview playback (preview_url) and a "play my skyline" synth button. */}
           </li>
         );
       })}

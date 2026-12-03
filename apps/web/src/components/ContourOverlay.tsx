@@ -16,6 +16,10 @@ interface Props {
   onChange: (ranges: ExcludedRange[]) => void;
   points: PolylinePoint[];
   onPointsChange: (points: PolylinePoint[]) => void;
+  /** Playback position 0..1 across the frame, or null when nothing plays. */
+  playhead?: number | null;
+  /** A matched melody's shape fitted to the skyline's height range, drawn while it plays. */
+  melodyOverlay?: (number | null)[] | null;
 }
 
 /** Below this many pixels of travel a gesture counts as a tap. */
@@ -50,6 +54,7 @@ function travelled(event: PointerEvent<HTMLDivElement>, g: Gesture) {
 
 export function ContourOverlay({
   imageUrl, photo, reference, fused, editable, mode, ranges, onChange, points, onPointsChange,
+  playhead = null, melodyOverlay = null,
 }: Props) {
   const active = useRef<Gesture | null>(null);
   const [draft, setDraft] = useState<ExcludedRange | null>(null);
@@ -144,7 +149,11 @@ export function ContourOverlay({
             <polyline className="line-manual" vectorEffect="non-scaling-stroke" fill="none"
               points={points.map(([x, h]) => `${x.toFixed(4)},${(1 - h).toFixed(4)}`).join(" ")} />
           )}
+          {melodyOverlay && <ContourPath contour={{ samples: melodyOverlay }} className="line melody" />}
         </svg>
+        {playhead !== null && (
+          <span className="playhead" style={{ left: `${100 * playhead}%` }} aria-hidden />
+        )}
         {ranges.map(([start, end], i) => (
           <button type="button" className="excluded" key={start} disabled={!editable || drawing}
             aria-label={`제외 구간 ${i + 1} 삭제`}
@@ -167,6 +176,7 @@ export function ContourOverlay({
         {points.length > 1 && <span className="legend manual">직접 그린 윤곽</span>}
         <span className="legend reference">GPS 기준 지평선</span>
         <span className="legend fused">보정된 윤곽</span>
+        {melodyOverlay && <span className="legend melody">재생 중인 곡 선율</span>}
       </figcaption>
     </figure>
   );

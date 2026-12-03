@@ -76,6 +76,8 @@ class MusicMatch(BaseModel):
     # Where in the melody the best-matching window starts / ends (note indices).
     melody_start: int
     melody_end: int
+    # MIDI pitches of that window, in the melody's original key (no rhythm yet: one per note).
+    melody_pitches: list[int] = []
     license: str
     preview_url: str | None = None
 

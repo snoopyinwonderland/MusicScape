@@ -170,3 +170,11 @@ def test_featureless_contour_is_not_matched():
 def test_melody_source_endpoint_reports_sample():
     body = client.get("/api/v1/melody-source").json()
     assert body["name"] == "sample" and body["track_count"] == 7
+
+
+def test_matches_carry_the_matched_pitches():
+    body = _analyze({})
+    assert body["matches"]
+    for m in body["matches"]:
+        assert len(m["melody_pitches"]) == m["melody_end"] - m["melody_start"] + 1
+        assert all(0 <= p <= 127 for p in m["melody_pitches"])

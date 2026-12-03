@@ -122,6 +122,7 @@ def run_analysis(
                         similarity=round(m.similarity, 4),
                         melody_start=m.melody_start,
                         melody_end=m.melody_end,
+                        melody_pitches=m.pitches or [],
                         license=m.license,
                         preview_url=m.preview_url,
                     )

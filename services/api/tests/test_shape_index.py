@@ -84,3 +84,11 @@ def test_missing_index_falls_back_to_sample(tmp_path: Path) -> None:
     loaded = _load_source("shape_index", tmp_path, catalog)
     assert loaded.source.info().name == "sample"
     assert loaded.fallback_reason
+
+
+def test_index_match_returns_window_pitches(tmp_path: Path) -> None:
+    target = [60, 62, 64, 67, 69, 67, 64, 62, 60, 59, 57, 59, 60, 64, 67, 72,
+              71, 69, 67, 64, 62, 64, 60, 57]
+    _write_index(tmp_path, {"target": target})
+    best = ShapeIndex.load(tmp_path).match(np.asarray(target, dtype=float), top_k=1)[0]
+    assert best.pitches == target[best.melody_start : best.melody_end + 1]
