@@ -1,5 +1,6 @@
 // Turning contours into playable notes. A skyline has no key of its own, so the user picks a
 // tonic and mode; matched melodies are played in their original key. Pure — testable in Node.
+import type { Excerpt } from "./types.ts";
 
 export type Mode = "major" | "minor" | "major-penta" | "minor-penta";
 
@@ -105,7 +106,37 @@ export function contourToMelody(
   return events;
 }
 
-/** A matched window: one note per pitch, equal lengths (the index has no rhythm yet). */
+/** The matched notes of an excerpt with their real rhythm (quarter = beat), from 0. */
+export function excerptEvents(excerpt: Excerpt): NoteEvent[] {
+  const matched = excerpt.notes.filter((n) => n.matched);
+  if (matched.length === 0) return [];
+  const t0 = matched[0].onset;
+  const end = Math.max(...matched.map((n) => n.onset + n.duration)) - t0;
+  return matched.map((n) => ({
+    midi: n.pitch,
+    start: n.onset - t0,
+    duration: n.duration,
+    x: end ? (n.onset - t0) / end : 0,
+  }));
+}
+
+/**
+ * Excerpt note sounding at playback `position` (0..1 of the matched span), or null.
+ * Mirrors excerptEvents' timing.
+ */
+export function activeExcerptNote(excerpt: Excerpt, position: number | null): number | null {
+  if (position === null) return null;
+  const matched = excerpt.notes.map((n, i) => ({ ...n, i })).filter((n) => n.matched);
+  if (matched.length === 0) return null;
+  const t0 = matched[0].onset;
+  const end = Math.max(...matched.map((n) => n.onset + n.duration));
+  const t = t0 + position * (end - t0);
+  let current: number | null = null;
+  for (const n of matched) if (n.onset <= t + 1e-6) current = n.i;
+  return current;
+}
+
+/** Equal lengths, for a match without rhythm data. */
 export function pitchesToEvents(pitches: number[], beat = 0.5): NoteEvent[] {
   return pitches.map((midi, i) => ({ midi, start: i * beat, duration: beat, x: i / pitches.length }));
 }

@@ -1,14 +1,23 @@
-import { estimateKey, keyLabel } from "@/lib/melody";
+import { StaffSnippet } from "@/components/StaffSnippet";
+import { activeExcerptNote, estimateKey, keyLabel } from "@/lib/melody";
 import type { MusicMatch } from "@/lib/types";
 
 interface Props {
   matches: MusicMatch[];
   /** track_id currently playing, if any. */
   playingId: string | null;
+  /** Playback position 0..1 of the playing match. */
+  playhead: number | null;
   onTogglePlay: (match: MusicMatch) => void;
 }
 
-export function MatchList({ matches, playingId, onTogglePlay }: Props) {
+/** Key of a match, guessed from all excerpt notes when available (more notes, better guess). */
+export function matchKey(m: MusicMatch) {
+  const pitches = m.excerpt?.notes.map((n) => n.pitch) ?? m.melody_pitches;
+  return estimateKey(pitches);
+}
+
+export function MatchList({ matches, playingId, playhead, onTogglePlay }: Props) {
   if (matches.length === 0) {
     return <p className="muted">일치하는 곡을 찾지 못했습니다.</p>;
   }
@@ -17,7 +26,7 @@ export function MatchList({ matches, playingId, onTogglePlay }: Props) {
       {matches.map((m) => {
         const pct = Math.round(m.similarity * 100);
         const playing = playingId === m.track_id;
-        const key = estimateKey(m.melody_pitches);
+        const key = matchKey(m);
         return (
           <li key={m.track_id} className={playing ? "playing" : undefined}>
             <div className="match-head">
@@ -43,6 +52,13 @@ export function MatchList({ matches, playingId, onTogglePlay }: Props) {
                 </button>
               )}
             </div>
+            {m.excerpt && key && (
+              <StaffSnippet
+                excerpt={m.excerpt}
+                keyGuess={key}
+                activeNote={playing ? activeExcerptNote(m.excerpt, playhead) : null}
+              />
+            )}
           </li>
         );
       })}

@@ -9,8 +9,10 @@ compared by shape regardless of key or pitch range. Search is two-stage:
 
 Files in the index directory:
   manifest.json   build parameters and counts
-  pitches.npy     uint8, every indexed stream's MIDI pitches concatenated
-  offsets.npy     int64 (S + 1,), stream s = pitches[offsets[s]:offsets[s + 1]]
+  <column>.npy    one per NOTE_COLUMNS, every indexed stream's notes concatenated:
+                  pitches (uint8 MIDI), onsets / durations (float32 quarters),
+                  measures (int32), beats (float32, 1-based quarters), pickups (bool)
+  offsets.npy     int64 (S + 1,), stream s = notes[offsets[s]:offsets[s + 1]]
   windows.npy     int32 (N, 3): stream, start note, length
   vectors.npy     float16 (N, VECTOR_DIM)
   streams.jsonl   one JSON object per stream: id, work_id, title, artist, license, ...
@@ -21,11 +23,13 @@ from pathlib import Path
 
 import numpy as np
 
+from app.music.excerpt import StreamNotes, build_excerpt
 from app.music.matcher import DTW_BAND, TAU, dtw_batch
 from app.music.source import MelodyMatch, SourceInfo
 from app.pipeline.features import QUERY_LENGTH, resample, znorm
 
-INDEX_VERSION = 1
+INDEX_VERSION = 2
+NOTE_COLUMNS = ("pitches", "onsets", "durations", "measures", "beats", "pickups")
 VECTOR_DIM = 32
 MIN_WINDOW_NOTES = 16
 # Candidates kept after the correlation stage, and works re-ranked with DTW.
@@ -42,14 +46,15 @@ class ShapeIndex:
     def __init__(
         self,
         manifest: dict[str, object],
-        pitches: np.ndarray,
+        notes: dict[str, np.ndarray],
         offsets: np.ndarray,
         windows: np.ndarray,
         vectors: np.ndarray,
         streams: list[dict[str, object]],
     ) -> None:
         self.manifest = manifest
-        self.pitches = pitches
+        self.notes = notes
+        self.pitches = notes["pitches"]
         self.offsets = offsets
         self.windows = windows
         self.vectors = vectors
@@ -74,7 +79,7 @@ class ShapeIndex:
         ]
         return cls(
             manifest=manifest,
-            pitches=np.load(directory / "pitches.npy"),
+            notes={name: np.load(directory / f"{name}.npy") for name in NOTE_COLUMNS},
             offsets=np.load(directory / "offsets.npy"),
             windows=np.load(directory / "windows.npy"),
             # Memory-mapped: the OS page cache keeps it warm without a private copy.
@@ -89,6 +94,10 @@ class ShapeIndex:
         stream, start, length = (int(v) for v in self.windows[row])
         base = int(self.offsets[stream]) + start
         return self.pitches[base : base + length].astype(np.float64)
+
+    def stream_notes(self, stream: int) -> StreamNotes:
+        lo, hi = int(self.offsets[stream]), int(self.offsets[stream + 1])
+        return StreamNotes(**{name: self.notes[name][lo:hi] for name in NOTE_COLUMNS})
 
     def match(self, query: np.ndarray, top_k: int) -> list[MelodyMatch]:
         n = self.windows.shape[0]
@@ -140,6 +149,7 @@ class ShapeIndex:
                     license=str(meta["license"]),
                     preview_url=meta.get("preview_url"),  # type: ignore[arg-type]
                     pitches=[int(p) for p in self.window_pitches(row)],
+                    excerpt=build_excerpt(self.stream_notes(stream), start, start + length - 1),
                 )
             )
         return results

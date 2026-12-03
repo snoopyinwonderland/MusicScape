@@ -67,6 +67,25 @@ class Contour(BaseModel):
     azimuth_end_deg: float | None = None
 
 
+class ExcerptMeasure(BaseModel):
+    start: float  # quarter notes from the excerpt start
+    length: float  # quarter notes (time signature = length / 4, e.g. 3.0 → 3/4)
+    pickup: bool = False  # anacrusis: only its notes are written, no filling rests
+
+
+class ExcerptNote(BaseModel):
+    pitch: int  # MIDI
+    onset: float  # quarter notes from the excerpt start
+    duration: float  # quarter notes
+    measure: int  # index into Excerpt.measures
+    matched: bool  # part of the matched window
+
+
+class Excerpt(BaseModel):
+    measures: list[ExcerptMeasure]
+    notes: list[ExcerptNote]
+
+
 class MusicMatch(BaseModel):
     track_id: str
     title: str
@@ -78,6 +97,8 @@ class MusicMatch(BaseModel):
     melody_end: int
     # MIDI pitches of that window, in the melody's original key (no rhythm yet: one per note).
     melody_pitches: list[int] = []
+    # The whole measures around the window, with rhythm (staff + rhythmic playback).
+    excerpt: Excerpt | None = None
     license: str
     preview_url: str | None = None
 

@@ -4,9 +4,9 @@
     uv run python scripts/build_shape_index.py --musicsearch K:/MusicSearch --limit 2000  # quick
 
 Inputs (under <musicsearch>/data):
-  search-index-v2/search.sqlite             stream metadata: title, composer, role, license
-  search-index-v2/contour-sidecar-v1.sqlite stream pitches (base64 MIDI bytes)
-  youtube-matches.json                      optional representative video per work
+  search-index-v2/search.sqlite  stream metadata (title, composer, role, license) and notes:
+                                 MIDI pitch, onset/duration in quarters, measure, beat, pickup
+  youtube-matches.json           optional representative video per work
 
 Selection:
   --licenses open  public domain + CC0, without a MusicSearch license conflict (default)
@@ -15,7 +15,6 @@ Selection:
 """
 
 import argparse
-import base64
 import json
 import re
 import sqlite3
@@ -27,11 +26,31 @@ from pathlib import Path
 import numpy as np
 
 from app.config import get_settings
-from app.music.shape_index import INDEX_VERSION, MIN_WINDOW_NOTES, VECTOR_DIM, window_vectors
+from app.music.shape_index import (
+    INDEX_VERSION,
+    MIN_WINDOW_NOTES,
+    NOTE_COLUMNS,
+    VECTOR_DIM,
+    window_vectors,
+)
 
 WORK_ID = re.compile(r"^(work-[0-9a-f]{16})")
 OPEN_LICENSES = {"publicdomain": "Public domain", "cc-zero": "CC0 1.0"}
 WINDOW_LENGTHS = (16, 24, 32)
+
+
+def parse_notes(raw: str) -> dict[str, np.ndarray]:
+    """MusicSearch notes JSON → one array per NOTE_COLUMNS entry (same order as the stream)."""
+    notes = json.loads(raw)
+    return {
+        "pitches": np.asarray([n["p"] for n in notes], dtype=np.uint8),
+        "onsets": np.asarray([n["o"] for n in notes], dtype=np.float32),
+        "durations": np.asarray([n["d"] for n in notes], dtype=np.float32),
+        "measures": np.asarray([n["m"] for n in notes], dtype=np.int32),
+        "beats": np.asarray([n["b"] for n in notes], dtype=np.float32),
+        # MusicSearch numbers an anacrusis bar "0".
+        "pickups": np.asarray([str(n.get("mn")) == "0" for n in notes], dtype=bool),
+    }
 
 
 def license_label(license_: str | None, policy: str | None, conflict: int | None) -> str | None:
@@ -96,11 +115,9 @@ def main() -> int:
 
     data = args.musicsearch / "data"
     search_db = data / "search-index-v2" / "search.sqlite"
-    sidecar_db = data / "search-index-v2" / "contour-sidecar-v1.sqlite"
-    for p in (search_db, sidecar_db):
-        if not p.exists():
-            print(f"missing input: {p}", file=sys.stderr)
-            return 2
+    if not search_db.exists():
+        print(f"missing input: {search_db}", file=sys.stderr)
+        return 2
 
     t0 = time.time()
     selected = select_streams(search_db, args.licenses, args.min_role)
@@ -114,19 +131,21 @@ def main() -> int:
             if entry.get("url") and entry.get("embeddable", True):
                 videos[work] = entry["url"]
 
-    sidecar = sqlite3.connect(f"file:{sidecar_db.as_posix()}?mode=ro", uri=True)
-    pitch_chunks: list[np.ndarray] = []
+    db = sqlite3.connect(f"file:{search_db.as_posix()}?mode=ro", uri=True)
+    columns: dict[str, list[np.ndarray]] = {name: [] for name in NOTE_COLUMNS}
     offsets = [0]
     window_rows: list[np.ndarray] = []
     vector_rows: list[np.ndarray] = []
     streams: list[dict[str, object]] = []
     skipped_short = skipped_flat = 0
 
-    for sid, encoded in sidecar.execute("select id, pitches from streams"):
-        meta = by_stream.get(sid)
-        if meta is None or not encoded:
+    for sid in sorted(by_stream):
+        meta = by_stream[sid]
+        row = db.execute("select notes from works where id = ?", (sid,)).fetchone()
+        if not row or not row[0]:
             continue
-        pitches = np.frombuffer(base64.b64decode(encoded), dtype=np.uint8)
+        notes = parse_notes(row[0])
+        pitches = notes["pitches"]
         if pitches.size < MIN_WINDOW_NOTES:
             skipped_short += 1
             continue
@@ -136,7 +155,8 @@ def main() -> int:
             continue
         s = len(streams)
         streams.append({**meta, "preview_url": videos.get(str(meta["work_id"]))})
-        pitch_chunks.append(pitches)
+        for name in NOTE_COLUMNS:
+            columns[name].append(notes[name])
         offsets.append(offsets[-1] + pitches.size)
         window_rows.append(np.column_stack([np.full(len(wins), s, dtype=np.int32), wins]))
         vector_rows.append(vecs)
@@ -144,7 +164,7 @@ def main() -> int:
             print(f"  {len(streams)} streams, {sum(map(len, window_rows))} windows")
         if args.limit and len(streams) >= args.limit:
             break
-    sidecar.close()
+    db.close()
 
     if not streams:
         print("nothing indexed", file=sys.stderr)
@@ -152,7 +172,8 @@ def main() -> int:
 
     args.out.mkdir(parents=True, exist_ok=True)
     windows = np.concatenate(window_rows).astype(np.int32)
-    np.save(args.out / "pitches.npy", np.concatenate(pitch_chunks))
+    for name in NOTE_COLUMNS:
+        np.save(args.out / f"{name}.npy", np.concatenate(columns[name]))
     np.save(args.out / "offsets.npy", np.asarray(offsets, dtype=np.int64))
     np.save(args.out / "windows.npy", windows)
     np.save(args.out / "vectors.npy", np.concatenate(vector_rows).astype(np.float16))

@@ -29,6 +29,30 @@ export interface Contour {
   azimuth_end_deg?: number | null;
 }
 
+export interface ExcerptMeasure {
+  /** Quarter notes from the excerpt start. */
+  start: number;
+  /** Quarter notes (3 → 3/4). */
+  length: number;
+  /** Anacrusis: write only its notes, no filling rests. */
+  pickup: boolean;
+}
+
+export interface ExcerptNote {
+  pitch: number;
+  /** Quarter notes from the excerpt start. */
+  onset: number;
+  duration: number;
+  /** Index into Excerpt.measures. */
+  measure: number;
+  matched: boolean;
+}
+
+export interface Excerpt {
+  measures: ExcerptMeasure[];
+  notes: ExcerptNote[];
+}
+
 export interface MusicMatch {
   track_id: string;
   title: string;
@@ -39,6 +63,8 @@ export interface MusicMatch {
   melody_end: number;
   /** MIDI pitches of the matched window in the melody's original key (one per note). */
   melody_pitches: number[];
+  /** Whole measures around the window, with rhythm (staff + rhythmic playback). */
+  excerpt?: Excerpt | null;
   license: string;
   preview_url?: string | null;
 }

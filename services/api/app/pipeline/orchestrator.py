@@ -4,6 +4,7 @@ import time
 import uuid
 from collections.abc import Iterator
 from contextlib import contextmanager
+from dataclasses import asdict
 
 import numpy as np
 
@@ -23,7 +24,7 @@ from app.pipeline.skyline import (
     rasterize_polyline,
     to_optional_list,
 )
-from app.schemas import AnalyzeResponse, CaptureMeta, Contour, MusicMatch
+from app.schemas import AnalyzeResponse, CaptureMeta, Contour, Excerpt, MusicMatch
 
 LOW_COVERAGE = 0.4
 # Heading search window for alignment, as a fraction of the frame width.
@@ -123,6 +124,7 @@ def run_analysis(
                         melody_start=m.melody_start,
                         melody_end=m.melody_end,
                         melody_pitches=m.pitches or [],
+                        excerpt=Excerpt.model_validate(asdict(m.excerpt)) if m.excerpt else None,
                         license=m.license,
                         preview_url=m.preview_url,
                     )

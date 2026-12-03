@@ -80,6 +80,7 @@ def _load_predictor(model_id: str, device: str) -> Callable[[np.ndarray], np.nda
                 if best_score is None:
                     best_score, best_label = score, label
                 else:
+                    assert best_label is not None
                     better = score > best_score
                     best_label = torch.where(better, label + start, best_label)
                     best_score = torch.maximum(score, best_score)

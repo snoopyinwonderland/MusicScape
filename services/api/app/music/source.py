@@ -9,6 +9,7 @@ import numpy as np
 
 from app.config import Settings
 from app.music.catalog import MelodyCatalog
+from app.music.excerpt import ExcerptData, build_excerpt, straight_stream
 from app.music.matcher import match
 
 
@@ -22,8 +23,10 @@ class MelodyMatch:
     melody_end: int  # note index (inclusive)
     license: str
     preview_url: str | None = None
-    # MIDI pitches of the matched window (melody_start..melody_end), for playback.
+    # MIDI pitches of the matched window (melody_start..melody_end).
     pitches: list[int] | None = None
+    # The measures around the window with rhythm, for the staff and rhythmic playback.
+    excerpt: ExcerptData | None = None
 
 
 @dataclass
@@ -62,6 +65,11 @@ class SampleCatalogSource:
                 license=s.track.license,
                 preview_url=s.track.preview_url,
                 pitches=s.track.pitches[s.melody_start : s.melody_end + 1],
+                excerpt=build_excerpt(
+                    straight_stream(s.track.pitches, s.track.durations),
+                    s.melody_start,
+                    s.melody_end,
+                ),
             )
             for s in match(query, self.catalog, top_k)
         ]

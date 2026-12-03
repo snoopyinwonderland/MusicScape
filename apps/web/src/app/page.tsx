@@ -4,10 +4,10 @@ import { useEffect, useState } from "react";
 
 import { AnalysisSummary } from "@/components/AnalysisSummary";
 import { ContourOverlay, type EditMode } from "@/components/ContourOverlay";
-import { MatchList } from "@/components/MatchList";
+import { MatchList, matchKey } from "@/components/MatchList";
 import { SoundPanel, type SoundSettings } from "@/components/SoundPanel";
 import { analyze } from "@/lib/api";
-import { contourToMelody, estimateKey, fitToContour, pitchesToEvents, type NoteEvent } from "@/lib/melody";
+import { contourToMelody, excerptEvents, fitToContour, pitchesToEvents, type NoteEvent } from "@/lib/melody";
 import { play, stopPlayback } from "@/lib/player";
 import { fromContour } from "@/lib/polyline";
 import { getPosition, readOrientation, requestOrientationPermission } from "@/lib/sensors";
@@ -76,10 +76,13 @@ export default function Home() {
     if (!result) return;
     if (playing === match.track_id) return stopPlayback();
     const overlay = fitToContour(match.melody_pitches, result.fused_contour.samples);
-    startPlayback(match.track_id, pitchesToEvents(match.melody_pitches), overlay);
+    const events = match.excerpt
+      ? excerptEvents(match.excerpt) // original rhythm
+      : pitchesToEvents(match.melody_pitches);
+    startPlayback(match.track_id, events, overlay);
   }
 
-  const topKey = result?.matches[0] ? estimateKey(result.matches[0].melody_pitches) : null;
+  const topKey = result?.matches[0] ? matchKey(result.matches[0]) : null;
 
   async function onAnalyze() {
     if (!file) return;
@@ -219,7 +222,7 @@ export default function Home() {
             suggestedKey={topKey}
           />
           <h2>어울리는 음악</h2>
-          <MatchList matches={result.matches} playingId={playing} onTogglePlay={toggleMatch} />
+          <MatchList matches={result.matches} playingId={playing} playhead={playhead} onTogglePlay={toggleMatch} />
         </>
       )}
     </main>
