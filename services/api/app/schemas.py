@@ -1,0 +1,70 @@
+"""API contracts. Mirror any change in apps/web/src/lib/types.ts (or regenerate from OpenAPI)."""
+
+from datetime import datetime
+
+from pydantic import BaseModel, Field
+
+
+class CaptureMeta(BaseModel):
+    """Sensor data sent alongside the photo by the client."""
+
+    lat: float = Field(ge=-90, le=90)
+    lon: float = Field(ge=-180, le=180)
+    altitude_m: float | None = None
+    accuracy_m: float | None = None
+    # Compass heading of the camera's optical axis. 0 = north, clockwise, degrees.
+    heading_deg: float | None = Field(default=None, ge=0, lt=360)
+    # Camera tilt. pitch > 0 = looking up.
+    pitch_deg: float | None = None
+    roll_deg: float | None = None
+    # Horizontal field of view. Falls back to EXIF focal length, then a default.
+    hfov_deg: float | None = Field(default=None, gt=0, lt=180)
+    captured_at: datetime | None = None
+
+
+class Contour(BaseModel):
+    """A skyline as a 1-D profile sampled left→right across the frame.
+
+    `samples[i]` is the height of the skyline in column bin i, normalized to 0 (bottom of frame)
+    .. 1 (top of frame). `None` means the column is unreliable (occluded by a moving object,
+    no sky detected, etc.).
+    """
+
+    samples: list[float | None]
+    azimuth_start_deg: float | None = None
+    azimuth_end_deg: float | None = None
+
+
+class MusicMatch(BaseModel):
+    track_id: str
+    title: str
+    artist: str
+    # 0..1, shown in the UI as a percentage.
+    similarity: float = Field(ge=0, le=1)
+    # Where in the melody the best-matching window starts / ends (note indices).
+    melody_start: int
+    melody_end: int
+    license: str
+    preview_url: str | None = None
+
+
+class AnalyzeResponse(BaseModel):
+    request_id: str
+    photo_contour: Contour
+    reference_contour: Contour | None = None
+    fused_contour: Contour
+    # 0..1 — how well the photo skyline agrees with the GPS reference horizon. None if no reference.
+    location_fit: float | None = Field(default=None, ge=0, le=1)
+    # 0..1 — fraction of columns that were usable (not occluded by moving objects).
+    static_coverage: float = Field(ge=0, le=1)
+    matches: list[MusicMatch]
+    warnings: list[str] = []
+    timings_ms: dict[str, float] = {}
+
+
+class TrackSummary(BaseModel):
+    track_id: str
+    title: str
+    artist: str
+    license: str
+    note_count: int

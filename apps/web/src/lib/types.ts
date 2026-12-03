@@ -1,0 +1,46 @@
+// Mirrors services/api/app/schemas.py. Keep in sync (or generate with openapi-typescript
+// from http://localhost:8000/openapi.json — see AGENTS.md).
+
+export interface CaptureMeta {
+  lat: number;
+  lon: number;
+  altitude_m?: number | null;
+  accuracy_m?: number | null;
+  /** Compass heading of the camera, 0 = north, clockwise. */
+  heading_deg?: number | null;
+  pitch_deg?: number | null;
+  roll_deg?: number | null;
+  hfov_deg?: number | null;
+  captured_at?: string | null;
+}
+
+export interface Contour {
+  /** Heights 0 (bottom) .. 1 (top) per column bin; null = occluded/unreliable. */
+  samples: (number | null)[];
+  azimuth_start_deg?: number | null;
+  azimuth_end_deg?: number | null;
+}
+
+export interface MusicMatch {
+  track_id: string;
+  title: string;
+  artist: string;
+  /** 0..1 */
+  similarity: number;
+  melody_start: number;
+  melody_end: number;
+  license: string;
+  preview_url?: string | null;
+}
+
+export interface AnalyzeResponse {
+  request_id: string;
+  photo_contour: Contour;
+  reference_contour?: Contour | null;
+  fused_contour: Contour;
+  location_fit?: number | null;
+  static_coverage: number;
+  matches: MusicMatch[];
+  warnings: string[];
+  timings_ms: Record<string, number>;
+}

@@ -1,0 +1,61 @@
+{
+  "version": 1,
+  "note": "Development sample only. Short, simplified opening phrases of public-domain compositions, transcribed by hand; pitches are MIDI note numbers, durations are beats (default 1).",
+  "tracks": [
+    {
+      "track_id": "pd-beethoven-ode-to-joy",
+      "title": "Ode to Joy (Symphony No. 9 theme)",
+      "artist": "Ludwig van Beethoven",
+      "license": "Public domain composition; sample transcription",
+      "pitches": [64, 64, 65, 67, 67, 65, 64, 62, 60, 60, 62, 64, 64, 62, 62],
+      "durations": [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1.5, 0.5, 2]
+    },
+    {
+      "track_id": "pd-grieg-mountain-king",
+      "title": "In the Hall of the Mountain King",
+      "artist": "Edvard Grieg",
+      "license": "Public domain composition; sample transcription",
+      "pitches": [59, 61, 62, 64, 66, 62, 66, 65, 61, 65, 64, 60, 64, 59, 61, 62, 64, 66, 62, 66, 71, 69, 66, 62, 66, 69],
+      "durations": [0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 1, 0.5, 0.5, 1, 0.5, 0.5, 1, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 2]
+    },
+    {
+      "track_id": "pd-grieg-morning-mood",
+      "title": "Morning Mood",
+      "artist": "Edvard Grieg",
+      "license": "Public domain composition; sample transcription (transposed)",
+      "pitches": [67, 64, 62, 60, 62, 64, 67, 64, 62, 60, 62, 64, 62, 64, 67, 64, 67, 69, 64, 69, 67, 64, 62, 60]
+    },
+    {
+      "track_id": "pd-beethoven-fur-elise",
+      "title": "Für Elise (opening)",
+      "artist": "Ludwig van Beethoven",
+      "license": "Public domain composition; sample transcription",
+      "pitches": [76, 75, 76, 75, 76, 71, 74, 72, 69, 60, 64, 69, 71, 64, 68, 71, 72],
+      "durations": [0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 1.5, 0.5, 0.5, 0.5, 1.5, 0.5, 0.5, 0.5, 1.5]
+    },
+    {
+      "track_id": "pd-trad-twinkle",
+      "title": "Twinkle, Twinkle, Little Star",
+      "artist": "Traditional",
+      "license": "Public domain; sample transcription",
+      "pitches": [60, 60, 67, 67, 69, 69, 67, 65, 65, 64, 64, 62, 62, 60],
+      "durations": [1, 1, 1, 1, 1, 1, 2, 1, 1, 1, 1, 1, 1, 2]
+    },
+    {
+      "track_id": "pd-trad-frere-jacques",
+      "title": "Frère Jacques",
+      "artist": "Traditional",
+      "license": "Public domain; sample transcription",
+      "pitches": [60, 62, 64, 60, 60, 62, 64, 60, 64, 65, 67, 64, 65, 67],
+      "durations": [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 1, 1, 2]
+    },
+    {
+      "track_id": "pd-trad-amazing-grace",
+      "title": "Amazing Grace",
+      "artist": "Traditional",
+      "license": "Public domain; sample transcription",
+      "pitches": [55, 60, 64, 60, 64, 62, 60, 57, 55, 55, 60, 64, 60, 64, 62, 67],
+      "durations": [1, 2, 0.5, 0.5, 2, 1, 2, 1, 2, 1, 2, 0.5, 0.5, 2, 1, 3]
+    }
+  ]
+}
