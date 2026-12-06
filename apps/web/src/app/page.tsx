@@ -177,7 +177,8 @@ export default function Home() {
             suggestedKey={topKey}
           />
           <h2>어울리는 음악</h2>
-          <MatchList matches={result.matches} playingId={playing} playhead={playhead} onTogglePlay={toggleMatch} />
+          <MatchList matches={result.matches} playingId={playing} playhead={playhead} onTogglePlay={toggleMatch}
+            contour={result.fused_contour.samples} />
         </>
       )}
     </main>

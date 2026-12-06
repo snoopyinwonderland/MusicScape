@@ -40,7 +40,7 @@ export function keyLabel(key: Key): string {
 }
 
 /** Fill nulls by linear interpolation (edges take the nearest value). */
-function fillGaps(samples: (number | null)[]): number[] | null {
+export function fillGaps(samples: (number | null)[]): number[] | null {
   const known = samples.flatMap((v, i) => (v === null ? [] : [[i, v] as const]));
   if (known.length === 0) return null;
   return samples.map((v, i) => {

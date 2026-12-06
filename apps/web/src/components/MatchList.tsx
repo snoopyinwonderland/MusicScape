@@ -9,6 +9,8 @@ interface Props {
   /** Playback position 0..1 of the playing match. */
   playhead: number | null;
   onTogglePlay: (match: MusicMatch) => void;
+  /** The skyline that was matched (0..1, left→right), shown behind the staff while playing. */
+  contour?: (number | null)[];
 }
 
 /** Key of a match, guessed from all excerpt notes when available (more notes, better guess). */
@@ -17,7 +19,7 @@ export function matchKey(m: MusicMatch) {
   return estimateKey(pitches);
 }
 
-export function MatchList({ matches, playingId, playhead, onTogglePlay }: Props) {
+export function MatchList({ matches, playingId, playhead, onTogglePlay, contour }: Props) {
   if (matches.length === 0) {
     return <p className="muted">일치하는 곡을 찾지 못했습니다.</p>;
   }
@@ -61,6 +63,8 @@ export function MatchList({ matches, playingId, playhead, onTogglePlay }: Props)
                 excerpt={m.excerpt}
                 keyGuess={key}
                 activeNote={playing ? activeExcerptNote(m.excerpt, playhead) : null}
+                terrain={contour}
+                showTerrain={playing}
               />
             )}
           </li>

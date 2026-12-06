@@ -103,6 +103,20 @@ h2 { margin: 32px 0 12px; font-size: 1.15rem; }
 .staff-legend .dot.matched { background: #6d28d9; }
 .staff-legend .dot.context { background: #a1a1aa; }
 .staff-legend .dot.active { background: #e11d48; }
+/* The skyline laid behind the notes while the passage plays. */
+.staff-canvas { position: relative; }
+.staff-engraving { position: relative; }
+.staff-terrain {
+  position: absolute; left: 0; top: 0; pointer-events: none;
+  opacity: 0; transition: opacity 0.4s ease;
+}
+.staff-terrain.visible { opacity: 1; }
+.staff-terrain .fill { fill: #347f72; fill-opacity: 0.16; }
+.staff-terrain .ridge { fill: none; stroke: #347f72; stroke-opacity: 0.6; stroke-width: 2.5; stroke-linejoin: round; }
+.staff-legend .swatch.terrain {
+  display: inline-block; width: 14px; height: 8px; margin-left: 6px;
+  background: rgba(52, 127, 114, 0.18); border-top: 2px solid rgba(52, 127, 114, 0.6);
+}
 
 .edit-tools { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 4px 0 12px; }
 .segmented { display: inline-flex; border: 1px solid #2a2f3a; border-radius: 10px; overflow: hidden; }

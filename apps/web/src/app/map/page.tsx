@@ -111,7 +111,8 @@ export default function MapPage() {
           {available && <SoundPanel settings={audio.sound} onChange={audio.setSound} playing={audio.playing === "skyline"}
             onToggle={audio.toggleSkyline} disabled={!available} suggestedKey={result.matches[0] ? matchKey(result.matches[0]) : null}/>}
           <h2>어울리는 음악</h2>
-          <MatchList matches={result.matches} playingId={audio.playing} playhead={audio.playhead} onTogglePlay={audio.toggleMatch}/>
+          <MatchList matches={result.matches} playingId={audio.playing} playhead={audio.playhead} onTogglePlay={audio.toggleMatch}
+            contour={result.samples}/>
         </>}
         <footer className="geo-credit">지형 · Copernicus WorldDEM-30　건물 · 국토교통부 / © OpenStreetMap contributors
           <details><summary>지형 데이터 이용 조건</summary>Produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved.
