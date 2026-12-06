@@ -5,7 +5,7 @@
 .DESCRIPTION
   1. Starts the API on this PC (port 8000) with the DEM horizon on, unless one is already running.
   2. Opens a free Cloudflare quick tunnel to it (an https://….trycloudflare.com address; no account).
-  3. Prints the phone link (Pages URL + ?api=<tunnel>), copies it to the clipboard and shows a QR code.
+  3. Prints the phone link (Pages URL + ?api=<tunnel>), copies it to the clipboard and opens a QR code image.
   Leave this window open while testing; Ctrl+C stops the tunnel and the API it started.
   The tunnel address changes every time this script starts; the phone remembers the last one,
   so after a restart just scan the new QR code.
@@ -19,7 +19,10 @@
 param(
   [string]$PagesUrl = "https://snoopyinwonderland.github.io/MusicScape/",
   [int]$Port = 8000,
-  [switch]$NoQrWindow
+  # Don't open the QR image window.
+  [switch]$NoQrWindow,
+  # Also draw the QR in the terminal (needs a window about 30 lines tall).
+  [switch]$TerminalQr
 )
 
 $ErrorActionPreference = "Stop"
@@ -120,9 +123,13 @@ try {
 
   $qrPng = Join-Path $logs "phone-link.png"
   [Console]::OutputEncoding = [Text.Encoding]::UTF8
-  $qrScript = "import segno, sys; q = segno.make(sys.argv[1], error='m'); q.terminal(compact=True); q.save(sys.argv[2], scale=10, border=3)"
-  uv run --no-project --quiet --with segno python -c $qrScript $link $qrPng
-  if ($LASTEXITCODE -eq 0 -and -not $NoQrWindow) { Start-Process $qrPng }
+  # The image is the main QR: a terminal QR is ~30 lines tall and gets cut off in short panels.
+  $qrScript = "import segno, sys; q = segno.make(sys.argv[1], error='m'); q.save(sys.argv[2], scale=10, border=3); sys.argv[3] == '1' and q.terminal(compact=True)"
+  uv run --no-project --quiet --with segno python -c $qrScript $link $qrPng $(if ($TerminalQr) { "1" } else { "0" })
+  if ($LASTEXITCODE -eq 0) {
+    Write-Host "QR 코드 그림: $qrPng"
+    if (-not $NoQrWindow) { Start-Process $qrPng }
+  }
 
   Write-Host ""
   Write-Host "테스트하는 동안 이 창을 열어 두세요. Ctrl+C로 끝냅니다." -ForegroundColor Green
