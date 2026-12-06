@@ -10,7 +10,11 @@ from app.config import Settings
 from app.pipeline.reference.base import HorizonProfile
 from app.pipeline.reference.buildings import add_building_profiles
 from app.pipeline.reference.ground import ground_heights
-from app.pipeline.reference.horizon import ElevationSampler, compute_horizons
+from app.pipeline.reference.horizon import (
+    ElevationSampler,
+    compute_horizon_bands,
+    compute_horizons,
+)
 from app.pipeline.reference.tiles import TileSampler
 from app.schemas import CaptureMeta, GroundSource
 
@@ -100,6 +104,24 @@ class DemReferenceProvider:
             HorizonProfile(row if np.isfinite(row).any() else None, source, tuple(warnings))
             for row in terrain
         ]
+
+    def horizon_bands(
+        self, meta: CaptureMeta, azimuths_deg: np.ndarray, edges_m: list[float]
+    ) -> np.ndarray | None:
+        """Terrain-only ridges per distance band (see `compute_horizon_bands`), for drawing."""
+        try:
+            sample = self._sampler()
+        except ImportError:
+            return None
+        ground, _ = ground_heights(
+            np.array([meta.lat]), np.array([meta.lon]), sample, self.ground_tiles,
+            self.ground_radius_m,
+        )
+        if not np.isfinite(ground[0]):
+            return None
+        edges = [e for e in edges_m if e <= meta.distance_limit(self.max_distance_m)]
+        observer = float(ground[0] + meta.eye_height_m)
+        return compute_horizon_bands(sample, meta.lat, meta.lon, observer, azimuths_deg, edges)
 
 
 _provider = lru_cache(maxsize=4)(DemReferenceProvider)

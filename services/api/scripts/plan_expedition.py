@@ -18,6 +18,7 @@ import math
 import re
 import sys
 import time
+from dataclasses import dataclass
 from pathlib import Path
 
 import numpy as np
@@ -41,23 +42,44 @@ PANORAMA_STEP = 0.5
 FLOORS = (0.5, 0.6, 0.7, 0.8, 0.9)
 
 
-def song_phrases(args: argparse.Namespace) -> tuple[str, int, list[Phrase]]:
-    if args.melody:
-        data = json.loads(Path(args.melody).read_text(encoding="utf-8"))
+@dataclass(frozen=True)
+class Song:
+    title: str
+    artist: str
+    license: str
+    pitches: np.ndarray
+    onsets: np.ndarray  # quarter notes
+    durations: np.ndarray
+    phrases: list[Phrase]
+
+
+def load_song(title: str | None, melody: str | None) -> Song:
+    """An indexed song by title substring, or a local melody file {title, pitches[, durations]}."""
+    if melody:
+        data = json.loads(Path(melody).read_text(encoding="utf-8"))
         pitches = np.asarray(data["pitches"], dtype=float)
+        durations = np.asarray(data.get("durations") or [0.5] * pitches.size, dtype=float)
         windows, _ = window_vectors(pitches, (MIN_WINDOW_NOTES,), min_turns=2)
-        title = str(data.get("title", Path(args.melody).stem))
-        return title, pitches.size, pick_phrases(windows, pitches)
+        return Song(
+            str(data.get("title", Path(melody).stem)), str(data.get("artist", "")),
+            str(data.get("license", "local")), pitches,
+            np.r_[0, np.cumsum(durations)[:-1]], durations, pick_phrases(windows, pitches),
+        )
     index = ShapeIndex.load(get_settings().shape_index_dir)
-    wanted = args.title.casefold()
+    wanted = (title or "").casefold()
     matches = [i for i, s in enumerate(index.streams) if wanted in str(s["title"]).casefold()]
     if not matches:
-        raise SystemExit(f"no indexed song title contains {args.title!r}")
+        raise SystemExit(f"no indexed song title contains {title!r}")
     lengths = np.diff(index.offsets)
     stream = min(matches, key=lambda i: abs(int(lengths[i]) - 200))  # a song-length version
     rows = index.windows[index.windows[:, 0] == stream][:, 1:]
-    notes = index.stream_notes(stream).pitches
-    return str(index.streams[stream]["title"]), int(lengths[stream]), pick_phrases(rows, notes)
+    notes = index.stream_notes(stream)
+    meta = index.streams[stream]
+    return Song(
+        str(meta["title"]), str(meta["artist"]), str(meta["license"]),
+        notes.pitches.astype(float), notes.onsets.astype(float), notes.durations.astype(float),
+        pick_phrases(rows, notes.pitches),
+    )
 
 
 def grid(
@@ -74,9 +96,9 @@ def main() -> None:
     ap = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
-    song = ap.add_mutually_exclusive_group(required=True)
-    song.add_argument("--title", help="substring of an indexed song title")
-    song.add_argument("--melody", help="local JSON {title, pitches}")
+    which = ap.add_mutually_exclusive_group(required=True)
+    which.add_argument("--title", help="substring of an indexed song title")
+    which.add_argument("--melody", help="local JSON {title, pitches[, durations]}")
     ap.add_argument(
         "--box", nargs=4, type=float, metavar=("LAT0", "LAT1", "LON0", "LON1"), required=True
     )
@@ -90,7 +112,8 @@ def main() -> None:
 
     settings = get_settings()
     provider = get_dem_provider(settings)
-    title, notes, phrases = song_phrases(args)
+    song = load_song(args.title, args.melody)
+    title, notes, phrases = song.title, song.pitches.size, song.phrases
     if not phrases:
         raise SystemExit("the song has no searchable phrase")
     print(f"{title}: {notes} notes → {len(phrases)} phrases of {phrases[0].length} notes")
@@ -131,7 +154,7 @@ def main() -> None:
         return [[None if math.isnan(v) else round(float(v), 4) for v in row] for row in a]
 
     out.write_text(json.dumps({
-        "title": title, "notes": notes,
+        "title": title, "notes": notes, "song": {"title": args.title, "melody": args.melody},
         "phrases": [[p.start, p.length] for p in phrases],
         "settings": {"box": args.box, "step_km": args.step_km, "heading_step": args.heading_step,
                      "fov": args.fov, "eye_height": args.eye_height, "score": "shape_correlation"},

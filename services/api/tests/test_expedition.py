@@ -2,6 +2,8 @@ import numpy as np
 
 from app.expedition import (
     Phrase,
+    choose_places,
+    compact_rests,
     highest_floor,
     pick_phrases,
     place_scores,
@@ -48,6 +50,29 @@ def test_a_flat_place_offers_nothing():
     flat = np.zeros_like(bearings)
     best, heading, views = place_scores(flat, bearings, scorer, 1, 60, 5, 128, 0.4, 2)
     assert views == 0 and np.isnan(best).all() and np.isnan(heading).all()
+
+
+def test_icons_spread_out_and_each_place_hosts_one_bar():
+    latlon = np.array([[37.50, 127.0], [37.505, 127.0], [37.55, 127.0], [37.60, 127.0]])
+    scores = np.array([
+        [0.95, 0.90, 0.10],
+        [0.94, 0.50, 0.10],  # 0.55 km from place 0: too close for a second icon of bar 0
+        [0.91, 0.92, 0.20],
+        [0.30, 0.88, 0.30],
+    ])
+    chosen = choose_places(scores, latlon, floor=0.85, per_phrase=2, min_gap_km=1.5)
+    # Bar 1 has three candidates, bar 0 three: bar 0 goes first (stable order) and takes 0 and 2,
+    # bar 1 then takes what is left. Bar 2 has none: it becomes a bridge.
+    assert chosen[0] == [0, 2]
+    assert chosen[1] == [3]
+    assert chosen[2] == []
+
+
+def test_long_rests_inside_a_phrase_shrink_to_one_beat():
+    onsets = np.array([10.0, 11.0, 13.0, 77.0, 78.0])
+    durations = np.array([1.0, 2.0, 1.0, 1.0, 1.0])
+    # 11→13 is legato (no gap); 13+1 → 77 is a 63-beat rest, cut to 1.
+    assert compact_rests(onsets, durations).tolist() == [0.0, 1.0, 3.0, 5.0, 6.0]
 
 
 def test_readiness_needs_two_distinct_places_per_phrase():

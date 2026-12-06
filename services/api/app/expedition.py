@@ -110,6 +110,55 @@ def readiness(scores: np.ndarray, floor: float, min_places: int = 2) -> Readines
     )
 
 
+def choose_places(
+    scores: np.ndarray,
+    latlon: np.ndarray,
+    floor: float,
+    per_phrase: int = 2,
+    min_gap_km: float = 1.5,
+) -> list[list[int]]:
+    """Icon places per phrase: best first, passing the floor, `min_gap_km` apart within a phrase.
+
+    A place hosts one phrase only, so every bar gets its own scene; phrases with the fewest
+    candidates choose first. An empty list makes that phrase a bridge bar.
+    """
+    passing = np.nan_to_num(scores, nan=-1.0) >= floor
+    order = np.argsort(passing.sum(axis=0), kind="stable")
+    used: set[int] = set()
+    chosen: list[list[int]] = [[] for _ in range(scores.shape[1])]
+    for j in order:
+        for i in np.argsort(-np.nan_to_num(scores[:, j], nan=-1.0), kind="stable"):
+            if len(chosen[j]) >= per_phrase or not passing[i, j]:
+                break
+            if int(i) in used or any(_km(latlon[i], latlon[k]) < min_gap_km for k in chosen[j]):
+                continue
+            chosen[j].append(int(i))
+            used.add(int(i))
+    return chosen
+
+
+def _km(a: np.ndarray, b: np.ndarray) -> float:
+    dy = (a[0] - b[0]) * 111.0
+    dx = (a[1] - b[1]) * 111.0 * np.cos(np.radians((a[0] + b[0]) / 2))
+    return float(np.hypot(dx, dy))
+
+
+def compact_rests(
+    onsets: np.ndarray, durations: np.ndarray, max_rest: float = 1.0
+) -> np.ndarray:
+    """Onsets (from 0) with every silence between notes cut to at most `max_rest` quarters.
+
+    A phrase window can span a long rest or a section break in the source; played on its own
+    in a scene it should still sound like one phrase.
+    """
+    out = np.zeros(len(onsets))
+    for k in range(1, len(onsets)):
+        gap = onsets[k] - (onsets[k - 1] + durations[k - 1])
+        step = onsets[k] - onsets[k - 1] - max(0.0, gap - max_rest)
+        out[k] = out[k - 1] + max(0.0, step)
+    return out
+
+
 def highest_floor(scores: np.ndarray, ready_phrases: int, min_places: int = 2) -> float | None:
     """Highest floor at which `ready_phrases` phrases each have `min_places` places."""
     if scores.size == 0 or not 1 <= ready_phrases <= scores.shape[1]:
