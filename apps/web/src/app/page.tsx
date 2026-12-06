@@ -9,10 +9,11 @@ import { ContourOverlay, type EditMode } from "@/components/ContourOverlay";
 import { MatchList, matchKey } from "@/components/MatchList";
 import { SoundPanel } from "@/components/SoundPanel";
 import { CameraCapture, type Shot } from "@/components/CameraCapture";
-import { formatPoint, ShotMap } from "@/components/ShotMap";
+import { CompareWithMap, formatPoint, ShotMap } from "@/components/ShotMap";
 import { rotateImage, shrinkImage, type SmallImage } from "@/lib/shrinkImage";
 import { analyze } from "@/lib/api";
 import { photoMeta, readPhotoTags, type PhotoTags } from "@/lib/exif";
+import { restorePhotoSession, savePhotoSession } from "@/lib/photoSession";
 import { compassLabel } from "@/lib/viewMap";
 import { needsApiAddress } from "@/lib/apiBase";
 import { useContourPlayback } from "@/lib/useContourPlayback";
@@ -24,30 +25,47 @@ type Status = "idle" | "locating" | "analyzing" | "done" | "error";
 
 export default function Home() {
   const conditions = useCaptureConditions();
-  const [file, setFile] = useState<File | null>(null);
+  // Back from /map: pick up where the user left off. (On a fresh load there is nothing to restore,
+  // so the server-rendered and first client render agree.)
+  const [restored] = useState(restorePhotoSession);
+  const [file, setFile] = useState<File | null>(restored?.file ?? null);
   const [imageUrl, setImageUrl] = useState<string | null>(null);
-  const [status, setStatus] = useState<Status>("idle");
+  const [status, setStatus] = useState<Status>(restored?.result ? "done" : "idle");
   const [error, setError] = useState<string | null>(null);
-  const [result, setResult] = useState<AnalyzeResponse | null>(null);
-  const [shutter, setShutter] = useState<Shot["shutter"] | null>(null);
-  const [capture, setCapture] = useState<CaptureMeta | null>(null);
-  const [ranges, setRanges] = useState<ExcludedRange[]>([]);
-  const [points, setPoints] = useState<PolylinePoint[]>([]);
-  const [mode, setMode] = useState<EditMode>("exclude");
-  const [manual, setManual] = useState({ lat: "", lon: "", heading: "" });
+  const [result, setResult] = useState<AnalyzeResponse | null>(restored?.result ?? null);
+  const [shutter, setShutter] = useState<Shot["shutter"] | null>(restored?.shutter ?? null);
+  const [capture, setCapture] = useState<CaptureMeta | null>(restored?.capture ?? null);
+  const [ranges, setRanges] = useState<ExcludedRange[]>(restored?.ranges ?? []);
+  const [points, setPoints] = useState<PolylinePoint[]>(restored?.points ?? []);
+  const [mode, setMode] = useState<EditMode>(restored?.mode ?? "exclude");
+  const [manual, setManual] = useState(restored?.manual ?? { lat: "", lon: "", heading: "" });
   const [manualOpen, setManualOpen] = useState(false);
   const [cameraOpen, setCameraOpen] = useState(false);
   const [canUseCamera, setCanUseCamera] = useState(false);
   const [missingApi, setMissingApi] = useState(false);
   /** Clockwise quarter turns the user asked for (photos without orientation info). */
-  const [turn, setTurn] = useState(0);
+  const [turn, setTurn] = useState(restored?.turn ?? 0);
   const [turnedUrl, setTurnedUrl] = useState<string | null>(null);
   /** What the album photo itself says about where and which way it was taken. */
-  const [tags, setTags] = useState<PhotoTags | null>(null);
-  const [applied, setApplied] = useState("");
+  const [tags, setTags] = useState<PhotoTags | null>(restored?.tags ?? null);
+  const [applied, setApplied] = useState(restored?.applied ?? "");
   /** Opt-in: drop thin spikes (utility poles) from the photo skyline. Kept across photos. */
-  const [noSpikes, setNoSpikes] = useState(false);
-  const tagsPromise = useRef<Promise<PhotoTags | null>>(Promise.resolve(null));
+  const [noSpikes, setNoSpikes] = useState(restored?.noSpikes ?? false);
+  const tagsPromise = useRef<Promise<PhotoTags | null>>(Promise.resolve(restored?.tags ?? null));
+
+  // The conditions hook loads its own saved choices on mount; a restored session's choices go on top.
+  useEffect(() => {
+    if (restored) conditions.preset(restored.choices);
+    // Once, after the hook's own load (it runs first, being called first).
+  }, [restored]);
+
+  useEffect(() => {
+    if (!file) return;
+    savePhotoSession({
+      file, result, capture, shutter, ranges, points, mode, manual, turn, tags, applied, noSpikes,
+      choices: conditions.choices,
+    });
+  }, [file, result, capture, shutter, ranges, points, mode, manual, turn, tags, applied, noSpikes, conditions.choices]);
   const { sound, setSound, playing, playhead, melodyOverlay, toggleSkyline, toggleMatch } =
     useContourPlayback(result?.fused_contour.samples);
 
@@ -330,6 +348,8 @@ export default function Home() {
       {result && (
         <>
           <AnalysisSummary result={result} />
+          {capture && <CompareWithMap meta={capture} conditions={result.conditions}
+            samples={(result.manual_contour ?? result.photo_contour).samples} />}
           <ConditionsLine value={result.conditions}/>
           {capture && <ShotMap meta={capture} conditions={result.conditions}
             samples={(result.manual_contour ?? result.photo_contour).samples} />}

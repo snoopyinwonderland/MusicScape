@@ -1,7 +1,20 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { compassLabel, facesPhoto, normalizeHeading, ridgeLine, ridgePath, stretch, windowFromPanorama } from "../src/lib/viewMap.ts";
-import { parseMapStart } from "../src/lib/mapStart.ts";
+import { parseMapStart, photoMapStart } from "../src/lib/mapStart.ts";
+
+test("'지도 결과와 비교' hands over the photo's whole view and asks /map to compute it", () => {
+  const conditions = { hfov_deg: 51.9, eye_height: { value_m: 12, source: "photo", fit_by_height: {} }, visibility_km: 20 };
+  const start = photoMapStart({ lat: 37.5, lon: 127, heading_deg: 120.4 }, conditions, [0.2, null, 0.5], true);
+  assert.equal(start.autoCompare, true);
+  assert.deepEqual(start.photo, { heading: 120.4, hfov: 51.9, samples: [0.2, null, 0.5], eyeHeightM: 12, eyeHeightChosen: true, visibilityKm: 20 });
+  assert.equal(parseMapStart(JSON.parse(JSON.stringify(start))).autoCompare, true);
+  // Without a heading there is no view to compute: only the place goes over.
+  const placeOnly = photoMapStart({ lat: 37.5, lon: 127, heading_deg: null }, conditions, [0.2, 0.5], true);
+  assert.equal(placeOnly.photo, null);
+  assert.equal(placeOnly.autoCompare, false);
+  assert.equal(parseMapStart({ lat: 37.5, lon: 127, autoCompare: true }).autoCompare, false);
+});
 import { choicesFor, requestSettings } from "../src/lib/conditions.ts";
 
 test("a narrower photo field of view takes a narrower slice of the panorama", () => {

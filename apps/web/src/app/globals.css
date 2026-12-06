@@ -77,6 +77,9 @@ h2 { margin: 32px 0 12px; font-size: 1.15rem; }
 }
 .edit-apply { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 0 0 10px; }
 .edit-apply small { color: var(--muted); }
+.compare-map { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin: 12px 0; }
+.compare-map .button { text-decoration: none; }
+.compare-map small { flex: 1 1 220px; color: var(--muted); font-size: .8rem; line-height: 1.4; }
 .spike-option { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; font-size: .9rem; }
 .spike-option input { width: 18px; height: 18px; }
 .spike-option small { flex-basis: 100%; padding-left: 26px; font-size: .78rem; }

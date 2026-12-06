@@ -42,6 +42,7 @@ export default function MapPage() {
   const [located, setLocated] = useState<{ accuracy: number | null; compass: boolean } | null>(null);
   const [locating, setLocating] = useState(false);
   const [photo, setPhoto] = useState<PhotoView | null>(null);
+  const [autoCompare, setAutoCompare] = useState(false);
   const pending = useRef<AbortController | null>(null);
   const start = useRef<MapStart | null | undefined>(undefined);
   const audio = useContourPlayback(result?.samples);
@@ -59,8 +60,15 @@ export default function MapPage() {
     if (s.photo) {
       setPhoto(s.photo);
       conditions.preset(choicesFor(s.photo.eyeHeightM, s.photo.eyeHeightChosen, s.photo.visibilityKm));
+      if (s.autoCompare) setAutoCompare(true);
     }
   }, []);
+  // "지도 결과와 비교": once the photo's point, view and conditions have landed in state, compute it.
+  useEffect(() => {
+    if (!autoCompare || !photo || !conditions.settings) return;
+    setAutoCompare(false);
+    facePhoto();
+  });
 
   /** Ask for the device's position (and compass) and put the point and heading there. */
   async function locate() {
@@ -135,7 +143,7 @@ export default function MapPage() {
   const photoLine = useMemo(() => photo ? ridgeLine(stretch(photo.samples)) : "", [photo]);
   return <main className="map-page">
     <header className="map-header"><Link href="/" className="wordmark">MusicScape</Link>
-      <nav aria-label="탐색 방식"><Link href="/">사진 분석</Link><Link href="/map" aria-current="page">지도 탐색</Link></nav>
+      <nav aria-label="탐색 방식"><Link href="/">{photo ? "← 사진 결과로" : "사진 분석"}</Link><Link href="/map" aria-current="page">지도 탐색</Link></nav>
     </header>
     <div className="map-workspace">
       <section className="map-pane" aria-label="관측 지도">
