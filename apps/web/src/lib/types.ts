@@ -37,6 +37,8 @@ export interface CaptureMeta extends CaptureSettings {
   captured_at?: string | null;
   /** Normalized horizontal intervals in the analyzed frame. */
   excluded_ranges?: ExcludedRange[];
+  /** Opt-in: treat narrow upward spikes (utility poles, lamp posts) as unreliable. */
+  remove_thin_spikes?: boolean;
   /** User-drawn skyline; replaces the auto-detected one wherever it spans. */
   manual_polyline?: PolylinePoint[];
 }

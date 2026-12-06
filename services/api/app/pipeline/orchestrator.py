@@ -17,11 +17,13 @@ from app.pipeline.reference import get_reference_provider
 from app.pipeline.reference.horizon import column_azimuths
 from app.pipeline.segmentation import get_segmenter
 from app.pipeline.skyline import (
+    bin_columns,
+    column_heights,
     coverage,
     exclude_bins,
-    extract_skyline,
     overlay_manual,
     rasterize_polyline,
+    remove_thin_spikes,
     to_optional_list,
 )
 from app.schemas import AnalyzeResponse, CaptureMeta, Contour, MusicMatch
@@ -57,7 +59,13 @@ def run_analysis(
         warnings.append("heuristic_segmenter: 하늘 검출 정확도가 낮을 수 있음")
 
     with timed("skyline"):
-        photo = extract_skyline(seg, n, settings.skyline_min_width_px)
+        columns = column_heights(seg, settings.skyline_min_width_px)
+        if meta.remove_thin_spikes:
+            width_px = max(2, round(columns.size * settings.spike_max_width_fraction))
+            columns, spikes = remove_thin_spikes(columns, width_px, settings.spike_min_rise)
+            if spikes:
+                warnings.append(f"thin_spikes_removed: {spikes}")
+        photo = bin_columns(columns, n)
         photo = exclude_bins(photo, meta.excluded_ranges)
         manual: np.ndarray | None = None
         skyline = photo

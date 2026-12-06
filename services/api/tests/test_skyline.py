@@ -3,10 +3,13 @@ import numpy as np
 from app.pipeline.alignment import align
 from app.pipeline.segmentation import HeuristicSegmenter
 from app.pipeline.skyline import (
+    bin_columns,
+    column_heights,
     exclude_bins,
     extract_skyline,
     overlay_manual,
     rasterize_polyline,
+    remove_thin_spikes,
 )
 
 
@@ -27,6 +30,43 @@ def test_heuristic_skyline_follows_ridge() -> None:
     profile = extract_skyline(seg, 40)
     expected = 1 - ridge.reshape(40, -1).mean(axis=1) / img.shape[0]
     assert np.nanmax(np.abs(profile - expected)) < 0.03
+
+
+def _with_pole_and_building(h: int = 200, w: int = 400) -> np.ndarray:
+    """Synthetic ridge with a 6 px pole and a 60 px building rising above it."""
+    img, ridge = _synthetic_mountain(h, w)
+    img[20:, 100:106] = (60, 60, 60)  # pole: from row 20 down, well above the ridge
+    img[60:, 250:310] = (90, 80, 70)  # building: wide, also above the ridge
+    return img
+
+
+def test_thin_spikes_are_removed_only_on_request_and_buildings_stay() -> None:
+    seg = HeuristicSegmenter().segment(_with_pole_and_building())
+    columns = column_heights(seg)
+    assert columns[103] > 0.85  # the pole reaches near the top of the frame
+
+    cleaned, count = remove_thin_spikes(columns, max_width_px=10, min_rise=0.02)
+    assert count == 1
+    assert np.isnan(cleaned[100:106]).all()
+    assert not np.isnan(cleaned[250:310]).any()  # 60 px is wider than the window: kept
+    np.testing.assert_array_equal(cleaned[110:240], columns[110:240])  # the ridge is untouched
+
+    # Binned: the pole's bins become gaps that fusion can fill; nothing else changes.
+    binned = bin_columns(cleaned, 40)
+    assert np.isnan(binned[10])
+    assert np.isfinite(np.delete(binned, 10)).all()
+
+
+def test_spike_removal_leaves_smooth_or_gappy_profiles_alone() -> None:
+    smooth = np.sin(np.linspace(0, 3, 300)) * 0.2 + 0.5
+    same, count = remove_thin_spikes(smooth, 10, 0.02)
+    assert count == 0
+    np.testing.assert_array_equal(same, smooth)
+    gappy = smooth.copy()
+    gappy[100:140] = np.nan  # an existing gap's edges are not spikes
+    _, count = remove_thin_spikes(gappy, 10, 0.02)
+    assert count == 0
+    assert remove_thin_spikes(np.full(5, np.nan), 10, 0.02)[1] == 0
 
 
 def test_alignment_recovers_shift() -> None:

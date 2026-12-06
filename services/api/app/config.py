@@ -21,6 +21,10 @@ class Settings(BaseSettings):
     contour_samples: int = 128
     max_image_side: int = 1600
     skyline_min_width_px: int = Field(default=3, ge=1, le=63)
+    # Opt-in thin spike removal (CaptureMeta.remove_thin_spikes): peaks narrower than this fraction
+    # of the frame width that rise at least `spike_min_rise` of its height become unreliable.
+    spike_max_width_fraction: float = Field(default=0.025, gt=0, le=0.2)
+    spike_min_rise: float = Field(default=0.02, gt=0, le=1)
 
     segmenter: Literal["heuristic", "semantic"] = "semantic"
     segmentation_model: str = DEFAULT_SEGMENTATION_MODEL

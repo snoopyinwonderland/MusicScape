@@ -77,6 +77,9 @@ h2 { margin: 32px 0 12px; font-size: 1.15rem; }
 }
 .edit-apply { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 0 0 10px; }
 .edit-apply small { color: var(--muted); }
+.spike-option { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; font-size: .9rem; }
+.spike-option input { width: 18px; height: 18px; }
+.spike-option small { flex-basis: 100%; padding-left: 26px; font-size: .78rem; }
 .legend.manual::before { background: var(--manual); }
 .line.melody polyline { stroke: var(--melody); stroke-width: 3; stroke-dasharray: 2 3; }
 .legend.melody::before { background: var(--melody); }

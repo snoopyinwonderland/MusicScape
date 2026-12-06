@@ -166,7 +166,13 @@ uv run --extra geo python scripts/fetch_buildings.py --osm https://download.geof
 4. 응답의 `photo_contour`는 자동 윤곽(제외 반영), `manual_contour`는 꺾은선을 bin으로 변환한 값
    (범위 밖 `null`, 안 그렸으면 필드 자체가 `null`)이다. bin 중심을 하나도 덮지 못하면
    `manual_too_short` 경고를 낸다.
-5. 꺾은선과 자동 윤곽이 만나는 경계에서는 높이가 불연속일 수 있다. 매칭은 z-정규화 곡선을 쓰므로
+5. 가는 가시 빼기(선택, `CaptureMeta.remove_thin_spikes`, 기본 꺼짐): 전봇대·가로등처럼 폭이 좁게 솟은 곳은
+   `mask_cleanup`의 3px 닫힘으로는 남는다. 켜면 bin으로 묶기 전 열 높이에 1-D 회색 열림(창 = 프레임 폭의
+   `spike_max_width_fraction` 2.5%)을 적용해, 그보다 좁고 `spike_min_rise`(높이의 2%) 이상 솟은 열을 NaN으로 둔다
+   (`skyline.remove_thin_spikes`). 그 자리는 융합에서 기준 지평선이나 보간으로 채워지고, 넓은 건물·능선은 그대로다.
+   가는 탑·첨탑도 빠질 수 있어 자동이 아니라 옵션이다. 뺀 곳의 수는 `thin_spikes_removed: N` 경고로 알린다.
+   웹은 사진 아래 "전봇대처럼 가늘게 솟은 것 빼기"로 켜고, 바꾸면 "수정 반영"이 켜진다.
+6. 꺾은선과 자동 윤곽이 만나는 경계에서는 높이가 불연속일 수 있다. 매칭은 z-정규화 곡선을 쓰므로
    큰 문제는 아니지만, 필요하면 경계 스무딩을 후속 과제로 둔다.
 
 ### 실사진 평가

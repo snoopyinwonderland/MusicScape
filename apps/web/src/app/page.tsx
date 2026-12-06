@@ -45,6 +45,8 @@ export default function Home() {
   /** What the album photo itself says about where and which way it was taken. */
   const [tags, setTags] = useState<PhotoTags | null>(null);
   const [applied, setApplied] = useState("");
+  /** Opt-in: drop thin spikes (utility poles) from the photo skyline. Kept across photos. */
+  const [noSpikes, setNoSpikes] = useState(false);
   const tagsPromise = useRef<Promise<PhotoTags | null>>(Promise.resolve(null));
   const { sound, setSound, playing, playhead, melodyOverlay, toggleSkyline, toggleMatch } =
     useContourPlayback(result?.fused_contour.samples);
@@ -149,12 +151,13 @@ export default function Home() {
         roll_deg: rollWithTurn(meta.roll_deg, turn),
         ...conditions.settings,
         excluded_ranges: excluded,
+        remove_thin_spikes: noSpikes,
         // A single point is not a line yet; send nothing rather than get a 422.
         manual_polyline: drawn.length > 1 ? drawn : [],
       });
       setCapture(meta);
       setResult(response);
-      setApplied(editKey(excluded, drawn));
+      setApplied(editKey(excluded, drawn, noSpikes));
       conditions.record(meta, response.conditions);
       setStatus("done");
     } catch (e) {
@@ -166,7 +169,7 @@ export default function Home() {
   const onAnalyze = () => file && runAnalysis(file, capture, ranges, points);
   const busy = status === "locating" || status === "analyzing";
   /** Edits made on the photo since the last analysis, which only a new analysis applies. */
-  const edited = !!result && editKey(ranges, points) !== applied;
+  const edited = !!result && editKey(ranges, points, noSpikes) !== applied;
 
   return (
     <main>
@@ -308,6 +311,11 @@ export default function Home() {
 
       {result && (
         <div className="edit-apply">
+          <label className="spike-option">
+            <input type="checkbox" checked={noSpikes} disabled={busy} onChange={(e) => setNoSpikes(e.target.checked)} />
+            전봇대처럼 가늘게 솟은 것 빼기
+            <small>폭이 화면의 2.5%보다 좁게 툭 솟은 곳만 뺍니다. 가는 탑이나 첨탑도 빠질 수 있어 기본은 꺼져 있습니다.</small>
+          </label>
           <button type="button" className="button primary" disabled={busy || !edited} onClick={onAnalyze}>
             {status === "analyzing" ? "반영 중…" : "수정 반영"}
           </button>
@@ -343,8 +351,8 @@ export default function Home() {
 }
 
 /** What the server would get for these edits (a single point is not sent), to tell if they changed. */
-function editKey(ranges: ExcludedRange[], points: PolylinePoint[]) {
-  return JSON.stringify([ranges, points.length > 1 ? points : []]);
+function editKey(ranges: ExcludedRange[], points: PolylinePoint[], noSpikes: boolean) {
+  return JSON.stringify([ranges, points.length > 1 ? points : [], noSpikes]);
 }
 
 /**

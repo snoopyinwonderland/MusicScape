@@ -53,6 +53,9 @@ class CaptureMeta(CaptureSettings):
     hfov_deg: float | None = Field(default=None, gt=0, lt=180)
     captured_at: datetime | None = None
     excluded_ranges: list[tuple[float, float]] = Field(default_factory=list, max_length=20)
+    # Opt-in: treat narrow upward spikes (utility poles, lamp posts) as unreliable. Off by default,
+    # because a spike can also be a real, slender part of the view.
+    remove_thin_spikes: bool = False
 
     @field_validator("excluded_ranges")
     @classmethod

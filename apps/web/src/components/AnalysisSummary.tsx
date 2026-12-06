@@ -26,6 +26,9 @@ export function warningText(w: string) {
   const code = i === -1 ? w : w.slice(0, i);
   const detail = i === -1 ? "" : w.slice(i + 1).trim();
   const base = WARNING_TEXT[code];
+  if (code === "thin_spikes_removed") {
+    return `전봇대처럼 가늘게 솟은 곳 ${detail}군데를 윤곽에서 뺐습니다. 그 자리는 GPS 기준 지평선이나 양옆 윤곽으로 채웠습니다.`;
+  }
   if (!base) return detail || w;
   // Keep the API's numbers (e.g. "윤곽이 화면 폭의 30%뿐입니다") next to the explanation.
   return code.startsWith("query_too_") && detail ? `${detail} ${base}` : base;
