@@ -5,7 +5,7 @@ from functools import lru_cache
 import numpy as np
 
 from app.config import Settings
-from app.music.query import eligible_query, match_query, match_response
+from app.music.query import eligible_query, match_query, match_response, score_warnings
 from app.music.source import LoadedSource, MelodySource
 from app.pipeline.alignment import interpolate_nans
 from app.pipeline.reference.base import ReferenceProvider
@@ -150,7 +150,7 @@ def _scan(
     directions = distinct_neighbors(directions, step)
     return ScanResponse(
         ground_source=profile.ground_source,
-        warnings=list(profile.warnings),
+        warnings=[*profile.warnings, *(score_warnings(source) if directions else [])],
         panorama_deg=to_optional_list(panorama),
         directions=directions,
         best_heading_deg=directions[0].heading_deg if directions else None,

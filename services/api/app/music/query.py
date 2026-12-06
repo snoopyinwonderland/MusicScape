@@ -49,4 +49,12 @@ def match_query(
 ) -> list[MusicMatch]:
     if melodies.fallback_reason:
         warnings.append(f"melody_index_unavailable: {melodies.fallback_reason}")
+    warnings.extend(score_warnings(melodies.source))
     return [match_response(m) for m in melodies.source.match(query, top_k)]
+
+
+def score_warnings(source: object) -> list[str]:
+    """The shape index without calibration.json shows raw scores (~80 % for anything)."""
+    if getattr(source, "calibrated", True) is False:
+        return ["score_uncalibrated: scripts/calibrate_shape_index.py를 실행하지 않았습니다."]
+    return []

@@ -5,7 +5,8 @@ Each window is resampled to VECTOR_DIM points and z-normalized, so a skyline can
 compared by shape regardless of key or pitch range. Search is two-stage:
 
 1. correlation (dot product of z-normalized vectors) over all windows → candidates,
-2. banded DTW on the best window per work → final similarity, same scale as the sample matcher.
+2. banded DTW on the best window per work → distance, shown as a percentage against chance
+   (`app/music/calibration.py`, `calibration.json`; raw exp(-d / TAU) when uncalibrated).
 
 Files in the index directory:
   manifest.json   build parameters and counts
@@ -16,6 +17,7 @@ Files in the index directory:
   windows.npy     int32 (N, 3): stream, start note, length
   vectors.npy     float16 (N, VECTOR_DIM)
   streams.jsonl   one JSON object per stream: id, work_id, title, artist, license, ...
+  calibration.json  random-skyline distance percentiles (scripts/calibrate_shape_index.py)
 """
 
 import json
@@ -23,10 +25,11 @@ from pathlib import Path
 
 import numpy as np
 
+from app.music.calibration import Calibration
 from app.music.excerpt import StreamNotes, build_excerpt
 from app.music.matcher import DTW_BAND, TAU, dtw_batch
 from app.music.source import MelodyMatch, SourceInfo
-from app.pipeline.features import QUERY_LENGTH, resample, znorm
+from app.pipeline.features import QUERY_LENGTH, count_turns, resample, znorm
 
 INDEX_VERSION = 2
 NOTE_COLUMNS = ("pitches", "onsets", "durations", "measures", "beats", "pickups")
@@ -51,7 +54,9 @@ class ShapeIndex:
         windows: np.ndarray,
         vectors: np.ndarray,
         streams: list[dict[str, object]],
+        calibration: Calibration | None = None,
     ) -> None:
+        self.calibration = calibration
         self.manifest = manifest
         self.notes = notes
         self.pitches = notes["pitches"]
@@ -77,14 +82,16 @@ class ShapeIndex:
             for line in (directory / "streams.jsonl").read_text(encoding="utf-8").splitlines()
             if line
         ]
+        windows = np.load(directory / "windows.npy")
         return cls(
             manifest=manifest,
             notes={name: np.load(directory / f"{name}.npy") for name in NOTE_COLUMNS},
             offsets=np.load(directory / "offsets.npy"),
-            windows=np.load(directory / "windows.npy"),
+            windows=windows,
             # Memory-mapped: the OS page cache keeps it warm without a private copy.
             vectors=np.load(directory / "vectors.npy", mmap_mode="r"),
             streams=streams,
+            calibration=Calibration.load(directory, len(windows)),
         )
 
     def info(self) -> SourceInfo:
@@ -110,6 +117,43 @@ class ShapeIndex:
         return best / VECTOR_DIM
 
     def match(self, query: np.ndarray, top_k: int) -> list[MelodyMatch]:
+        turns = count_turns(np.asarray(query, dtype=np.float64))
+        results = []
+        for row, dist in self.rank(query, top_k):
+            stream, start, length = (int(v) for v in self.windows[row])
+            meta = self.streams[stream]
+            results.append(
+                MelodyMatch(
+                    track_id=str(meta["id"]),
+                    title=str(meta["title"]),
+                    artist=str(meta["artist"]),
+                    similarity=self.similarity(dist, turns),
+                    melody_start=start,
+                    melody_end=start + length - 1,
+                    license=str(meta["license"]),
+                    preview_url=meta.get("preview_url"),  # type: ignore[arg-type]
+                    pitches=[int(p) for p in self.window_pitches(row)],
+                    excerpt=build_excerpt(self.stream_notes(stream), start, start + length - 1),
+                )
+            )
+        return results
+
+    @property
+    def calibrated(self) -> bool:
+        return self.calibration is not None
+
+    def similarity(self, distance: float, turns: int) -> float:
+        """Calibrated: share of random skylines (same bend count) that match worse than this.
+
+        Without a calibration file this falls back to the raw shape score exp(-d / TAU),
+        which sits around 0.8 for almost any smooth curve.
+        """
+        if self.calibration is None:
+            return float(np.exp(-distance / TAU))
+        return self.calibration.similarity(distance, turns)
+
+    def rank(self, query: np.ndarray, top_k: int) -> list[tuple[int, float]]:
+        """(window row, DTW distance) of the best window per title, best first."""
         n = self.windows.shape[0]
         if n == 0:
             return []
@@ -142,27 +186,7 @@ class ShapeIndex:
         )
         dists = dtw_batch(q64, batch, DTW_BAND)
         order = np.argsort(dists)[:top_k]
-
-        results = []
-        for i in order:
-            row = picked[int(i)]
-            stream, start, length = (int(v) for v in self.windows[row])
-            meta = self.streams[stream]
-            results.append(
-                MelodyMatch(
-                    track_id=str(meta["id"]),
-                    title=str(meta["title"]),
-                    artist=str(meta["artist"]),
-                    similarity=float(np.exp(-dists[i] / TAU)),
-                    melody_start=start,
-                    melody_end=start + length - 1,
-                    license=str(meta["license"]),
-                    preview_url=meta.get("preview_url"),  # type: ignore[arg-type]
-                    pitches=[int(p) for p in self.window_pitches(row)],
-                    excerpt=build_excerpt(self.stream_notes(stream), start, start + length - 1),
-                )
-            )
-        return results
+        return [(picked[int(i)], float(dists[i])) for i in order]
 
 
 def window_vectors(

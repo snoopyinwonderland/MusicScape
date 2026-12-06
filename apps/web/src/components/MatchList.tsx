@@ -22,6 +22,10 @@ export function MatchList({ matches, playingId, playhead, onTogglePlay }: Props)
     return <p className="muted">일치하는 곡을 찾지 못했습니다.</p>;
   }
   return (
+    <>
+    <p className="muted pct-note">
+      일치율은 무작위로 만든 능선 중 이 곡보다 덜 맞는 능선의 비율입니다. 50%가 우연히 맞는 수준이고, 곡의 선율을 그대로 그리면 100%에 가깝습니다.
+    </p>
     <ol className="matches">
       {matches.map((m) => {
         const pct = Math.round(m.similarity * 100);
@@ -63,5 +67,6 @@ export function MatchList({ matches, playingId, playhead, onTogglePlay }: Props)
         );
       })}
     </ol>
+    </>
   );
 }

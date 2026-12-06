@@ -1,7 +1,8 @@
 import type { AnalyzeResponse } from "@/lib/types";
 
 const WARNING_TEXT: Record<string, string> = {
-  ground_estimated: "지면 높이 자료가 없어 주변 최저 표면으로 눈높이를 추정했습니다.",
+  ground_estimated: "지면 높이 자료가 없어 주변 표면의 기울기와 가장 낮은 곳으로 눈높이를 추정했습니다.",
+  score_uncalibrated: "음악 색인의 일치율 보정 파일이 없어, 일치율이 대부분 80% 안팎으로 높게 나옵니다.",
   ground_from_surface: "주변 지면 자료가 없어 이 지점의 표면 높이를 사용했습니다.",
   observer_in_building: "선택한 지점이 건물 안에 있어 해당 건물의 벽을 제외했습니다.",
   heuristic_segmenter: "하늘 검출 정확도가 낮을 수 있음",

@@ -111,6 +111,8 @@ def main() -> int:
     ap.add_argument("--min-role", type=float, default=0.6)
     ap.add_argument("--min-turns", type=int, default=get_settings().min_query_turns)
     ap.add_argument("--limit", type=int, default=0, help="index at most N works (for testing)")
+    ap.add_argument("--no-calibrate", action="store_true",
+                    help="skip calibration.json (match % then falls back to the raw score)")
     args = ap.parse_args()
 
     data = args.musicsearch / "data"
@@ -197,7 +199,14 @@ def main() -> int:
     }
     (args.out / "manifest.json").write_text(json.dumps(manifest, indent=2), encoding="utf-8")
     print(json.dumps(manifest, indent=2))
-    print(f"done in {time.time() - t0:.0f}s → {args.out}")
+    print(f"indexed in {time.time() - t0:.0f}s → {args.out}")
+    # A calibration made for the previous index no longer applies (it is keyed by window count).
+    (args.out / "calibration.json").unlink(missing_ok=True)
+    if not args.no_calibrate:
+        from calibrate_shape_index import run as calibrate  # sibling script
+
+        calibrate(args.out, per_bucket=150)
+    print(f"done in {time.time() - t0:.0f}s")
     return 0
 
 
