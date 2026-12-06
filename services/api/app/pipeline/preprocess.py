@@ -28,14 +28,23 @@ def load_image(
         focal_35 = _exif_focal_35mm(original)
         img = ImageOps.exif_transpose(original).convert("RGB")
     img.thumbnail((max_side, max_side), Image.Resampling.LANCZOS)
-    hfov = hfov_hint or (_hfov_from_focal_35(focal_35) if focal_35 else DEFAULT_HFOV_DEG)
+    if hfov_hint:
+        hfov = hfov_hint
+    else:
+        # Both the default and the 35 mm-equivalent focal length describe the sensor's long side.
+        # A portrait frame's width is its short side (camera page frames carry no EXIF either).
+        long_side = _hfov_from_focal_35(focal_35) if focal_35 else DEFAULT_HFOV_DEG
+        hfov = _span_fov(long_side, img.width / max(img.width, img.height))
     if roll_deg:
         original_width = img.width
         img = _level_frame(img, roll_deg)
-        hfov = math.degrees(
-            2 * math.atan(math.tan(math.radians(hfov) / 2) * img.width / original_width)
-        )
+        hfov = _span_fov(hfov, img.width / original_width)
     return PreparedImage(np.asarray(img), hfov, focal_35)
+
+
+def _span_fov(fov_deg: float, fraction: float) -> float:
+    """Field of view of a centered span `fraction` as wide as one that sees `fov_deg`."""
+    return math.degrees(2 * math.atan(math.tan(math.radians(fov_deg) / 2) * fraction))
 
 
 def _level_frame(img: Image.Image, roll_deg: float) -> Image.Image:

@@ -7,7 +7,9 @@ import { AnalysisSummary } from "@/components/AnalysisSummary";
 import { ContourOverlay, type EditMode } from "@/components/ContourOverlay";
 import { MatchList, matchKey } from "@/components/MatchList";
 import { SoundPanel } from "@/components/SoundPanel";
+import { CameraCapture, type Shot } from "@/components/CameraCapture";
 import { analyze } from "@/lib/api";
+import { needsApiAddress } from "@/lib/apiBase";
 import { useContourPlayback } from "@/lib/useContourPlayback";
 import { fromContour } from "@/lib/polyline";
 import { getPosition, readOrientation, requestOrientationPermission } from "@/lib/sensors";
@@ -26,6 +28,10 @@ export default function Home() {
   const [points, setPoints] = useState<PolylinePoint[]>([]);
   const [mode, setMode] = useState<EditMode>("exclude");
   const [manual, setManual] = useState({ lat: "", lon: "", heading: "" });
+  const [manualOpen, setManualOpen] = useState(false);
+  const [cameraOpen, setCameraOpen] = useState(false);
+  const [canUseCamera, setCanUseCamera] = useState(false);
+  const [missingApi, setMissingApi] = useState(false);
   const { sound, setSound, playing, playhead, melodyOverlay, toggleSkyline, toggleMatch } =
     useContourPlayback(result?.fused_contour.samples);
 
@@ -36,24 +42,58 @@ export default function Home() {
     return () => URL.revokeObjectURL(url);
   }, [file]);
 
+  useEffect(() => {
+    setCanUseCamera(!!navigator.mediaDevices?.getUserMedia && window.isSecureContext);
+    setMissingApi(needsApiAddress());
+  }, []);
+
   const topKey = result?.matches[0] ? matchKey(result.matches[0]) : null;
 
-  async function onAnalyze() {
-    if (!file) return;
+  function startOver(next: File) {
+    setFile(next);
+    setResult(null);
+    setCapture(null);
+    setRanges([]);
+    setPoints([]);
+    setMode("exclude");
+    setError(null);
+    setStatus("idle");
+  }
+
+  async function openCamera() {
+    // iOS asks for compass access only from a tap, so ask before the viewfinder opens.
+    await requestOrientationPermission().catch(() => false);
+    setCameraOpen(true);
+  }
+
+  function onShot(shot: Shot) {
+    setCameraOpen(false);
+    startOver(shot.file);
+    if (shot.meta) {
+      // Kept even if this attempt fails, so a retry sends the shutter-time sensors again.
+      setCapture(shot.meta);
+      void runAnalysis(shot.file, shot.meta, [], []);
+    } else {
+      setError(`위치를 얻지 못했습니다(${shot.locationError ?? "알 수 없음"}). 위치를 직접 입력하고 분석을 눌러 주세요.`);
+      setManualOpen(true);
+    }
+  }
+
+  async function runAnalysis(photo: File, known: CaptureMeta | null, excluded: ExcludedRange[], drawn: PolylinePoint[]) {
     setError(null);
     try {
-      let meta = capture;
+      let meta = known;
       if (!meta) {
         setStatus("locating");
         await requestOrientationPermission().catch(() => false);
         meta = await buildMeta(manual);
       }
       setStatus("analyzing");
-      const response = await analyze(file, {
+      const response = await analyze(photo, {
         ...meta,
-        excluded_ranges: ranges,
+        excluded_ranges: excluded,
         // A single point is not a line yet; send nothing rather than get a 422.
-        manual_polyline: points.length > 1 ? points : [],
+        manual_polyline: drawn.length > 1 ? drawn : [],
       });
       setCapture(meta);
       setResult(response);
@@ -64,6 +104,7 @@ export default function Home() {
     }
   }
 
+  const onAnalyze = () => file && runAnalysis(file, capture, ranges, points);
   const busy = status === "locating" || status === "analyzing";
 
   return (
@@ -76,36 +117,51 @@ export default function Home() {
         </p>
       </header>
 
+      {missingApi && (
+        <p className="notice error">
+          분석 서버 주소가 없습니다. PC에서 <code>scripts\phone.ps1</code>을 실행하고 표시되는 QR 코드나 링크로 다시
+          열어 주세요.
+        </p>
+      )}
+
       <section className="capture">
-        <label className="button primary">
-          사진 찍기 / 선택
+        {canUseCamera && (
+          <button type="button" className="button primary" disabled={busy} onClick={openCamera}>
+            카메라로 찍기
+          </button>
+        )}
+        <label className={`button${canUseCamera ? "" : " primary"}`} aria-disabled={busy}>
+          사진 선택
           <input
             type="file"
             accept="image/*,.heic,.heif"
-            capture="environment"
             hidden
             disabled={busy}
             onChange={(e) => {
               const next = e.target.files?.[0];
-              if (!next) return;
-              setFile(next);
-              setResult(null);
-              setCapture(null);
-              setRanges([]);
-              setPoints([]);
-              setMode("exclude");
-              setError(null);
-              setStatus("idle");
+              e.target.value = "";
+              if (next) startOver(next);
             }}
           />
         </label>
-        <button className="button" disabled={!file || busy} onClick={onAnalyze}>
-          {status === "locating" ? "위치 확인 중…" : status === "analyzing" ? "분석 중…" : result ? "다시 분석" : "분석"}
-        </button>
+        {file && (
+          <button className="button" disabled={busy} onClick={onAnalyze}>
+            {status === "locating" ? "위치 확인 중…" : status === "analyzing" ? "분석 중…" : result ? "다시 분석" : "분석"}
+          </button>
+        )}
       </section>
+      {!file && (
+        <p className="muted capture-help">
+          {canUseCamera
+            ? "카메라로 찍으면 셔터를 누른 순간의 위치·방위·기울기가 함께 기록됩니다. 앨범 사진은 분석을 누른 곳의 위치를 씁니다."
+            : "이 화면에서는 카메라를 열 수 없어 사진 선택만 쓸 수 있습니다(카메라는 HTTPS에서만 열립니다)."}
+        </p>
+      )}
 
-      <details className="manual">
-        <summary>위치 직접 입력 (데스크톱 테스트용)</summary>
+      {cameraOpen && <CameraCapture onShot={onShot} onClose={() => setCameraOpen(false)} />}
+
+      <details className="manual" open={manualOpen} onToggle={(e) => setManualOpen(e.currentTarget.open)}>
+        <summary>위치 직접 입력</summary>
         <div className="manual-grid">
           {(["lat", "lon", "heading"] as const).map((k) => (
             <label key={k}>

@@ -1,11 +1,22 @@
+import { apiUrl } from "./apiBase";
 import type { AnalyzeResponse, CaptureMeta, ScanRequest, ScanResponse, ViewpointRequest, ViewpointResponse } from "./types";
+
+/** `fetch` against the API; an unreachable server (PC off, tunnel down) gets a readable error. */
+async function call(path: string, init: RequestInit): Promise<Response> {
+  try {
+    return await fetch(apiUrl(path), init);
+  } catch (e) {
+    if (e instanceof DOMException && e.name === "AbortError") throw e;
+    throw new Error("분석 서버에 연결하지 못했습니다. PC의 서버와 터널이 켜져 있는지 확인해 주세요.");
+  }
+}
 
 export async function analyze(image: Blob, meta: CaptureMeta): Promise<AnalyzeResponse> {
   const form = new FormData();
   form.append("image", image, "photo.jpg");
   form.append("meta", JSON.stringify(meta));
 
-  const res = await fetch("/api/v1/analyze", { method: "POST", body: form });
+  const res = await call("/api/v1/analyze", { method: "POST", body: form });
   if (!res.ok) {
     const detail = await res.text().catch(() => "");
     throw new Error(`Analyze failed (${res.status}) ${detail}`);
@@ -14,7 +25,7 @@ export async function analyze(image: Blob, meta: CaptureMeta): Promise<AnalyzeRe
 }
 
 async function postView<T>(path: string, input: ViewpointRequest | ScanRequest, signal: AbortSignal): Promise<T> {
-  const res = await fetch(`/api/v1/viewpoint${path}`, {
+  const res = await call(`/api/v1/viewpoint${path}`, {
     method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(input), signal,
   });
   if (!res.ok) throw new Error(`지형을 조회하지 못했습니다 (HTTP ${res.status}).`);

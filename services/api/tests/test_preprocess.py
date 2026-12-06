@@ -29,6 +29,18 @@ def test_level_frame_flattens_roll_and_crops_corners(angle):
         assert image.size == frame.shape[::-1]
 
 
+@pytest.mark.parametrize(("size", "expected"), [((400, 300), 66.0), ((300, 400), 51.9)])
+def test_default_field_of_view_follows_the_long_side(size, expected):
+    # A portrait frame (e.g. from the in-page camera, no EXIF) sees less across than landscape.
+    frame = load_image(encode(Image.new("RGB", size, "white"), "PNG"), 500, None)
+    assert frame.hfov_deg == pytest.approx(expected, abs=0.1)
+
+
+def test_field_of_view_hint_is_taken_as_given():
+    frame = load_image(encode(Image.new("RGB", (300, 400), "white"), "PNG"), 500, 40)
+    assert frame.hfov_deg == 40
+
+
 def test_heic_decode_and_quarter_turn():
     img = Image.new("RGB", (64, 40), "white")
     frame = load_image(encode(img, "HEIF"), 500, 65, 90)

@@ -59,41 +59,84 @@ export function frameRoll(beta: number | null, gamma: number | null, screenAngle
   return ((angle + 540) % 360) - 180;
 }
 
+const NO_ORIENTATION: Orientation = { heading_deg: null, pitch_deg: null, roll_deg: null };
+
+function orientationFromEvent(e: DeviceOrientationEvent & { webkitCompassHeading?: number }): Orientation {
+  let heading: number | null = null;
+  if (typeof e.webkitCompassHeading === "number") {
+    heading = e.webkitCompassHeading; // iOS: already clockwise from north
+  } else if (e.absolute && e.alpha !== null) {
+    heading = (360 - e.alpha) % 360; // Android absolute: alpha is counter-clockwise
+  }
+  return {
+    heading_deg: heading,
+    pitch_deg: e.beta !== null ? e.beta - 90 : null,
+    roll_deg: frameRoll(e.beta, e.gamma, window.screen.orientation?.angle ?? window.orientation ?? 0),
+  };
+}
+
+/**
+ * Follow the device orientation until the returned function is called. Samples without a
+ * heading are passed on only until one with a heading has been seen (Android fires both the
+ * relative and the absolute event; the relative one has no compass).
+ */
+export function watchOrientation(onSample: (o: Orientation) => void): () => void {
+  if (typeof window === "undefined" || !("DeviceOrientationEvent" in window)) return () => {};
+  let sawHeading = false;
+  const onEvent = (e: Event) => {
+    const sample = orientationFromEvent(e as DeviceOrientationEvent);
+    if (sample.heading_deg !== null) sawHeading = true;
+    else if (sawHeading) return;
+    onSample(sample);
+  };
+  window.addEventListener("deviceorientationabsolute", onEvent);
+  window.addEventListener("deviceorientation", onEvent);
+  return () => {
+    window.removeEventListener("deviceorientationabsolute", onEvent);
+    window.removeEventListener("deviceorientation", onEvent);
+  };
+}
+
+export interface Fix extends Position {
+  /** `Date.now()` when the browser reported it. */
+  at: number;
+}
+
+/** Keep a GPS fix warm (e.g. while the camera is open) until the returned function is called. */
+export function watchPosition(onFix: (fix: Fix) => void, onError: (message: string) => void): () => void {
+  if (typeof navigator === "undefined" || !("geolocation" in navigator)) {
+    onError("이 브라우저는 위치를 제공하지 않습니다.");
+    return () => {};
+  }
+  const id = navigator.geolocation.watchPosition(
+    (p) =>
+      onFix({
+        lat: p.coords.latitude,
+        lon: p.coords.longitude,
+        altitude_m: p.coords.altitude,
+        accuracy_m: p.coords.accuracy,
+        at: Date.now(),
+      }),
+    (err) => onError(err.message),
+    { enableHighAccuracy: true, maximumAge: 0 },
+  );
+  return () => navigator.geolocation.clearWatch(id);
+}
+
 /** Read one sample, preferring absolute heading when available. */
 export function readOrientation(timeoutMs = 1500): Promise<Orientation> {
   return new Promise((resolve) => {
-    const empty: Orientation = { heading_deg: null, pitch_deg: null, roll_deg: null };
-    if (typeof window === "undefined" || !("DeviceOrientationEvent" in window)) {
-      resolve(empty);
-      return;
-    }
-    let latest = empty;
+    let latest = NO_ORIENTATION;
+    const stop = watchOrientation((sample) => {
+      latest = sample;
+      if (sample.heading_deg === null) return;
+      clearTimeout(timer);
+      stop();
+      resolve(sample);
+    });
     const timer = setTimeout(() => {
-      window.removeEventListener("deviceorientationabsolute", onEvent as EventListener);
-      window.removeEventListener("deviceorientation", onEvent as EventListener);
+      stop();
       resolve(latest);
     }, timeoutMs);
-
-    function onEvent(e: DeviceOrientationEvent & { webkitCompassHeading?: number }) {
-      let heading: number | null = null;
-      if (typeof e.webkitCompassHeading === "number") {
-        heading = e.webkitCompassHeading; // iOS: already clockwise from north
-      } else if (e.absolute && e.alpha !== null) {
-        heading = (360 - e.alpha) % 360; // Android absolute: alpha is counter-clockwise
-      }
-      latest = {
-        heading_deg: heading,
-        pitch_deg: e.beta !== null ? e.beta - 90 : null,
-        roll_deg: frameRoll(e.beta, e.gamma, window.screen.orientation?.angle ?? window.orientation ?? 0),
-      };
-      if (heading === null) return;
-      clearTimeout(timer);
-      window.removeEventListener("deviceorientationabsolute", onEvent as EventListener);
-      window.removeEventListener("deviceorientation", onEvent as EventListener);
-      resolve(latest);
-    }
-
-    window.addEventListener("deviceorientationabsolute", onEvent as EventListener);
-    window.addEventListener("deviceorientation", onEvent as EventListener);
   });
 }

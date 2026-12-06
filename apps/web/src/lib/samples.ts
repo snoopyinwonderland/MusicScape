@@ -34,7 +34,7 @@ export function nearestSample(midi: number, instrument: Instrument = "piano"): n
 }
 
 export const sampleUrl = (instrument: Instrument, sample: number) =>
-  `/samples/${instrument}/${sample}.mp3`;
+  `${process.env.NEXT_PUBLIC_BASE_PATH ?? ""}/samples/${instrument}/${sample}.mp3`;
 
 /**
  * Shift a melody by whole octaves so it sits in the instrument's comfortable range

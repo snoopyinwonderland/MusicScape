@@ -46,6 +46,9 @@ npm run dev            # http://localhost:3000, proxies /api → :8000
 npm run dev:https      # needed for GPS/compass on a phone over LAN
 npm run typecheck && npm run build
 ```
+Phone testing (GitHub Pages + this PC's API through a Cloudflare quick tunnel): `.\scripts\phone.ps1`.
+Pages build: `MUSICSCAPE_STATIC=1 MUSICSCAPE_BASE_PATH=/MusicScape next build` (static export, no `/api`
+proxy; the API base comes from `?api=` and is kept in localStorage, see `src/lib/apiBase.ts`).
 
 ## Rules
 - **Contracts**: `services/api/app/schemas.py` is the source of truth. Any change must be mirrored

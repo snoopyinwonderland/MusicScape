@@ -268,7 +268,18 @@ uv run python scripts/build_shape_index.py --musicsearch K:/MusicSearch --licens
 - Next.js App Router의 사진 화면(`/`)과 지도 화면(`/map`)을 링크로 오간다.
 - 지도는 MapLibre GL JS와 OpenFreeMap Liberty 벡터 타일을 쓴다. 지점과 방향 다이얼로 60° 화각을 정하고, 한 방향 지평선이나 360° 스캔을 요청한다. 스캔은 최고점 방향으로 다이얼을 맞추고 지도에 방향별 일치율을 화살표 농도로 표시한다. 방향 버튼을 누르면 해당 파노라마 구간과 곡을 다시 볼 수 있다.
 - 지도 타일은 브라우저에서 OpenFreeMap에 요청한다. 지형·음악 계산은 로컬 API가 담당한다. 사진·지도는 재생 상태 관리와 악기·조성 선택, 곡 목록, 발췌 악보 컴포넌트를 공유한다. [지도 서비스 출처·표기](https://openfreemap.org/quick_start/)
-- `/api/*`는 `next.config.ts`의 rewrite로 FastAPI에 프록시 → 브라우저는 같은 오리진.
-- 센서: `src/lib/sensors.ts`. 위치·방향 센서는 **HTTPS 필요** → 폰 테스트는 `npm run dev:https`.
+- 개발 서버에서는 `/api/*`를 `next.config.ts`의 rewrite로 FastAPI에 프록시 → 브라우저는 같은 오리진.
+- 휴대폰 테스트 배포: `MUSICSCAPE_STATIC=1`(+ `MUSICSCAPE_BASE_PATH=/MusicScape`)이면 `output: "export"`로
+  정적 파일을 만들어 GitHub Pages에 올린다(`.github/workflows/pages.yml`). 서버가 없으므로 프록시도 없고,
+  API 주소는 링크의 `?api=`로 받아 `localStorage`에 저장한다(`src/lib/apiBase.ts`). 주소는 `scripts/phone.ps1`이
+  Cloudflare 임시 터널(`*.trycloudflare.com`)을 열어 만든다. API의 `cors_origins` 기본값에 Pages 오리진이 있다.
+  정적 파일 경로(악기 샘플)는 `NEXT_PUBLIC_BASE_PATH`를 앞에 붙인다.
+- 카메라(`src/components/CameraCapture.tsx`): `getUserMedia` 후면 카메라 전체 화면. 열려 있는 동안 GPS(`watchPosition`)와
+  방향 센서를 계속 받아 두고, 셔터 순간의 값(30초 넘은 위치는 새로 요청)을 사진과 함께 보낸 뒤 곧바로 분석한다.
+  프레임은 EXIF 없는 JPEG이고, 화면에 기울기 값과 수평선(±1.5° 안이면 초록)을 그린다. 카메라가 없거나 HTTPS가
+  아니면 "사진 선택"만 남는다(앨범 사진은 분석 시점의 센서값을 쓴다).
+- 화각: 힌트가 없으면 기본 66° 또는 EXIF 35mm 환산 초점거리를 **센서 긴 변**의 화각으로 보고, 세로 사진은 폭(짧은 변)의
+  화각으로 환산한다(4:3 세로 ≈ 51.9°).
+- 센서: `src/lib/sensors.ts`. 위치·방향 센서와 카메라는 **HTTPS 필요**(Pages·터널은 HTTPS, 같은 LAN은 `npm run dev:https`).
   iOS는 `DeviceOrientationEvent.requestPermission()`을 탭 핸들러 안에서 호출해야 함.
 - 타입: `src/lib/types.ts`는 `app/schemas.py`를 손으로 미러링(로드맵: OpenAPI 생성).

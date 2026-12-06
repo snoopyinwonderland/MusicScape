@@ -14,7 +14,8 @@ DEFAULT_SEGMENTATION_MODEL = "openmmlab/upernet-convnext-tiny"
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_prefix="MUSICSCAPE_", env_file=".env", extra="ignore")
 
-    cors_origins: list[str] = ["http://localhost:3000"]
+    # The dev server, and the phone page on GitHub Pages (scripts/phone.ps1 tunnels to this API).
+    cors_origins: list[str] = ["http://localhost:3000", "https://snoopyinwonderland.github.io"]
 
     # Number of columns the skyline is resampled to. Every contour in the system has this length.
     contour_samples: int = 128
