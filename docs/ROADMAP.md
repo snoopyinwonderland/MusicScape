@@ -55,6 +55,20 @@
 - [ ] 라이선스된 미리듣기 연동, 결과 공유 링크.
 - [ ] `types.ts`를 OpenAPI에서 생성(`openapi-typescript`), ESLint/Prettier 추가.
 
+## G — 게임
+기획서: [GAME_DESIGN.md](GAME_DESIGN.md). 두 축으로 진행한다.
+- **개인 첫 조각 공연:** 풍경 하나 → 손으로 훑어 듣기 → 단원 둘 중 하나로 연주 → 친구에게 보내기.
+- **팬 원정대 공동 엔딩:** 지도에 숨긴 선율 조각을 팬들이 모아 한 곡을 완성하고, 찾은 사람 모두가 나오는 파노라마 엔딩.
+
+상세 지시문: [tasks/G-A.md](tasks/G-A.md)(출제 도구, 국내 규모 실험), [tasks/G-B.md](tasks/G-B.md)(엔딩 세 장면 시제품),
+[tasks/G-C.md](tasks/G-C.md)(첫 조각 공연).
+
+- [x] 출제 계산 기틀: `app/expedition.py`(필수 프레이즈, 장소별 최고 점수, 두 곳 조건, 최고 문턱), `scripts/plan_expedition.py`.
+- [ ] G-A 장소 묶기, DTW 점수, 프레이즈 구별, 듣기 검증 자료, 국내 규모 실험.
+- [ ] G-B 거리별 능선(수묵화), 아바타·악보 오버레이, 세 장면 엔딩과 영상 저장.
+- [ ] G-C 손가락 훑기 소리, 정령 걷는 재생, 단원 둘, 수평선 정령.
+- [ ] 원정대 서버: 아이콘 목록, 수집 기록(별명·아바타·조각), 공동 악보, 부탁하기, 초연·앙코르.
+
 ## M5 — 운영
 - [ ] Dockerfile(api, web) + `docker-compose.yml`, CI(GitHub Actions: ruff, mypy, pytest, tsc, build).
 - [ ] 분석을 워커 큐로(모델 추론이 느려지면), 업로드 이미지 보관 정책(기본: 저장 안 함).

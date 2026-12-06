@@ -10,6 +10,7 @@ position/heading** (DEM + buildings), treat the contour as a melody curve, and r
 
 Read `docs/ARCHITECTURE.md` first, then pick work from `docs/ROADMAP.md`.
 Detailed task briefs live in `docs/tasks/` (`M2-A.md` through `M2-D.md` implemented).
+Game work (fan expedition, first-fragment performance) follows `docs/GAME_DESIGN.md` and `docs/tasks/G-*.md`.
 Product principle: match the outline a person standing there actually sees. Nearby buildings or
 street trees hiding distant ridges are intended; never filter near occluders out by distance.
 Code locations needing work are marked `TODO(codex)`.

@@ -23,6 +23,7 @@ services/api/data/buildings/
 services/api/data/models/
 services/api/data/uploads/
 services/api/data/shape-index/
+services/api/data/expeditions/
 *.tif
 *.tiff
 
