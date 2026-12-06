@@ -1,6 +1,37 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { MAX_POINTS, fromContour, insertPoint, movePoint, removePoint } from "../src/lib/polyline.ts";
+import {
+  MAX_POINTS, MIN_GAP, dragBy, fromContour, insertPoint, movePoint, nearestPoint, removePoint, replaceSpan,
+} from "../src/lib/polyline.ts";
+
+test("a finger grabs the nearest point within reach, not one farther away", () => {
+  const pts = [[0.1, 0.5], [0.2, 0.5], [0.8, 0.2]];
+  // 400 × 300 frame: point 1 is at (80, 150).
+  assert.equal(nearestPoint(pts, 70, 160, 400, 300, 28), 1);
+  assert.equal(nearestPoint(pts, 60, 150, 400, 300, 28), 0); // 20px from 0, 20px from 1: first wins ties
+  assert.equal(nearestPoint(pts, 200, 20, 400, 300, 28), null);
+  assert.equal(nearestPoint([], 0, 0, 400, 300, 28), null);
+});
+
+test("a dragged point follows the pointer's motion, not its position", () => {
+  const moved = dragBy([0.5, 0.5], [0.52, 0.3], [0.6, 0.35]);
+  assert.ok(Math.abs(moved[0] - 0.58) < 1e-9 && Math.abs(moved[1] - 0.55) < 1e-9);
+});
+
+test("tracing over a section replaces only the points inside it", () => {
+  const pts = [[0.1, 0.5], [0.3, 0.5], [0.5, 0.5], [0.7, 0.5], [0.9, 0.5]];
+  // Traced right-to-left with a wobble, from x 0.62 to 0.25, at a higher height.
+  const trace = [[0.62, 0.8], [0.5, 0.82], [0.51, 0.8], [0.4, 0.8], [0.25, 0.8]];
+  const next = replaceSpan(pts, trace);
+  assert.deepEqual(next[0], [0.1, 0.5]);
+  assert.deepEqual(next.slice(-2), [[0.7, 0.5], [0.9, 0.5]]);
+  assert.ok(!next.some(([x, h]) => x > 0.2 && x < 0.65 && h === 0.5), "old points inside the span are gone");
+  for (let i = 1; i < next.length; i++) assert.ok(next[i][0] - next[i - 1][0] >= MIN_GAP - 1e-12, "x strictly increasing");
+  assert.equal(replaceSpan(pts, [[0.5, 0.9]]), pts); // a single sample is not a trace
+  assert.equal(replaceSpan(pts, [[0.5, 0.9], [0.5005, 0.8]]), pts); // too short
+  const first = replaceSpan([], [[0.2, 0.3], [0.4, 0.6], [0.6, 0.3]]);
+  assert.equal(first.length, 3); // drawing from nothing works too
+});
 
 test("insert keeps x order and ignores near-duplicates", () => {
   let pts = insertPoint([], [0.5, 0.5]);

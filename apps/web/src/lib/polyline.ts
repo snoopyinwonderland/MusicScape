@@ -24,6 +24,52 @@ export function movePoint(points: PolylinePoint[], i: number, [x, h]: PolylinePo
   return points.map((p, j) => (j === i ? [clamp(x, lo, hi), clamp(h, 0, 1)] : p));
 }
 
+/**
+ * Index of the point nearest to a pointer at (px, py) pixels in a width × height frame, if it is
+ * within `radius` pixels. Lets a finger grab a point without landing exactly on its dot.
+ */
+export function nearestPoint(
+  points: PolylinePoint[], px: number, py: number, width: number, height: number, radius: number,
+): number | null {
+  let best: number | null = null;
+  let bestDistance = radius;
+  points.forEach(([x, h], i) => {
+    const d = Math.hypot(x * width - px, (1 - h) * height - py);
+    if (best === null ? d <= bestDistance : d < bestDistance) { best = i; bestDistance = d; }
+  });
+  return best;
+}
+
+/** Where a point dragged from `start` ends up when the pointer moved from `from` to `to`. */
+export function dragBy(start: PolylinePoint, from: PolylinePoint, to: PolylinePoint): PolylinePoint {
+  return [start[0] + to[0] - from[0], start[1] + to[1] - from[1]];
+}
+
+/**
+ * Redraw a section: the traced path (any direction, any wobble) replaces every point within its
+ * x span; points outside it stay. The trace is ordered by x, thinned to MIN_GAP and simplified.
+ */
+export function replaceSpan(points: PolylinePoint[], trace: PolylinePoint[], tolerance = 0.004): PolylinePoint[] {
+  const sorted = trace
+    .map(([x, h]): PolylinePoint => [clamp(x, 0, 1), clamp(h, 0, 1)])
+    .sort((a, b) => a[0] - b[0]);
+  if (sorted.length < 2) return points;
+  const lo = sorted[0][0], hi = sorted[sorted.length - 1][0];
+  if (hi - lo < MIN_GAP) return points;
+  const kept = points.filter(([x]) => x < lo - MIN_GAP || x > hi + MIN_GAP);
+  const room = MAX_POINTS - kept.length;
+  if (room < 2) return points;
+  const thinned: PolylinePoint[] = [];
+  for (const p of sorted) {
+    const last = thinned.at(-1);
+    if (!last || p[0] - last[0] >= MIN_GAP) thinned.push(p);
+  }
+  let t = tolerance;
+  let line = simplify(thinned, t);
+  while (line.length > room) { t *= 1.5; line = simplify(thinned, t); }
+  return [...kept, ...line].sort((a, b) => a[0] - b[0]);
+}
+
 export function removePoint(points: PolylinePoint[], i: number): PolylinePoint[] {
   return points.filter((_, j) => j !== i);
 }

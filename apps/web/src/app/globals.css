@@ -49,7 +49,9 @@ h2 { margin: 32px 0 12px; font-size: 1.15rem; }
 .overlay { position: relative; margin: 0; border-radius: 12px; overflow: hidden; }
 .overlay img { display: block; width: 100%; height: auto; }
 .frame { position: relative; }
-.frame.editable { cursor: crosshair; touch-action: none; user-select: none; }
+.frame.editable { cursor: crosshair; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+/* While editing, a long press must not lift, preview or save the photo: the frame takes every touch. */
+.frame.editable img { pointer-events: none; -webkit-user-drag: none; -webkit-touch-callout: none; }
 .frame svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 .excluded {
   position: absolute; top: 0; bottom: 0; padding: 0; cursor: pointer;
@@ -59,10 +61,22 @@ h2 { margin: 32px 0 12px; font-size: 1.15rem; }
 .exclusion-help { margin: 0 0 8px; color: var(--muted); }
 .frame.draw .excluded { pointer-events: none; }
 .line-manual { stroke: var(--manual); stroke-width: 3; stroke-linejoin: round; }
+.line-trace { stroke: #fff; stroke-width: 3; stroke-dasharray: 6 4; stroke-linejoin: round; }
 .handle {
   position: absolute; width: 18px; height: 18px; margin: -9px 0 0 -9px; border-radius: 50%;
-  background: var(--manual); border: 2px solid #0b1020; cursor: grab; touch-action: none;
+  background: var(--manual); border: 2px solid #0b1020; cursor: grab; touch-action: none; pointer-events: none;
 }
+.handle.selected { width: 24px; height: 24px; margin: -12px 0 0 -12px; border-color: #fff; box-shadow: 0 0 0 3px rgb(0 0 0 / 45%); }
+.handle.dragging { width: 28px; height: 28px; margin: -14px 0 0 -14px; opacity: .85; }
+.handle-delete {
+  position: absolute; width: 30px; height: 30px; margin: -50px 0 0 -15px; padding: 0; border-radius: 50%;
+  border: 2px solid #fff; background: var(--danger); color: #fff; font-size: 18px; line-height: 1; cursor: pointer;
+}
+@media (pointer: coarse) {
+  .handle { width: 22px; height: 22px; margin: -11px 0 0 -11px; }
+}
+.edit-apply { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 0 0 10px; }
+.edit-apply small { color: var(--muted); }
 .legend.manual::before { background: var(--manual); }
 .line.melody polyline { stroke: var(--melody); stroke-width: 3; stroke-dasharray: 2 3; }
 .legend.melody::before { background: var(--melody); }

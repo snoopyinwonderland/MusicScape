@@ -1,6 +1,6 @@
 import { useRef, useState, type PointerEvent } from "react";
 
-import { MAX_POINTS, insertPoint, movePoint, removePoint } from "@/lib/polyline";
+import { MAX_POINTS, dragBy, insertPoint, movePoint, nearestPoint, removePoint, replaceSpan } from "@/lib/polyline";
 import type { Contour, ExcludedRange, PolylinePoint } from "@/lib/types";
 
 export type EditMode = "exclude" | "draw";
@@ -22,13 +22,24 @@ interface Props {
   melodyOverlay?: (number | null)[] | null;
 }
 
-/** Below this many pixels of travel a gesture counts as a tap. */
-const TAP_PX = 3;
+/** Below this many pixels of travel a gesture counts as a tap (a finger wobbles more than a mouse). */
+const TAP_PX = { mouse: 3, touch: 8 };
+/** How far from a point's dot a press still grabs it. */
+const GRAB_PX = { mouse: 12, touch: 28 };
+const forPointer = (e: PointerEvent, v: { mouse: number; touch: number }) => (e.pointerType === "mouse" ? v.mouse : v.touch);
 
 type Gesture =
   | { kind: "range"; id: number; start: number; clientX: number; clientY: number }
-  | { kind: "point"; id: number; index: number; clientX: number; clientY: number; moved: boolean }
-  | { kind: "add"; id: number; clientX: number; clientY: number };
+  /**
+   * A point is selected: a drag anywhere moves it by the pointer's motion (like a trackpad, so the
+   * finger never has to cover it); a tap picks another point (`near`) or lets go.
+   */
+  | {
+      kind: "point"; id: number; index: number; near: number | null; clientX: number; clientY: number;
+      moved: boolean; origin: PolylinePoint; from: PolylinePoint;
+    }
+  /** Nothing selected: a tap picks the point under it (`near`) or adds one; a drag traces a section. */
+  | { kind: "add"; id: number; near: number | null; clientX: number; clientY: number; trace: PolylinePoint[] };
 
 function addRange(ranges: ExcludedRange[], next: ExcludedRange): ExcludedRange[] {
   const merged: ExcludedRange[] = [];
@@ -48,6 +59,12 @@ function position(event: PointerEvent<HTMLDivElement>): PolylinePoint {
   return [Math.max(0, Math.min(1, x)), Math.max(0, Math.min(1, 1 - y))];
 }
 
+/** Like `position`, but not clamped, so a drag keeps its full motion near the edges. */
+function rawPosition(event: PointerEvent<HTMLDivElement>): PolylinePoint {
+  const bounds = event.currentTarget.getBoundingClientRect();
+  return [(event.clientX - bounds.left) / bounds.width, 1 - (event.clientY - bounds.top) / bounds.height];
+}
+
 function travelled(event: PointerEvent<HTMLDivElement>, g: Gesture) {
   return Math.hypot(event.clientX - g.clientX, event.clientY - g.clientY);
 }
@@ -59,23 +76,40 @@ export function ContourOverlay({
   const active = useRef<Gesture | null>(null);
   const [draft, setDraft] = useState<ExcludedRange | null>(null);
   const [message, setMessage] = useState("");
+  /** The point a tap picked; it shows a delete button. Cleared whenever the points are replaced. */
+  const [selected, setSelected] = useState<number | null>(null);
+  const [dragging, setDragging] = useState<number | null>(null);
+  const [seenPoints, setSeenPoints] = useState(points);
+  if (seenPoints !== points) {
+    setSeenPoints(points);
+    if (selected !== null && (seenPoints.length !== points.length || selected >= points.length)) setSelected(null);
+  }
+  const shown = mode === "draw" && editable ? selected : null;
+
+  /** The path being traced, drawn live until the finger lifts. */
+  const [trace, setTrace] = useState<PolylinePoint[] | null>(null);
 
   function cancel() {
     active.current = null;
     setDraft(null);
+    setDragging(null);
+    setTrace(null);
   }
 
   function begin(event: PointerEvent<HTMLDivElement>) {
     if (!editable || active.current || event.button !== 0 || !event.isPrimary) return;
+    if ((event.target as HTMLElement).closest("[data-action]")) return; // its own click handles it
     setMessage("");
     const { pointerId: id, clientX, clientY } = event;
     if (mode === "exclude") {
       active.current = { kind: "range", id, start: position(event)[0], clientX, clientY };
     } else {
-      const handle = (event.target as HTMLElement).dataset.index;
-      active.current = handle === undefined
-        ? { kind: "add", id, clientX, clientY }
-        : { kind: "point", id, index: Number(handle), clientX, clientY, moved: false };
+      const bounds = event.currentTarget.getBoundingClientRect();
+      const near = nearestPoint(points, clientX - bounds.left, clientY - bounds.top, bounds.width, bounds.height,
+        forPointer(event, GRAB_PX));
+      active.current = shown === null
+        ? { kind: "add", id, near, clientX, clientY, trace: [position(event)] }
+        : { kind: "point", id, index: shown, near, clientX, clientY, moved: false, origin: points[shown], from: rawPosition(event) };
     }
     event.currentTarget.setPointerCapture(event.pointerId);
   }
@@ -89,9 +123,14 @@ export function ContourOverlay({
     const g = active.current;
     if (!g || g.id !== event.pointerId) return;
     if (g.kind === "range") setDraft(selection(event, g.start));
-    if (g.kind === "point" && (g.moved || travelled(event, g) >= TAP_PX)) {
+    if (g.kind === "point" && (g.moved || travelled(event, g) >= forPointer(event, TAP_PX))) {
       g.moved = true;
-      onPointsChange(movePoint(points, g.index, position(event)));
+      setDragging(g.index);
+      onPointsChange(movePoint(points, g.index, dragBy(g.origin, g.from, rawPosition(event))));
+    }
+    if (g.kind === "add") {
+      g.trace.push(position(event));
+      if (travelled(event, g) >= forPointer(event, TAP_PX) || trace) setTrace([...g.trace]);
     }
   }
 
@@ -100,7 +139,7 @@ export function ContourOverlay({
     if (!g || event.pointerId !== g.id) return;
     cancel();
     if (!editable) return;
-    const tap = travelled(event, g) < TAP_PX;
+    const tap = travelled(event, g) < forPointer(event, TAP_PX);
 
     if (g.kind === "range") {
       if (tap) {
@@ -113,12 +152,24 @@ export function ContourOverlay({
       if (merged.length <= 20) onChange(merged);
       else setMessage("제외 구간은 최대 20개까지 지정할 수 있습니다.");
     } else if (g.kind === "point") {
-      if (!g.moved) onPointsChange(removePoint(points, g.index));
+      // After a drag the point stays picked for another nudge; a tap picks another point or lets go.
+      if (!g.moved) setSelected(g.near === null || g.near === g.index ? null : g.near);
     } else if (tap) {
+      if (g.near !== null) { setSelected(g.near); return; }
       const next = insertPoint(points, position(event));
       if (next === null) setMessage(`점은 최대 ${MAX_POINTS}개까지 찍을 수 있습니다.`);
       else onPointsChange(next);
+    } else {
+      const next = replaceSpan(points, [...g.trace, position(event)]);
+      if (next === points) setMessage("그은 구간이 너무 짧거나 점이 너무 많습니다.");
+      else onPointsChange(next);
     }
+  }
+
+  function deleteSelected() {
+    if (shown === null) return;
+    setSelected(null);
+    onPointsChange(removePoint(points, shown));
   }
 
   const drawing = mode === "draw";
@@ -129,7 +180,9 @@ export function ContourOverlay({
       {photo && (
         <p className="exclusion-help">
           {drawing
-            ? "사진 위를 탭해 점을 찍으면 꺾은선으로 이어집니다. 점은 끌어서 옮기고, 탭하면 지워집니다. 그린 구간은 자동 윤곽 대신 쓰입니다."
+            ? shown !== null
+              ? "점을 골랐습니다. 화면 아무 곳에서나 끌면 손가락이 움직인 만큼 점이 따라옵니다. ×는 지우기, 빈 곳을 탭하면 선택이 풀립니다."
+              : "처음부터 그릴 때는 왼쪽부터 점을 탭하면 차례로 이어집니다. 있는 윤곽을 고칠 때는 '현재 윤곽에서 시작'을 누른 뒤 틀린 부분을 손가락으로 따라 그으면 그 구간만 새 선으로 바뀝니다. 점 하나만 옮기려면 그 점을 탭해 고르세요. 그린 구간은 자동 윤곽 대신 쓰입니다."
             : "사람·차·새처럼 움직이는 것이 능선을 가렸다면 그 부분을 드래그해서 빼 주세요. 빨간 띠를 탭하면 지워집니다."}
         </p>
       )}
@@ -139,6 +192,7 @@ export function ContourOverlay({
         onPointerUp={finish}
         onLostPointerCapture={cancel}
         onPointerCancel={cancel}
+        onContextMenu={(event) => { if (editable) event.preventDefault(); }}
       >
         <img src={imageUrl} alt="촬영한 풍경" draggable={false} />
         <svg viewBox="0 0 1 1" preserveAspectRatio="none" aria-hidden>
@@ -148,6 +202,10 @@ export function ContourOverlay({
           {points.length > 1 && (
             <polyline className="line-manual" vectorEffect="non-scaling-stroke" fill="none"
               points={points.map(([x, h]) => `${x.toFixed(4)},${(1 - h).toFixed(4)}`).join(" ")} />
+          )}
+          {trace && trace.length > 1 && (
+            <polyline className="line-trace" vectorEffect="non-scaling-stroke" fill="none"
+              points={trace.map(([x, h]) => `${x.toFixed(4)},${(1 - h).toFixed(4)}`).join(" ")} />
           )}
           {melodyOverlay && <ContourPath contour={{ samples: melodyOverlay }} className="line melody" />}
         </svg>
@@ -166,9 +224,14 @@ export function ContourOverlay({
           left: `${100 * draft[0]}%`, width: `${100 * (draft[1] - draft[0])}%`,
         }} />}
         {drawing && points.map(([x, h], i) => (
-          <span key={i} data-index={i} className="handle"
+          <span key={i} className={`handle${i === shown ? " selected" : ""}${i === dragging ? " dragging" : ""}`}
             style={{ left: `${100 * x}%`, top: `${100 * (1 - h)}%` }} />
         ))}
+        {drawing && shown !== null && points[shown] && (
+          <button type="button" className="handle-delete" data-action="delete" aria-label={`점 ${shown + 1} 지우기`}
+            style={{ left: `${100 * points[shown][0]}%`, top: `${100 * (1 - points[shown][1])}%` }}
+            onClick={deleteSelected}>×</button>
+        )}
       </div>
       {message && <p role="status">{message}</p>}
       <figcaption>

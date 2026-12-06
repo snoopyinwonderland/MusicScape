@@ -44,6 +44,7 @@ export default function Home() {
   const [turnedUrl, setTurnedUrl] = useState<string | null>(null);
   /** What the album photo itself says about where and which way it was taken. */
   const [tags, setTags] = useState<PhotoTags | null>(null);
+  const [applied, setApplied] = useState("");
   const tagsPromise = useRef<Promise<PhotoTags | null>>(Promise.resolve(null));
   const { sound, setSound, playing, playhead, melodyOverlay, toggleSkyline, toggleMatch } =
     useContourPlayback(result?.fused_contour.samples);
@@ -153,6 +154,7 @@ export default function Home() {
       });
       setCapture(meta);
       setResult(response);
+      setApplied(editKey(excluded, drawn));
       conditions.record(meta, response.conditions);
       setStatus("done");
     } catch (e) {
@@ -163,6 +165,8 @@ export default function Home() {
 
   const onAnalyze = () => file && runAnalysis(file, capture, ranges, points);
   const busy = status === "locating" || status === "analyzing";
+  /** Edits made on the photo since the last analysis, which only a new analysis applies. */
+  const edited = !!result && editKey(ranges, points) !== applied;
 
   return (
     <main>
@@ -303,6 +307,19 @@ export default function Home() {
       )}
 
       {result && (
+        <div className="edit-apply">
+          <button type="button" className="button primary" disabled={busy || !edited} onClick={onAnalyze}>
+            {status === "analyzing" ? "반영 중…" : "수정 반영"}
+          </button>
+          <small>
+            {edited
+              ? "고친 윤곽·제외 구간은 아직 결과에 반영되지 않았습니다. '수정 반영'을 누르면 다시 분석해 음악을 새로 찾습니다."
+              : "제외 구간을 긋거나 윤곽을 고친 뒤 '수정 반영'을 누르면 결과와 음악에 반영됩니다."}
+          </small>
+        </div>
+      )}
+
+      {result && (
         <>
           <AnalysisSummary result={result} />
           <ConditionsLine value={result.conditions}/>
@@ -323,6 +340,11 @@ export default function Home() {
       )}
     </main>
   );
+}
+
+/** What the server would get for these edits (a single point is not sent), to tell if they changed. */
+function editKey(ranges: ExcludedRange[], points: PolylinePoint[]) {
+  return JSON.stringify([ranges, points.length > 1 ? points : []]);
 }
 
 /**
