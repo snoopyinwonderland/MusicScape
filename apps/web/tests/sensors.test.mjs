@@ -1,6 +1,23 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { frameRoll, watchOrientation } from "../src/lib/sensors.ts";
+import { albumOrientation, frameRoll, rollWithTurn, watchOrientation } from "../src/lib/sensors.ts";
+
+test("an album photo takes the phone's heading but not its tilt", () => {
+  // Phone lying almost flat, tipped sideways: a roll near -90° would turn the photo.
+  const live = { heading_deg: 120, heading_accuracy_deg: 10, pitch_deg: -85, roll_deg: frameRoll(5, 20, 0) };
+  assert.ok(Math.abs(live.roll_deg) > 45);
+  assert.deepEqual(albumOrientation(live), { heading_deg: 120, heading_accuracy_deg: 10, pitch_deg: null, roll_deg: null });
+});
+
+test("a manual clockwise turn becomes a negative roll on top of the sensor's", () => {
+  assert.equal(rollWithTurn(null, 0), null);
+  assert.equal(rollWithTurn(3, 0), 3);
+  assert.equal(rollWithTurn(null, 1), -90);
+  assert.equal(Math.abs(rollWithTurn(null, 2)), 180);
+  assert.equal(rollWithTurn(null, 3), 90);
+  assert.equal(rollWithTurn(2, 1), -88);
+  assert.equal(rollWithTurn(null, 4), null);
+});
 
 test("roll uses the displayed axes in portrait and landscape", () => {
   assert.equal(frameRoll(90, 40, 0), 0);

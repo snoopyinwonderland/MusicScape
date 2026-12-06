@@ -15,6 +15,27 @@ export interface Orientation {
   roll_deg: number | null;
 }
 
+/**
+ * What a live reading may say about an album photo: where the phone points now (the documented
+ * stand-in for the shot's heading), but not its tilt. The phone's tilt while browsing (flat on a
+ * table, held sideways) has nothing to do with how the photo was framed, and a roll near ±90°
+ * would make the server turn the photo a quarter.
+ */
+export function albumOrientation(o: Orientation): Orientation {
+  return { heading_deg: o.heading_deg, heading_accuracy_deg: o.heading_accuracy_deg, pitch_deg: null, roll_deg: null };
+}
+
+/**
+ * Roll to send with a frame the user turned by `quarterTurns` clockwise. The server levels the
+ * frame by turning it counter-clockwise by roll, so a clockwise turn is a negative roll.
+ */
+export function rollWithTurn(roll: number | null | undefined, quarterTurns: number): number | null {
+  const turn = ((quarterTurns % 4) + 4) % 4;
+  if (!turn) return roll ?? null;
+  const total = (roll ?? 0) - 90 * turn;
+  return ((total + 540) % 360) - 180;
+}
+
 /** Korean text for a geolocation failure (the browser's own message is English and vague). */
 export function positionMessage(err: { code: number; message?: string }): string {
   if (err.code === 1) return "위치 권한이 거부되었습니다. 브라우저(또는 휴대폰) 설정에서 이 사이트의 위치 접근을 허용해 주세요.";

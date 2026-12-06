@@ -10,12 +10,12 @@ import { MatchList, matchKey } from "@/components/MatchList";
 import { SoundPanel } from "@/components/SoundPanel";
 import { CameraCapture, type Shot } from "@/components/CameraCapture";
 import { ShotMap } from "@/components/ShotMap";
-import { shrinkImage, type SmallImage } from "@/lib/shrinkImage";
+import { rotateImage, shrinkImage, type SmallImage } from "@/lib/shrinkImage";
 import { analyze } from "@/lib/api";
 import { needsApiAddress } from "@/lib/apiBase";
 import { useContourPlayback } from "@/lib/useContourPlayback";
 import { fromContour } from "@/lib/polyline";
-import { getPosition, readOrientation, requestOrientationPermission } from "@/lib/sensors";
+import { albumOrientation, getPosition, readOrientation, requestOrientationPermission, rollWithTurn } from "@/lib/sensors";
 import type { AnalyzeResponse, CaptureMeta, ExcludedRange, PolylinePoint } from "@/lib/types";
 
 type Status = "idle" | "locating" | "analyzing" | "done" | "error";
@@ -37,6 +37,9 @@ export default function Home() {
   const [cameraOpen, setCameraOpen] = useState(false);
   const [canUseCamera, setCanUseCamera] = useState(false);
   const [missingApi, setMissingApi] = useState(false);
+  /** Clockwise quarter turns the user asked for (photos without orientation info). */
+  const [turn, setTurn] = useState(0);
+  const [turnedUrl, setTurnedUrl] = useState<string | null>(null);
   const { sound, setSound, playing, playhead, melodyOverlay, toggleSkyline, toggleMatch } =
     useContourPlayback(result?.fused_contour.samples);
 
@@ -46,6 +49,14 @@ export default function Home() {
     setImageUrl(url);
     return () => URL.revokeObjectURL(url);
   }, [file]);
+
+  useEffect(() => {
+    setTurnedUrl(null);
+    if (!imageUrl || turn % 4 === 0) return;
+    let current = true;
+    rotateImage(imageUrl, turn).then((url) => { if (current) setTurnedUrl(url); }).catch(() => undefined);
+    return () => { current = false; };
+  }, [imageUrl, turn]);
 
   useEffect(() => {
     setCanUseCamera(!!navigator.mediaDevices?.getUserMedia && window.isSecureContext);
@@ -74,6 +85,17 @@ export default function Home() {
     setPoints([]);
     setMode("exclude");
     setError(null);
+    setStatus("idle");
+    setTurn(0);
+  }
+
+  /** Turn the photo a quarter clockwise. Edits belong to the old frame, so the result goes too. */
+  function rotate() {
+    setTurn((t) => (t + 1) % 4);
+    setResult(null);
+    setRanges([]);
+    setPoints([]);
+    setMode("exclude");
     setStatus("idle");
   }
 
@@ -110,6 +132,7 @@ export default function Home() {
       setStatus("analyzing");
       const response = await analyze(photo, {
         ...meta,
+        roll_deg: rollWithTurn(meta.roll_deg, turn),
         ...conditions.settings,
         excluded_ranges: excluded,
         // A single point is not a line yet; send nothing rather than get a 422.
@@ -171,7 +194,16 @@ export default function Home() {
             {status === "locating" ? "위치 확인 중…" : status === "analyzing" ? "분석 중…" : result ? "다시 분석" : "분석"}
           </button>
         )}
+        {file && (
+          <button type="button" className="button" disabled={busy} onClick={rotate}
+            aria-label="사진을 시계 방향으로 90° 돌리기" title="사진이 옆으로 누워 있으면 눌러 주세요">
+            ↻ 90°
+          </button>
+        )}
       </section>
+      {file && turn > 0 && !result && (
+        <p className="muted capture-help">사진을 시계 방향으로 {turn * 90}° 돌려서 분석합니다.</p>
+      )}
       {!file && (
         <p className="muted capture-help">
           {canUseCamera
@@ -228,7 +260,7 @@ export default function Home() {
 
       {imageUrl && (
         <ContourOverlay
-          imageUrl={result?.preview_data_url ?? imageUrl}
+          imageUrl={result?.preview_data_url ?? turnedUrl ?? imageUrl}
           mode={mode}
           ranges={ranges}
           onChange={setRanges}
@@ -280,6 +312,6 @@ async function buildMeta(
       captured_at,
     };
   }
-  const [pos, ori] = await Promise.all([getPosition(), shutter ?? readOrientation()]);
+  const [pos, ori] = await Promise.all([getPosition(), shutter ?? readOrientation().then(albumOrientation)]);
   return { ...pos, ...ori, captured_at };
 }

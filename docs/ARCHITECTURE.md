@@ -289,7 +289,10 @@ uv run python scripts/build_shape_index.py --musicsearch K:/MusicSearch --licens
 - 카메라(`src/components/CameraCapture.tsx`): `getUserMedia` 후면 카메라 전체 화면. 열려 있는 동안 GPS(`watchPosition`)와
   방향 센서를 계속 받아 두고, 셔터 순간의 값(30초 넘은 위치는 새로 요청)을 사진과 함께 보낸 뒤 곧바로 분석한다.
   프레임은 EXIF 없는 JPEG이고, 화면에 기울기 값과 수평선(±1.5° 안이면 초록)을 그린다. 카메라가 없거나 HTTPS가
-  아니면 "사진 선택"만 남는다(앨범 사진은 분석 시점의 센서값을 쓴다).
+  아니면 "사진 선택"만 남는다(앨범 사진은 분석 시점의 위치와 방위만 쓴다. 그때 휴대폰의 기울기는 사진과 무관하고,
+  옆으로 기운 값이 들어가면 서버가 사진을 90° 돌려 버리므로 보내지 않는다: `albumOrientation`). 방향 정보가 없는
+  사진은 "↻ 90°"로 시계 방향으로 돌린다. 미리보기는 캔버스로 돌리고, 서버에는 `roll_deg`에 −90°×횟수를 더해 보내
+  `preprocess`의 수평 맞추기가 같은 방향으로 돌리게 한다(원본 EXIF 초점거리는 그대로 남는다).
 - 촬영 위치(`src/components/ShotMap.tsx`): 결과 아래에 지도 화면과 같은 표식으로 촬영 지점, 방위, 분석에 쓴 화각을 그리고
   좌표·GPS 정확도·방위를 적는다. 방위가 없으면 지점만. "이 지점에서 지도 탐색"은 좌표를 URL이 아닌
   `sessionStorage`(`src/lib/mapStart.ts`)로 `/map`에 넘긴다. 방위가 있으면 "같은 시야를 지도로 비교"가 되어 사진의
