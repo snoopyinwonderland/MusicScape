@@ -289,9 +289,16 @@ uv run python scripts/build_shape_index.py --musicsearch K:/MusicSearch --licens
 - 카메라(`src/components/CameraCapture.tsx`): `getUserMedia` 후면 카메라 전체 화면. 열려 있는 동안 GPS(`watchPosition`)와
   방향 센서를 계속 받아 두고, 셔터 순간의 값(30초 넘은 위치는 새로 요청)을 사진과 함께 보낸 뒤 곧바로 분석한다.
   프레임은 EXIF 없는 JPEG이고, 화면에 기울기 값과 수평선(±1.5° 안이면 초록)을 그린다. 카메라가 없거나 HTTPS가
-  아니면 "사진 선택"만 남는다(앨범 사진은 분석 시점의 위치와 방위만 쓴다. 그때 휴대폰의 기울기는 사진과 무관하고,
-  옆으로 기운 값이 들어가면 서버가 사진을 90° 돌려 버리므로 보내지 않는다: `albumOrientation`). 방향 정보가 없는
-  사진은 "↻ 90°"로 시계 방향으로 돌린다. 미리보기는 캔버스로 돌리고, 서버에는 `roll_deg`에 −90°×횟수를 더해 보내
+  아니면 "사진 선택"만 남는다.
+- 앨범 사진의 위치·방향(`src/lib/exif.ts`): 고르는 순간 브라우저에서 EXIF(JPEG APP1, HEIC/HEIF는 `meta`→`iinf`/`iloc`의
+  Exif 항목)를 읽어 GPS 위도·경도·고도·오차(`GPSHPositioningError`), 촬영 방향(`GPSImgDirection`, 자북 `M`은 보정하지
+  않음), 촬영 시각(`DateTimeOriginal`+`OffsetTimeOriginal`)을 꺼낸다. 우선순위는 직접 입력 > 카메라 셔터 시점 센서 >
+  사진 EXIF > 분석 시점 휴대폰 센서. 사진에 위치가 있으면 기기 GPS를 묻지 않고, 방향까지 있으면 나침반 권한도 묻지 않는다.
+  휴대폰 브라우저는 고른 사진의 GPS 블록(방향 포함)을 자주 지우므로 없을 때의 안내를 함께 보여 준다. 기울기는 EXIF에
+  없으므로 수평으로 본다. 직접 입력의 방위각은 이제 위치를 직접 넣지 않았을 때도 적용된다.
+  (휴대폰 센서로 갈 때는 분석 시점의 위치와 방위만 쓴다. 그때 휴대폰의 기울기는 사진과 무관하고,
+  옆으로 기운 값이 들어가면 서버가 사진을 90° 돌려 버리므로 보내지 않는다: `albumOrientation`). 회전 정보(EXIF
+  Orientation)가 없어 옆으로 누운 사진은 "↻ 90°"로 시계 방향으로 돌린다. 미리보기는 캔버스로 돌리고, 서버에는 `roll_deg`에 −90°×횟수를 더해 보내
   `preprocess`의 수평 맞추기가 같은 방향으로 돌리게 한다(원본 EXIF 초점거리는 그대로 남는다).
 - 촬영 위치(`src/components/ShotMap.tsx`): 결과 아래에 지도 화면과 같은 표식으로 촬영 지점, 방위, 분석에 쓴 화각을 그리고
   좌표·GPS 정확도·방위를 적는다. 방위가 없으면 지점만. "이 지점에서 지도 탐색"은 좌표를 URL이 아닌

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { ConditionControls, ConditionsLine, useCaptureConditions } from "@/components/CaptureConditions";
 import { AnalysisSummary } from "@/components/AnalysisSummary";
@@ -9,9 +9,11 @@ import { ContourOverlay, type EditMode } from "@/components/ContourOverlay";
 import { MatchList, matchKey } from "@/components/MatchList";
 import { SoundPanel } from "@/components/SoundPanel";
 import { CameraCapture, type Shot } from "@/components/CameraCapture";
-import { ShotMap } from "@/components/ShotMap";
+import { formatPoint, ShotMap } from "@/components/ShotMap";
 import { rotateImage, shrinkImage, type SmallImage } from "@/lib/shrinkImage";
 import { analyze } from "@/lib/api";
+import { photoMeta, readPhotoTags, type PhotoTags } from "@/lib/exif";
+import { compassLabel } from "@/lib/viewMap";
 import { needsApiAddress } from "@/lib/apiBase";
 import { useContourPlayback } from "@/lib/useContourPlayback";
 import { fromContour } from "@/lib/polyline";
@@ -40,6 +42,9 @@ export default function Home() {
   /** Clockwise quarter turns the user asked for (photos without orientation info). */
   const [turn, setTurn] = useState(0);
   const [turnedUrl, setTurnedUrl] = useState<string | null>(null);
+  /** What the album photo itself says about where and which way it was taken. */
+  const [tags, setTags] = useState<PhotoTags | null>(null);
+  const tagsPromise = useRef<Promise<PhotoTags | null>>(Promise.resolve(null));
   const { sound, setSound, playing, playhead, melodyOverlay, toggleSkyline, toggleMatch } =
     useContourPlayback(result?.fused_contour.samples);
 
@@ -76,7 +81,13 @@ export default function Home() {
     return () => { current = false; };
   }, [previewUrl]);
 
-  function startOver(next: File) {
+  /** `fromAlbum`: read the photo's own location and direction (camera frames carry none). */
+  function startOver(next: File, fromAlbum = false) {
+    setTags(null);
+    const reading = fromAlbum ? next.arrayBuffer().then(readPhotoTags).catch(() => null) : Promise.resolve(null);
+    tagsPromise.current = reading;
+    // Only the latest photo's tags may land (an earlier, slower read is dropped).
+    void reading.then((t) => { if (tagsPromise.current === reading) setTags(t); });
     setFile(next);
     setResult(null);
     setCapture(null);
@@ -126,8 +137,10 @@ export default function Home() {
       let meta = known;
       if (!meta) {
         setStatus("locating");
-        if (!shutter) await requestOrientationPermission().catch(() => false);
-        meta = await buildMeta(manual, shutter);
+        // The compass is only needed when neither the user nor the photo says which way it faced.
+        const photoSays = tags?.lat != null && tags.heading_deg !== null;
+        if (!shutter && !photoSays && !manual.heading) await requestOrientationPermission().catch(() => false);
+        meta = await buildMeta(manual, shutter, await tagsPromise.current);
       }
       setStatus("analyzing");
       const response = await analyze(photo, {
@@ -185,7 +198,7 @@ export default function Home() {
             onChange={(e) => {
               const next = e.target.files?.[0];
               e.target.value = "";
-              if (next) startOver(next);
+              if (next) startOver(next, true);
             }}
           />
         </label>
@@ -201,13 +214,27 @@ export default function Home() {
           </button>
         )}
       </section>
+      {file && tags && !capture && (
+        <p className="muted capture-help photo-tags">
+          {tags.lat !== null && tags.lon !== null ? (
+            <>
+              사진에 담긴 위치를 씁니다: {formatPoint(tags.lat, tags.lon)}
+              {tags.heading_deg !== null
+                ? ` · 촬영 방향 ${compassLabel(tags.heading_deg)} ${Math.round(tags.heading_deg)}°${tags.heading_ref === "M" ? "(자북)" : ""}`
+                : " · 촬영 방향 정보는 없습니다. 위치 직접 입력에 방위각을 넣으면 지형과 맞춰 봅니다."}
+            </>
+          ) : (
+            "사진에 위치 정보가 없어(휴대폰 브라우저가 지웠을 수도 있습니다) 분석을 누른 곳의 위치와 휴대폰 방향을 씁니다."
+          )}
+        </p>
+      )}
       {file && turn > 0 && !result && (
         <p className="muted capture-help">사진을 시계 방향으로 {turn * 90}° 돌려서 분석합니다.</p>
       )}
       {!file && (
         <p className="muted capture-help">
           {canUseCamera
-            ? "카메라로 찍으면 셔터를 누른 순간의 위치·방위·기울기가 함께 기록됩니다. 앨범 사진은 분석을 누른 곳의 위치를 씁니다."
+            ? "카메라로 찍으면 셔터를 누른 순간의 위치·방위·기울기가 함께 기록됩니다. 앨범 사진은 사진에 담긴 위치·방향을 먼저 쓰고, 없으면 분석을 누른 곳의 위치를 씁니다."
             : "이 화면에서는 카메라를 열 수 없어 사진 선택만 쓸 수 있습니다(카메라는 HTTPS에서만 열립니다)."}
         </p>
       )}
@@ -298,20 +325,30 @@ export default function Home() {
   );
 }
 
+/**
+ * Where and which way, in order of trust: what the user typed, then the shutter-time sensors (camera),
+ * then the photo's own EXIF location and direction (album), then the phone right now.
+ */
 async function buildMeta(
-  manual: { lat: string; lon: string; heading: string }, shutter: Shot["shutter"] | null,
+  manual: { lat: string; lon: string; heading: string }, shutter: Shot["shutter"] | null, tags: PhotoTags | null,
 ): Promise<CaptureMeta> {
-  const captured_at = shutter?.captured_at ?? new Date().toISOString();
+  const captured_at = shutter?.captured_at ?? tags?.captured_at ?? new Date().toISOString();
+  const manualHeading = manual.heading ? Number(manual.heading) : null;
   if (manual.lat && manual.lon) {
+    const heading = manualHeading ?? shutter?.heading_deg ?? tags?.heading_deg ?? null;
     return {
       lat: Number(manual.lat),
       lon: Number(manual.lon),
       ...shutter,
-      heading_deg: manual.heading ? Number(manual.heading) : shutter?.heading_deg ?? null,
-      heading_accuracy_deg: manual.heading ? null : shutter?.heading_accuracy_deg ?? null,
+      heading_deg: heading,
+      heading_accuracy_deg: manualHeading === null && shutter?.heading_deg != null ? shutter.heading_accuracy_deg : null,
       captured_at,
     };
   }
+  const fromPhoto = shutter ? null : photoMeta(tags, manualHeading);
+  if (fromPhoto) return { ...fromPhoto, captured_at };
   const [pos, ori] = await Promise.all([getPosition(), shutter ?? readOrientation().then(albumOrientation)]);
-  return { ...pos, ...ori, captured_at };
+  return manualHeading === null
+    ? { ...pos, ...ori, captured_at }
+    : { ...pos, ...ori, heading_deg: manualHeading, heading_accuracy_deg: null, captured_at };
 }
