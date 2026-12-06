@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import { ConditionControls, ConditionsLine, useCaptureConditions } from "@/components/CaptureConditions";
 import { warningText } from "@/components/AnalysisSummary";
@@ -12,9 +12,10 @@ import { SoundPanel } from "@/components/SoundPanel";
 import { getView, scanViews } from "@/lib/api";
 import type { Conditions, MusicMatch, ScanDirection, ScanResponse } from "@/lib/types";
 import { useContourPlayback } from "@/lib/useContourPlayback";
-import { takeMapStart } from "@/lib/mapStart";
+import { choicesFor } from "@/lib/conditions";
+import { takeMapStart, type MapStart, type PhotoView } from "@/lib/mapStart";
 import { getPosition, readOrientation, requestOrientationPermission } from "@/lib/sensors";
-import { compassLabel, HFOV, normalizeHeading, ridgePath, windowFromPanorama } from "@/lib/viewMap";
+import { compassLabel, facesPhoto, HFOV, normalizeHeading, ridgeLine, ridgePath, stretch, windowFromPanorama } from "@/lib/viewMap";
 import "./map.css";
 
 interface Result {
@@ -24,8 +25,8 @@ interface Result {
   warnings: string[];
 }
 
-function fromScan(scan: ScanResponse, direction: ScanDirection): Result {
-  return { conditions: scan.conditions, samples: windowFromPanorama(scan.panorama_deg, direction.heading_deg),
+function fromScan(scan: ScanResponse, direction: ScanDirection, hfov: number): Result {
+  return { conditions: scan.conditions, samples: windowFromPanorama(scan.panorama_deg, direction.heading_deg, 128, hfov),
     matches: [direction.best], warnings: scan.warnings };
 }
 
@@ -40,16 +41,25 @@ export default function MapPage() {
   const [focus, setFocus] = useState<MapPoint | null>(null);
   const [located, setLocated] = useState<{ accuracy: number | null; compass: boolean } | null>(null);
   const [locating, setLocating] = useState(false);
+  const [photo, setPhoto] = useState<PhotoView | null>(null);
   const pending = useRef<AbortController | null>(null);
+  const start = useRef<MapStart | null | undefined>(undefined);
   const audio = useContourPlayback(result?.samples);
+  const hfov = photo?.hfov ?? HFOV;
   useEffect(() => () => pending.current?.abort(), []);
-  // Arriving from a photo result ("이 지점에서 지도 탐색"): start where the photo was taken.
+  // Arriving from a photo result: start where (and as) the photo was taken. Kept in a ref because the
+  // hand-off is read once and dev mode runs effects twice; the conditions hook reloads its own on each run.
   useEffect(() => {
-    const start = takeMapStart();
-    if (!start) return;
-    const p = { lat: start.lat, lon: start.lon };
+    if (start.current === undefined) start.current = takeMapStart();
+    const s = start.current;
+    if (!s) return;
+    const p = { lat: s.lat, lon: s.lon };
     setPoint(p); setFocus(p);
-    if (start.heading !== null) setHeading(normalizeHeading(Math.round(start.heading)));
+    if (s.heading !== null) setHeading(normalizeHeading(Math.round(s.heading)));
+    if (s.photo) {
+      setPhoto(s.photo);
+      conditions.preset(choicesFor(s.photo.eyeHeightM, s.photo.eyeHeightChosen, s.photo.visibilityKm));
+    }
   }, []);
 
   /** Ask for the device's position (and compass) and put the point and heading there. */
@@ -82,9 +92,19 @@ export default function MapPage() {
     clearView(); setHeading(v);
   }
   function showDirection(s: ScanResponse, d: ScanDirection) {
-    setHeading(d.heading_deg); setResult(fromScan(s, d));
+    setHeading(d.heading_deg); setResult(fromScan(s, d, hfov));
   }
-  async function listen(mode: "view" | "scan") {
+  /** Turn to the photo's heading and compute that view. */
+  function facePhoto() {
+    if (!photo) return;
+    const h = normalizeHeading(Math.round(photo.heading));
+    setHeading(h);
+    void listen("view", h);
+  }
+  function dropPhoto() {
+    clearView(); setScan(null); setPhoto(null);
+  }
+  async function listen(mode: "view" | "scan", towards = heading) {
     if (!conditions.settings) return;
     clearView();
     const request = new AbortController();
@@ -92,18 +112,18 @@ export default function MapPage() {
     setBusy(mode);
     try {
       if (mode === "view") {
-        const v = await getView({ ...point, ...conditions.settings, heading_deg: heading }, request.signal);
+        const v = await getView({ ...point, ...conditions.settings, hfov_deg: hfov, heading_deg: towards }, request.signal);
         if (request.signal.aborted) return;
         setResult({ conditions: v.conditions, samples: v.horizon.samples, matches: v.matches, warnings: v.warnings });
         conditions.record(point, v.conditions);
       } else {
-        const s = await scanViews({ ...point, ...conditions.settings }, request.signal);
+        const s = await scanViews({ ...point, ...conditions.settings, hfov_deg: hfov }, request.signal);
         if (request.signal.aborted) return;
         setScan(s);
         conditions.record(point, s.conditions);
         const best = s.directions.find(d => d.heading_deg === s.best_heading_deg);
         if (best) showDirection(s, best);
-        else setResult({ conditions: s.conditions, samples: windowFromPanorama(s.panorama_deg, heading), matches: [], warnings: s.warnings });
+        else setResult({ conditions: s.conditions, samples: windowFromPanorama(s.panorama_deg, heading, 128, hfov), matches: [], warnings: s.warnings });
       }
     } catch (e) {
       if (!request.signal.aborted) setError(e instanceof Error ? e.message : "지형을 불러오지 못했습니다.");
@@ -111,13 +131,15 @@ export default function MapPage() {
   }
   const available = result?.samples.some(v => v !== null);
   const label = `${compassLabel(heading)} ${heading}°`;
+  const photoHere = photo !== null && facesPhoto(heading, photo.heading);
+  const photoLine = useMemo(() => photo ? ridgeLine(stretch(photo.samples)) : "", [photo]);
   return <main className="map-page">
     <header className="map-header"><Link href="/" className="wordmark">MusicScape</Link>
       <nav aria-label="탐색 방식"><Link href="/">사진 분석</Link><Link href="/map" aria-current="page">지도 탐색</Link></nav>
     </header>
     <div className="map-workspace">
       <section className="map-pane" aria-label="관측 지도">
-        <ListeningMap point={point} heading={heading} directions={scan?.directions ?? []} onSelect={selectPoint} focus={focus}/>
+        <ListeningMap point={point} heading={heading} fov={hfov} directions={scan?.directions ?? []} onSelect={selectPoint} focus={focus}/>
         <div className="map-caption"><span className="locator-symbol" aria-hidden="true">⌖</span>
           <span>{Math.abs(point.lat).toFixed(4)}° {point.lat >= 0 ? "N" : "S"} · {Math.abs(point.lon).toFixed(4)}° {point.lon >= 0 ? "E" : "W"}</span>
         </div>
@@ -125,6 +147,16 @@ export default function MapPage() {
       <section className="map-sheet" aria-label="숨은 멜로디 탐색">
         <h1>숨은 멜로디 찾기</h1>
         <p className="map-guide">지도를 눌러 지점을 고르고, 다이얼을 돌려 보세요.</p>
+        {photo && <div className="photo-view" role="status">
+          <p><strong>사진과 같은 시야로 계산합니다</strong> 화각 {Number(photo.hfov.toFixed(1))}° · 사진 방향{" "}
+            {compassLabel(photo.heading)} {Math.round(photo.heading)}° · 촬영 조건도 사진 분석 때와 같게 맞췄습니다.</p>
+          <div>
+            <button type="button" className="button small primary" disabled={!!busy || !conditions.settings} onClick={facePhoto}>
+              사진 방향으로 비교
+            </button>
+            <button type="button" className="button small" disabled={!!busy} onClick={dropPhoto}>사진 기준 해제</button>
+          </div>
+        </div>}
         <div className="locate-row">
           <button type="button" className="button" disabled={locating || !!busy} onClick={locate}>
             {locating ? "위치 찾는 중…" : "⌖ 내 위치와 방향"}
@@ -135,7 +167,7 @@ export default function MapPage() {
         </div>
         <div className="direction-row"><DirectionDial heading={heading} onChange={turn}/>
           <div><span>바라보는 방향</span><strong>{compassLabel(heading)} <b>{heading}°</b></strong></div>
-          <small>화각 {HFOV}°</small></div>
+          <small>화각 {Number(hfov.toFixed(1))}°{photo ? " (사진)" : ""}</small></div>
         <ConditionControls state={{ ...conditions, change: next => {
           conditions.change(next); clearView(); setScan(null);
         } }} disabled={!!busy}/>
@@ -152,8 +184,13 @@ export default function MapPage() {
           <figure className="ridge"><figcaption><strong>추정 경관</strong><span>{label}</span></figcaption>
             {available ? <svg role="img" aria-label={`${label} 방향의 추정 능선`} viewBox="0 0 640 120" preserveAspectRatio="none">
               <path d={ridgePath(result.samples)} fill="#347f72"/>
+              {photoHere && <path className="photo-line" d={photoLine}/>}
               {audio.playhead !== null && <line x1={640*audio.playhead} x2={640*audio.playhead} y1="0" y2="120" stroke="white" strokeWidth="2"/>}
             </svg> : <p>이 지점에 표시할 지평선이 없습니다.</p>}
+            {photo && available && (photoHere
+              ? <p className="ridge-key"><i className="map-swatch"/>지도로 계산한 능선 <i className="photo-swatch"/>사진에서 찾은 윤곽
+                <small>둘 다 위아래 범위를 맞춰 모양만 비교합니다. 어긋난 곳은 가까운 건물·나무이거나 지도에 없는 지형일 수 있습니다.</small></p>
+              : <p className="ridge-key"><small>사진 윤곽은 사진 방향({Math.round(photo.heading)}°)에서만 겹쳐 보입니다.</small></p>)}
           </figure>
           <ConditionsLine value={result.conditions}/>
           {result.warnings.length > 0 && <ul className="map-warnings">{result.warnings.map(w =>

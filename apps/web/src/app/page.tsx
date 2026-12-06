@@ -247,7 +247,8 @@ export default function Home() {
         <>
           <AnalysisSummary result={result} />
           <ConditionsLine value={result.conditions}/>
-          {capture && <ShotMap meta={capture} hfov={result.conditions.hfov_deg} />}
+          {capture && <ShotMap meta={capture} conditions={result.conditions}
+            samples={(result.manual_contour ?? result.photo_contour).samples} />}
           <SoundPanel
             settings={sound}
             onChange={setSound}

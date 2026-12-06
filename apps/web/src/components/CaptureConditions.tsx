@@ -47,7 +47,11 @@ export function useCaptureConditions() {
   function record(point: { lat: number; lon: number }, conditions: Conditions) {
     if (remember) withStorage(s => recordConditions(s, point, conditions));
   }
-  return { choices, change, remember, toggle, clear, record, storageMessage, settings: requestSettings(choices) };
+  /** Show these values for this visit only (e.g. a photo's conditions), without saving them. */
+  function preset(next: Choices) {
+    setChoices(next);
+  }
+  return { choices, change, preset, remember, toggle, clear, record, storageMessage, settings: requestSettings(choices) };
 }
 
 export function ConditionControls({ state, disabled }: { state: ReturnType<typeof useCaptureConditions>; disabled: boolean }) {

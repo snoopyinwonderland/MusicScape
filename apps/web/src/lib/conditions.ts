@@ -25,6 +25,18 @@ export function requestSettings(c: Choices): CaptureSettings | null {
   return settings;
 }
 
+/** Controls that reproduce a photo's conditions; a default eye height stays "땅 위". */
+export function choicesFor(eyeHeightM: number, chosen: boolean, visibilityKm: number | null): Choices {
+  const ground = !chosen || Math.abs(eyeHeightM - 1.6) < 1e-6;
+  const preset = ["50", "20", "8"].find((v) => Number(v) === visibilityKm) as Choices["visibility"] | undefined;
+  return {
+    eye: ground ? "ground" : "custom",
+    height: ground ? "" : String(Number(eyeHeightM.toFixed(1))),
+    visibility: visibilityKm === null ? "" : preset ?? "custom",
+    distance: visibilityKm === null || preset ? "" : String(visibilityKm),
+  };
+}
+
 export const consentKey = "musicscape.rememberConditions";
 export const choicesKey = "musicscape.conditionChoices";
 export const historyKey = "musicscape.conditionHistory";

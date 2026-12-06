@@ -1,6 +1,38 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { compassLabel, normalizeHeading, ridgePath, windowFromPanorama } from "../src/lib/viewMap.ts";
+import { compassLabel, facesPhoto, normalizeHeading, ridgeLine, ridgePath, stretch, windowFromPanorama } from "../src/lib/viewMap.ts";
+import { parseMapStart } from "../src/lib/mapStart.ts";
+import { choicesFor, requestSettings } from "../src/lib/conditions.ts";
+
+test("a narrower photo field of view takes a narrower slice of the panorama", () => {
+  // A step up east of 110°: a 60° window centred on 90° reaches ~120° and sees it; a 40° one (to ~110°) is flat.
+  const step = Array.from({ length: 720 }, (_, i) => (i / 2 > 110 ? 1 : 0));
+  assert.equal(windowFromPanorama(step, 90, 128, 60).at(-1), 1);
+  assert.equal(windowFromPanorama(step, 90, 128, 40).at(-1), 0.5);
+});
+
+test("photo contour is stretched and drawn as broken lines", () => {
+  assert.deepEqual(stretch([0.2, null, 0.6]), [0, null, 1]);
+  assert.deepEqual(stretch([null]), [null]);
+  assert.equal(ridgeLine([0.5, 0.5, null, 1]).match(/M/g).length, 2);
+  assert.ok(facesPhoto(123, 123.4));
+  assert.ok(facesPhoto(0, 359.6));
+  assert.ok(!facesPhoto(130, 123.4));
+});
+
+test("the photo hand-off keeps only sane values", () => {
+  const photo = { heading: 120.4, hfov: 51.9, eyeHeightM: 12, eyeHeightChosen: true, visibilityKm: 20, samples: [0.1, null, 0.4] };
+  assert.deepEqual(parseMapStart({ lat: 37.5, lon: 127, heading: 120.4, photo }).photo, photo);
+  assert.equal(parseMapStart({ lat: 37.5, lon: 127, heading: null, photo: { ...photo, samples: [2, 0] } }).photo, null);
+  assert.equal(parseMapStart({ lat: 37.5, lon: 127, photo: { ...photo, hfov: 200 } }).photo, null);
+  assert.equal(parseMapStart({ lat: "x", lon: 127 }), null);
+});
+
+test("map controls reproduce the photo's conditions", () => {
+  assert.deepEqual(requestSettings(choicesFor(12, true, 20)), { eye_height_m: 12, visibility_km: 20 });
+  assert.deepEqual(requestSettings(choicesFor(1.6, false, null)), {});
+  assert.deepEqual(requestSettings(choicesFor(7.3, false, 13)), { visibility_km: 13 });
+});
 
 test("the camera window crosses north from west to east", () => {
   const panorama = Array.from({ length: 720 }, (_, i) => Math.sin(i * Math.PI / 360));
