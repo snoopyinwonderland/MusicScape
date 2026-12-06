@@ -3,29 +3,32 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 
+import { ConditionControls, ConditionsLine, useCaptureConditions } from "@/components/CaptureConditions";
 import { warningText } from "@/components/AnalysisSummary";
 import { DirectionDial } from "@/components/DirectionDial";
 import { FIRST_POINT, ListeningMap, type MapPoint } from "@/components/ListeningMap";
 import { MatchList, matchKey } from "@/components/MatchList";
 import { SoundPanel } from "@/components/SoundPanel";
 import { getView, scanViews } from "@/lib/api";
-import type { MusicMatch, ScanDirection, ScanResponse } from "@/lib/types";
+import type { Conditions, MusicMatch, ScanDirection, ScanResponse } from "@/lib/types";
 import { useContourPlayback } from "@/lib/useContourPlayback";
 import { compassLabel, HFOV, ridgePath, windowFromPanorama } from "@/lib/viewMap";
 import "./map.css";
 
 interface Result {
+  conditions: Conditions;
   samples: (number | null)[];
   matches: MusicMatch[];
   warnings: string[];
 }
 
 function fromScan(scan: ScanResponse, direction: ScanDirection): Result {
-  return { samples: windowFromPanorama(scan.panorama_deg, direction.heading_deg),
+  return { conditions: scan.conditions, samples: windowFromPanorama(scan.panorama_deg, direction.heading_deg),
     matches: [direction.best], warnings: scan.warnings };
 }
 
 export default function MapPage() {
+  const conditions = useCaptureConditions();
   const [point, setPoint] = useState(FIRST_POINT);
   const [heading, setHeading] = useState(85);
   const [result, setResult] = useState<Result | null>(null);
@@ -51,21 +54,25 @@ export default function MapPage() {
     setHeading(d.heading_deg); setResult(fromScan(s, d));
   }
   async function listen(mode: "view" | "scan") {
+    if (!conditions.settings) return;
     clearView();
     const request = new AbortController();
     pending.current = request;
     setBusy(mode);
     try {
       if (mode === "view") {
-        const v = await getView({ ...point, heading_deg: heading, hfov_deg: HFOV }, request.signal);
-        if (!request.signal.aborted) setResult({ samples: v.horizon.samples, matches: v.matches, warnings: v.warnings });
+        const v = await getView({ ...point, ...conditions.settings, heading_deg: heading }, request.signal);
+        if (request.signal.aborted) return;
+        setResult({ conditions: v.conditions, samples: v.horizon.samples, matches: v.matches, warnings: v.warnings });
+        conditions.record(point, v.conditions);
       } else {
-        const s = await scanViews({ ...point, hfov_deg: HFOV }, request.signal);
+        const s = await scanViews({ ...point, ...conditions.settings }, request.signal);
         if (request.signal.aborted) return;
         setScan(s);
+        conditions.record(point, s.conditions);
         const best = s.directions.find(d => d.heading_deg === s.best_heading_deg);
         if (best) showDirection(s, best);
-        else setResult({ samples: windowFromPanorama(s.panorama_deg, heading), matches: [], warnings: s.warnings });
+        else setResult({ conditions: s.conditions, samples: windowFromPanorama(s.panorama_deg, heading), matches: [], warnings: s.warnings });
       }
     } catch (e) {
       if (!request.signal.aborted) setError(e instanceof Error ? e.message : "지형을 불러오지 못했습니다.");
@@ -90,9 +97,12 @@ export default function MapPage() {
         <div className="direction-row"><DirectionDial heading={heading} onChange={turn}/>
           <div><span>바라보는 방향</span><strong>{compassLabel(heading)} <b>{heading}°</b></strong></div>
           <small>화각 {HFOV}°</small></div>
+        <ConditionControls state={{ ...conditions, change: next => {
+          conditions.change(next); clearView(); setScan(null);
+        } }} disabled={!!busy}/>
         <div className="map-actions">
-          <button className="button" disabled={!!busy} onClick={() => listen("view")}>{busy === "view" ? "능선 계산 중…" : "이 방향 듣기"}</button>
-          <button className="button primary" disabled={!!busy} onClick={() => listen("scan")}>{busy === "scan" ? "방향 탐색 중…" : "숨은 멜로디 찾기"}</button>
+          <button className="button" disabled={!!busy || !conditions.settings} onClick={() => listen("view")}>{busy === "view" ? "능선 계산 중…" : "이 방향 듣기"}</button>
+          <button className="button primary" disabled={!!busy || !conditions.settings} onClick={() => listen("scan")}>{busy === "scan" ? "방향 탐색 중…" : "숨은 멜로디 찾기"}</button>
         </div>
         {error && <p className="error" role="alert">{error}</p>}
         {scan && scan.directions.length > 0 && <div className="scan-headings" aria-label="방향별 일치율">
@@ -106,6 +116,7 @@ export default function MapPage() {
               {audio.playhead !== null && <line x1={640*audio.playhead} x2={640*audio.playhead} y1="0" y2="120" stroke="white" strokeWidth="2"/>}
             </svg> : <p>이 지점에 표시할 지평선이 없습니다.</p>}
           </figure>
+          <ConditionsLine value={result.conditions}/>
           {result.warnings.length > 0 && <ul className="map-warnings">{result.warnings.map(w =>
             <li key={w}>{w.startsWith("query_too_simple") ? "이 방향의 굴곡이 적습니다. 다른 방향도 살펴보세요." : warningText(w)}</li>)}</ul>}
           {available && <SoundPanel settings={audio.sound} onChange={audio.setSound} playing={audio.playing === "skyline"}

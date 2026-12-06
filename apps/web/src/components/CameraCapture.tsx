@@ -12,6 +12,7 @@ const LEVEL_DEG = 1.5;
 
 export interface Shot {
   file: File;
+  shutter: Orientation & { captured_at: string };
   /** Sensors at the shutter; null when no position could be had (the page asks again). */
   meta: CaptureMeta | null;
   locationError: string | null;
@@ -30,7 +31,7 @@ interface Props {
 export function CameraCapture({ onShot, onClose }: Props) {
   const video = useRef<HTMLVideoElement>(null);
   const fix = useRef<Fix | null>(null);
-  const orientation = useRef<Orientation>({ heading_deg: null, pitch_deg: null, roll_deg: null });
+  const orientation = useRef<Orientation>({ heading_accuracy_deg: null, heading_deg: null, pitch_deg: null, roll_deg: null });
   const [ready, setReady] = useState(false);
   const [cameraError, setCameraError] = useState<string | null>(null);
   const [gps, setGps] = useState<{ accuracy: number | null; error: string | null }>({ accuracy: null, error: null });
@@ -98,7 +99,8 @@ export function CameraCapture({ onShot, onClose }: Props) {
     setTaking(true);
     // Freeze everything that describes this instant before any await.
     const at = Date.now();
-    const sensors = orientation.current;
+    const shutter = { ...orientation.current, captured_at: new Date(at).toISOString() };
+    let position = fix.current && at - fix.current.at < FIX_MAX_AGE_MS ? fix.current : null;
     const canvas = document.createElement("canvas");
     canvas.width = el.videoWidth;
     canvas.height = el.videoHeight;
@@ -111,7 +113,6 @@ export function CameraCapture({ onShot, onClose }: Props) {
     }
     const file = new File([blob], `musicscape-${at}.jpg`, { type: "image/jpeg" });
 
-    let position: Fix | null = fix.current && at - fix.current.at < FIX_MAX_AGE_MS ? fix.current : null;
     let locationError: string | null = null;
     if (!position) {
       try {
@@ -126,11 +127,10 @@ export function CameraCapture({ onShot, onClose }: Props) {
           lon: position.lon,
           altitude_m: position.altitude_m,
           accuracy_m: position.accuracy_m,
-          ...sensors,
-          captured_at: new Date(at).toISOString(),
+          ...shutter,
         }
       : null;
-    onShot({ file, meta, locationError });
+    onShot({ file, meta, shutter, locationError });
   }
 
   const roll = live.roll_deg;

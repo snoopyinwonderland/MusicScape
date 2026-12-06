@@ -75,6 +75,15 @@ def test_scan_samples_once_caches_rounded_key_and_wraps_neighbors(client):
     assert sampler.call_count == 2  # observer + all 720 bearings in one batch
     cached = api.post("/api/v1/viewpoint/scan", json={**args, "lat": 37.000001}).json()
     assert cached == result and sampler.call_count == 2
+    assert result["conditions"]["eye_height"]["source"] == "default"
+    for change in [{"eye_height_m": 30}, {"visibility_km": 0.5}]:
+        count = sampler.call_count
+        changed = api.post("/api/v1/viewpoint/scan", json={**args, **change}).json()
+        assert sampler.call_count == count + 2 and changed["panorama_deg"] != result["panorama_deg"]
+    explicit = api.post("/api/v1/viewpoint/scan", json={**args, "eye_height_m": 1.6,
+                                                       "hfov_deg": 60}).json()
+    c = explicit["conditions"]
+    assert c["eye_height"]["source"] == c["hfov_source"] == "user"
     best = ScanDirection.model_validate(result["directions"][0])
     groups = [best.model_copy(update={"heading_deg": h}) for h in (0, 10, 90, 350)]
     assert len(distinct_neighbors(groups, 10)) == 2

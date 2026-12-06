@@ -5,14 +5,45 @@ from typing import Literal
 
 from pydantic import BaseModel, Field, field_validator
 
+GroundSource = Literal["dtm", "surface_min", "surface"]
+FovSource = Literal["user", "exif", "default"]
 
-class CaptureMeta(BaseModel):
+
+class CaptureSettings(BaseModel):
+    eye_height_m: float = Field(default=1.6, gt=0, le=1000)
+    visibility_km: float | None = Field(default=None, ge=0.5, le=200)
+
+    def distance_limit(self, configured_m: float) -> float:
+        return min(configured_m, self.visibility_km * 1000) if self.visibility_km else configured_m
+
+
+class EyeHeight(BaseModel):
+    value_m: float
+    source: Literal["default", "user", "photo"]
+    fit_by_height: dict[float, float] = Field(default_factory=dict)
+
+
+class Conditions(BaseModel):
+    eye_height: EyeHeight
+    visibility_km: float | None
+    max_distance_m: float
+    ground_source: GroundSource | None
+    hfov_deg: float
+    hfov_source: FovSource
+    gps_accuracy_m: float | None = None
+    heading_accuracy_deg: float | None = None
+    altitude_m: float | None = None
+    captured_at: datetime | None = None
+
+
+class CaptureMeta(CaptureSettings):
     """Sensor data sent alongside the photo by the client."""
 
     lat: float = Field(ge=-90, le=90)
     lon: float = Field(ge=-180, le=180)
-    altitude_m: float | None = None
-    accuracy_m: float | None = None
+    altitude_m: float | None = Field(default=None, allow_inf_nan=False)
+    accuracy_m: float | None = Field(default=None, ge=0, allow_inf_nan=False)
+    heading_accuracy_deg: float | None = Field(default=None, ge=0, allow_inf_nan=False)
     # Compass heading of the camera's optical axis. 0 = north, clockwise, degrees.
     heading_deg: float | None = Field(default=None, ge=0, lt=360)
     # Camera tilt. pitch > 0 = looking up.
@@ -105,6 +136,7 @@ class MusicMatch(BaseModel):
 
 
 class AnalyzeResponse(BaseModel):
+    conditions: Conditions
     request_id: str
     preview_data_url: str  # JPEG of the exact frame used for all normalized coordinates
     # Auto-detected skyline after manual exclusions.
@@ -130,7 +162,7 @@ class MelodySourceInfo(BaseModel):
     fallback_reason: str | None = None
 
 
-class ViewLocation(BaseModel):
+class ViewLocation(CaptureSettings):
     lat: float = Field(ge=-90, le=90)
     lon: float = Field(ge=-180, le=180)
     hfov_deg: float = Field(default=60, gt=0, lt=180)
@@ -138,17 +170,14 @@ class ViewLocation(BaseModel):
 
 class ViewpointRequest(ViewLocation):
     heading_deg: float = Field(ge=0, lt=360)
-    eye_height_m: float = Field(default=1.6, gt=0, allow_inf_nan=False)
 
 
 class ScanRequest(ViewLocation):
     step_deg: float = Field(default=10, ge=0.5, le=360)
 
 
-GroundSource = Literal["dtm", "surface_min", "surface"]
-
-
 class ViewpointResponse(BaseModel):
+    conditions: Conditions
     ground_source: GroundSource
     horizon: Contour
     horizon_deg: list[float | None]
@@ -163,6 +192,7 @@ class ScanDirection(BaseModel):
 
 
 class ScanResponse(BaseModel):
+    conditions: Conditions
     ground_source: GroundSource
     warnings: list[str]
     panorama_deg: list[float | None]

@@ -16,8 +16,12 @@ class HorizonProfile:
 
 
 class ReferenceProvider(Hashable, Protocol):
+    def horizon_profiles(
+        self, meta: CaptureMeta, azimuths_deg: np.ndarray, heights: list[float]
+    ) -> list[HorizonProfile]: ...
+
     def horizon_profile(
-        self, meta: CaptureMeta, azimuths_deg: np.ndarray, eye_height_m: float = 1.6
+        self, meta: CaptureMeta, azimuths_deg: np.ndarray, eye_height_m: float | None = None
     ) -> HorizonProfile:
         """Elevation angle (degrees above the horizontal) of the skyline at each azimuth.
 
@@ -29,8 +33,13 @@ class ReferenceProvider(Hashable, Protocol):
 class NoReferenceProvider:
     """Photo-only configuration."""
 
+    def horizon_profiles(
+        self, meta: CaptureMeta, azimuths_deg: np.ndarray, heights: list[float]
+    ) -> list[HorizonProfile]:
+        return [HorizonProfile() for _ in heights]
+
     def horizon_profile(
-        self, meta: CaptureMeta, azimuths_deg: np.ndarray, eye_height_m: float = 1.6
+        self, meta: CaptureMeta, azimuths_deg: np.ndarray, eye_height_m: float | None = None
     ) -> HorizonProfile:
         return HorizonProfile()
 

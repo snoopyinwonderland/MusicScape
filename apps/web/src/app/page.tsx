@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 
+import { ConditionControls, ConditionsLine, useCaptureConditions } from "@/components/CaptureConditions";
 import { AnalysisSummary } from "@/components/AnalysisSummary";
 import { ContourOverlay, type EditMode } from "@/components/ContourOverlay";
 import { MatchList, matchKey } from "@/components/MatchList";
@@ -18,11 +19,13 @@ import type { AnalyzeResponse, CaptureMeta, ExcludedRange, PolylinePoint } from 
 type Status = "idle" | "locating" | "analyzing" | "done" | "error";
 
 export default function Home() {
+  const conditions = useCaptureConditions();
   const [file, setFile] = useState<File | null>(null);
   const [imageUrl, setImageUrl] = useState<string | null>(null);
   const [status, setStatus] = useState<Status>("idle");
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<AnalyzeResponse | null>(null);
+  const [shutter, setShutter] = useState<Shot["shutter"] | null>(null);
   const [capture, setCapture] = useState<CaptureMeta | null>(null);
   const [ranges, setRanges] = useState<ExcludedRange[]>([]);
   const [points, setPoints] = useState<PolylinePoint[]>([]);
@@ -53,6 +56,7 @@ export default function Home() {
     setFile(next);
     setResult(null);
     setCapture(null);
+    setShutter(null);
     setRanges([]);
     setPoints([]);
     setMode("exclude");
@@ -74,29 +78,33 @@ export default function Home() {
       setCapture(shot.meta);
       void runAnalysis(shot.file, shot.meta, [], []);
     } else {
+      setShutter(shot.shutter);
       setError(`위치를 얻지 못했습니다(${shot.locationError ?? "알 수 없음"}). 위치를 직접 입력하고 분석을 눌러 주세요.`);
       setManualOpen(true);
     }
   }
 
   async function runAnalysis(photo: File, known: CaptureMeta | null, excluded: ExcludedRange[], drawn: PolylinePoint[]) {
+    if (!conditions.settings) return;
     setError(null);
     try {
       let meta = known;
       if (!meta) {
         setStatus("locating");
-        await requestOrientationPermission().catch(() => false);
-        meta = await buildMeta(manual);
+        if (!shutter) await requestOrientationPermission().catch(() => false);
+        meta = await buildMeta(manual, shutter);
       }
       setStatus("analyzing");
       const response = await analyze(photo, {
         ...meta,
+        ...conditions.settings,
         excluded_ranges: excluded,
         // A single point is not a line yet; send nothing rather than get a 422.
         manual_polyline: drawn.length > 1 ? drawn : [],
       });
       setCapture(meta);
       setResult(response);
+      conditions.record(meta, response.conditions);
       setStatus("done");
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
@@ -124,9 +132,10 @@ export default function Home() {
         </p>
       )}
 
+      <ConditionControls state={conditions} disabled={busy || cameraOpen}/>
       <section className="capture">
         {canUseCamera && (
-          <button type="button" className="button primary" disabled={busy} onClick={openCamera}>
+          <button type="button" className="button primary" disabled={busy || !conditions.settings} onClick={openCamera}>
             카메라로 찍기
           </button>
         )}
@@ -145,7 +154,7 @@ export default function Home() {
           />
         </label>
         {file && (
-          <button className="button" disabled={busy} onClick={onAnalyze}>
+          <button className="button" disabled={busy || !conditions.settings} onClick={onAnalyze}>
             {status === "locating" ? "위치 확인 중…" : status === "analyzing" ? "분석 중…" : result ? "다시 분석" : "분석"}
           </button>
         )}
@@ -224,6 +233,7 @@ export default function Home() {
       {result && (
         <>
           <AnalysisSummary result={result} />
+          <ConditionsLine value={result.conditions}/>
           <SoundPanel
             settings={sound}
             onChange={setSound}
@@ -241,16 +251,20 @@ export default function Home() {
   );
 }
 
-async function buildMeta(manual: { lat: string; lon: string; heading: string }): Promise<CaptureMeta> {
-  const captured_at = new Date().toISOString();
+async function buildMeta(
+  manual: { lat: string; lon: string; heading: string }, shutter: Shot["shutter"] | null,
+): Promise<CaptureMeta> {
+  const captured_at = shutter?.captured_at ?? new Date().toISOString();
   if (manual.lat && manual.lon) {
     return {
       lat: Number(manual.lat),
       lon: Number(manual.lon),
-      heading_deg: manual.heading ? Number(manual.heading) : null,
+      ...shutter,
+      heading_deg: manual.heading ? Number(manual.heading) : shutter?.heading_deg ?? null,
+      heading_accuracy_deg: manual.heading ? null : shutter?.heading_accuracy_deg ?? null,
       captured_at,
     };
   }
-  const [pos, ori] = await Promise.all([getPosition(), readOrientation()]);
+  const [pos, ori] = await Promise.all([getPosition(), shutter ?? readOrientation()]);
   return { ...pos, ...ori, captured_at };
 }

@@ -5,7 +5,26 @@ export type ExcludedRange = [number, number];
 /** [x 0..1 left→right, h 0..1 bottom→top] in the analyzed frame. */
 export type PolylinePoint = [number, number];
 
-export interface CaptureMeta {
+export interface CaptureSettings {
+  eye_height_m?: number;
+  visibility_km?: number | null;
+}
+
+export interface Conditions {
+  eye_height: { value_m: number; source: "default" | "user" | "photo"; fit_by_height: Record<string, number> };
+  visibility_km: number | null;
+  max_distance_m: number;
+  ground_source: GroundSource | null;
+  hfov_deg: number;
+  hfov_source: "exif" | "user" | "default";
+  gps_accuracy_m: number | null;
+  heading_accuracy_deg: number | null;
+  altitude_m: number | null;
+  captured_at: string | null;
+}
+
+export interface CaptureMeta extends CaptureSettings {
+  heading_accuracy_deg?: number | null;
   lat: number;
   lon: number;
   altitude_m?: number | null;
@@ -70,6 +89,7 @@ export interface MusicMatch {
 }
 
 export interface AnalyzeResponse {
+  conditions: Conditions;
   request_id: string;
   preview_data_url: string;
   photo_contour: Contour;
@@ -83,7 +103,7 @@ export interface AnalyzeResponse {
   timings_ms: Record<string, number>;
 }
 
-export interface ViewLocation {
+export interface ViewLocation extends CaptureSettings {
   lat: number;
   lon: number;
   hfov_deg?: number;
@@ -91,7 +111,6 @@ export interface ViewLocation {
 
 export interface ViewpointRequest extends ViewLocation {
   heading_deg: number;
-  eye_height_m?: number;
 }
 
 export interface ScanRequest extends ViewLocation {
@@ -101,6 +120,7 @@ export interface ScanRequest extends ViewLocation {
 export type GroundSource = "dtm" | "surface_min" | "surface";
 
 export interface ViewpointResponse {
+  conditions: Conditions;
   ground_source: GroundSource;
   horizon: Contour;
   horizon_deg: (number | null)[];
@@ -115,6 +135,7 @@ export interface ScanDirection {
 }
 
 export interface ScanResponse {
+  conditions: Conditions;
   ground_source: GroundSource;
   warnings: string[];
   panorama_deg: (number | null)[];

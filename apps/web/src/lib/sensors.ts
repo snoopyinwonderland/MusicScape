@@ -9,6 +9,7 @@ export interface Position {
 }
 
 export interface Orientation {
+  heading_accuracy_deg: number | null;
   heading_deg: number | null;
   pitch_deg: number | null;
   roll_deg: number | null;
@@ -59,17 +60,19 @@ export function frameRoll(beta: number | null, gamma: number | null, screenAngle
   return ((angle + 540) % 360) - 180;
 }
 
-const NO_ORIENTATION: Orientation = { heading_deg: null, pitch_deg: null, roll_deg: null };
+const NO_ORIENTATION: Orientation = { heading_accuracy_deg: null, heading_deg: null, pitch_deg: null, roll_deg: null };
 
-function orientationFromEvent(e: DeviceOrientationEvent & { webkitCompassHeading?: number }): Orientation {
+function orientationFromEvent(e: DeviceOrientationEvent & { webkitCompassHeading?: number; webkitCompassAccuracy?: number }): Orientation {
   let heading: number | null = null;
-  if (typeof e.webkitCompassHeading === "number") {
+  if (typeof e.webkitCompassHeading === "number" && e.webkitCompassHeading >= 0 && e.webkitCompassHeading < 360) {
     heading = e.webkitCompassHeading; // iOS: already clockwise from north
   } else if (e.absolute && e.alpha !== null) {
     heading = (360 - e.alpha) % 360; // Android absolute: alpha is counter-clockwise
   }
   return {
     heading_deg: heading,
+    heading_accuracy_deg: typeof e.webkitCompassAccuracy === "number" && e.webkitCompassAccuracy >= 0
+      && Number.isFinite(e.webkitCompassAccuracy) && heading !== null ? e.webkitCompassAccuracy : null,
     pitch_deg: e.beta !== null ? e.beta - 90 : null,
     roll_deg: frameRoll(e.beta, e.gamma, window.screen.orientation?.angle ?? window.orientation ?? 0),
   };

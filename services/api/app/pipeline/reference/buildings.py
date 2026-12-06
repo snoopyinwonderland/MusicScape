@@ -19,6 +19,22 @@ def add_buildings(
     database: Path,
     radius: float,
 ) -> tuple[np.ndarray, bool]:
+    profiles, inside = add_building_profiles(
+        terrain[None, :], lat, lon, azimuths, [observer_m], ground, database, radius
+    )
+    return profiles[0], inside
+
+
+def add_building_profiles(
+    terrain: np.ndarray,
+    lat: float,
+    lon: float,
+    azimuths: np.ndarray,
+    observers_m: list[float],
+    ground: ElevationSampler,
+    database: Path,
+    radius: float,
+) -> tuple[np.ndarray, bool]:
     if not database.is_file():
         return terrain, False
     import shapely
@@ -51,7 +67,7 @@ def add_buildings(
         keep[osm[a[duplicate]]] = False
         local, heights = local[keep], heights[keep]
     origin = shapely.Point(0, 0)
-    # The observer is at ground level. Omit the enclosing footprint's own walls.
+    # Omit the enclosing footprint's own walls.
     keep = ~shapely.intersects(local, origin)
     inside = bool((~keep).any())
     local, heights = local[keep], heights[keep]
@@ -71,10 +87,11 @@ def add_buildings(
     points, owner = shapely.get_coordinates(hits, return_index=True)
     far = near.copy()
     np.maximum.at(far, owner, np.hypot(points[:, 0], points[:, 1]))
-    height = roof[inverse] - observer_m
-    distance = np.where(height >= 0, near, far)
-    drop = distance**2 * (1 - REFRACTION_K) / (2 * EARTH_RADIUS_M)
-    angles = np.degrees(np.arctan2(height - drop, distance))
     result = terrain.copy()
-    np.fmax.at(result, ray, angles)
+    for row, observer_m in zip(result, observers_m, strict=True):
+        height = roof[inverse] - observer_m
+        distance = np.where(height >= 0, near, far)
+        drop = distance**2 * (1 - REFRACTION_K) / (2 * EARTH_RADIUS_M)
+        angles = np.degrees(np.arctan2(height - drop, distance))
+        np.fmax.at(row, ray, angles)
     return result, inside

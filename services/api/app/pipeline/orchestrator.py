@@ -10,7 +10,8 @@ import numpy as np
 from app.config import Settings
 from app.music.query import eligible_query, match_query
 from app.music.source import LoadedSource
-from app.pipeline.alignment import align, fuse
+from app.pipeline.alignment import fuse
+from app.pipeline.conditions import PHOTO_HEIGHTS, capture_conditions, choose_height
 from app.pipeline.preprocess import load_image, preview_data_url
 from app.pipeline.reference import get_reference_provider
 from app.pipeline.reference.horizon import column_azimuths
@@ -70,28 +71,38 @@ def run_analysis(
         warnings.append("low_coverage: little usable skyline in the photo")
 
     azimuths: np.ndarray | None = None
-    reference_deg: np.ndarray | None = None
+    conditions = capture_conditions(
+        meta, settings.horizon_max_distance_m, prepared.hfov_deg,
+        "user" if meta.hfov_deg is not None else "exif" if prepared.exif_focal_35mm else "default",
+    )
+    heights = list(dict.fromkeys([meta.eye_height_m, *PHOTO_HEIGHTS]))
+    profiles = []
     with timed("reference"):
         if meta.heading_deg is None:
             warnings.append("no_heading: GPS reference horizon skipped")
         else:
             azimuths = column_azimuths(meta.heading_deg, prepared.hfov_deg, n)
-            profile = get_reference_provider(settings).horizon_profile(meta, azimuths)
-            reference_deg = profile.angles
-            warnings.extend(profile.warnings)
-            if settings.reference_provider == "dem" and reference_deg is None:
-                warnings.append("reference_unavailable: 기준 지평선 데이터가 없습니다.")
+            if settings.reference_provider == "dem":
+                provider = get_reference_provider(settings)
+                profiles = provider.horizon_profiles(meta, azimuths, heights)
 
     aligned_ref: np.ndarray | None = None
     location_fit: float | None = None
     with timed("alignment"):
-        if reference_deg is not None:
-            result = align(skyline, reference_deg, max_shift_bins=int(n * MAX_SHIFT_FRACTION))
-            if result is None:
-                warnings.append("alignment_failed: photo and reference do not overlap")
+        if profiles:
+            conditions.eye_height, profile, result = choose_height(
+                skyline, conditions.eye_height, heights, profiles, int(n * MAX_SHIFT_FRACTION)
+            )
+            warnings.extend(profile.warnings)
+            if profile.angles is None:
+                warnings.append("reference_unavailable: 기준 지평선 데이터가 없습니다.")
             else:
-                aligned_ref = result.reference_in_photo_space
-                location_fit = result.fit
+                conditions.ground_source = profile.ground_source
+                if result is None:
+                    warnings.append("alignment_failed: photo and reference do not overlap")
+                else:
+                    aligned_ref = result.reference_in_photo_space
+                    location_fit = result.fit
 
     fused = fuse(skyline, aligned_ref)
 
@@ -105,6 +116,7 @@ def run_analysis(
     az_start = float(azimuths[0]) if azimuths is not None else None
     az_end = float(azimuths[-1]) if azimuths is not None else None
     return AnalyzeResponse(
+        conditions=conditions,
         request_id=uuid.uuid4().hex,
         preview_data_url=preview_data_url(prepared.rgb),
         photo_contour=Contour(samples=to_optional_list(photo), azimuth_start_deg=az_start,

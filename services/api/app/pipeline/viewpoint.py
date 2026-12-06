@@ -8,7 +8,8 @@ from app.config import Settings
 from app.music.query import eligible_query, match_query, match_response, score_warnings
 from app.music.source import LoadedSource, MelodySource
 from app.pipeline.alignment import interpolate_nans
-from app.pipeline.reference.base import ReferenceProvider
+from app.pipeline.conditions import capture_conditions
+from app.pipeline.reference.base import HorizonProfile, ReferenceProvider
 from app.pipeline.reference.horizon import column_azimuths
 from app.pipeline.skyline import coverage, to_optional_list
 from app.schemas import (
@@ -32,7 +33,7 @@ def viewpoint(
     melodies: LoadedSource,
 ) -> ViewpointResponse:
     az = column_azimuths(request.heading_deg, request.hfov_deg, settings.contour_samples)
-    position = CaptureMeta(lat=request.lat, lon=request.lon, heading_deg=request.heading_deg)
+    position = CaptureMeta(lat=request.lat, lon=request.lon, visibility_km=request.visibility_km)
     profile = provider.horizon_profile(position, az, request.eye_height_m)
     angles = profile.angles
     warnings = list(profile.warnings)
@@ -58,6 +59,11 @@ def viewpoint(
         span = np.ptp(values)
         display[finite] = (values - values.min()) / span if span > 0 else 0.5
     return ViewpointResponse(
+        conditions=capture_conditions(
+            request, settings.horizon_max_distance_m, request.hfov_deg,
+            "user" if "hfov_deg" in request.model_fields_set else "default",
+            profile.ground_source if profile.angles is not None else None,
+        ),
         ground_source=profile.ground_source,
         horizon=Contour(
             samples=to_optional_list(display), azimuth_start_deg=az[0], azimuth_end_deg=az[-1]
@@ -94,16 +100,35 @@ def distinct_neighbors(directions: list[ScanDirection], step: float) -> list[Sca
 def scan(
     request: ScanRequest, settings: Settings, provider: ReferenceProvider, melodies: LoadedSource
 ) -> ScanResponse:
-    return _scan(
+    profile, directions = _scan(
         round(request.lat, 5),
         round(request.lon, 5),
         request.hfov_deg,
         request.step_deg,
+        request.eye_height_m,
+        request.visibility_km,
         settings.contour_samples,
         settings.min_query_span,
         settings.min_query_turns,
         provider,
         melodies.source,
+    )
+
+    warnings = list(profile.warnings)
+    if profile.angles is None:
+        warnings.append("reference_unavailable")
+    if directions:
+        warnings.extend(score_warnings(melodies.source))
+    return ScanResponse(
+        conditions=capture_conditions(
+            request, settings.horizon_max_distance_m, request.hfov_deg,
+            "user" if "hfov_deg" in request.model_fields_set else "default",
+            profile.ground_source if profile.angles is not None else None,
+        ),
+        ground_source=profile.ground_source, warnings=warnings,
+        panorama_deg=to_optional_list(profile.angles) if profile.angles is not None
+        else [None] * len(np.arange(0, 360, PANORAMA_STEP)),
+        directions=directions, best_heading_deg=directions[0].heading_deg if directions else None,
     )
 
 
@@ -113,21 +138,20 @@ def _scan(
     lon: float,
     fov: float,
     step: float,
+    eye_height_m: float,
+    visibility_km: float | None,
     bins: int,
     min_span: float,
     min_turns: int,
     provider: ReferenceProvider,
     source: MelodySource,
-) -> ScanResponse:
+) -> tuple[HorizonProfile, list[ScanDirection]]:
     bearings = np.arange(0, 360, PANORAMA_STEP)
-    profile = provider.horizon_profile(CaptureMeta(lat=lat, lon=lon, heading_deg=0), bearings)
+    position = CaptureMeta(lat=lat, lon=lon, visibility_km=visibility_km)
+    profile = provider.horizon_profile(position, bearings, eye_height_m)
     panorama = profile.angles
     if panorama is None:
-        return ScanResponse(
-            ground_source=profile.ground_source,
-            warnings=[*profile.warnings, "reference_unavailable"],
-            panorama_deg=[None] * len(bearings), directions=[], best_heading_deg=None
-        )
+        return profile, []
     queries, headings, turns = [], [], []
     for heading in np.arange(0, 360, step):
         az = column_azimuths(heading, fov, bins)
@@ -147,11 +171,4 @@ def _scan(
                         heading_deg=headings[i], turns=turns[i], best=match_response(matches[0])
                     )
                 )
-    directions = distinct_neighbors(directions, step)
-    return ScanResponse(
-        ground_source=profile.ground_source,
-        warnings=[*profile.warnings, *(score_warnings(source) if directions else [])],
-        panorama_deg=to_optional_list(panorama),
-        directions=directions,
-        best_heading_deg=directions[0].heading_deg if directions else None,
-    )
+    return profile, distinct_neighbors(directions, step)
