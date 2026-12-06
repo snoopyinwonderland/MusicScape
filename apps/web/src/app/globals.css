@@ -118,6 +118,32 @@ h2 { margin: 32px 0 12px; font-size: 1.15rem; }
   background: rgba(52, 127, 114, 0.18); border-top: 2px solid rgba(52, 127, 114, 0.6);
 }
 
+/* Where the photo was taken: the map page's marker and view cone, view-only. */
+.shot-map { position: relative; height: 240px; margin-top: 8px; border-radius: 12px; overflow: hidden; background: #c8d7c5; }
+.shot-map .listening-map { position: absolute; inset: 0; }
+.shot-map .listening-marker { width: 180px; height: 180px; pointer-events: none !important; }
+.shot-map .map-attribution { position: absolute; z-index: 1; right: 0; bottom: 0; padding: 3px 7px; background: #fffffff0; color: #223729; font: 11px/1.35 system-ui, sans-serif; }
+.shot-map .map-attribution a { color: inherit; }
+.shot-map .tile-error { position: absolute; z-index: 1; left: 12px; top: 12px; max-width: 75%; background: #fff; color: #3a403a; padding: 8px; font-size: .8rem; }
+.shot-caption { display: flex; flex-wrap: wrap; gap: 2px 12px; margin: 8px 0 4px; font: 600 0.82rem/1.4 ui-monospace, monospace; font-variant-numeric: tabular-nums; }
+.shot-note { margin: 0 0 4px; font-size: 0.8rem; }
+
+/* The playing passage next to the skyline it was matched with, one playhead through both. */
+.compare { margin-top: 10px; }
+.segmented.small button { padding: 5px 10px; font-size: 0.8rem; }
+.shape-compare { margin: 8px 0 0; }
+.shape-compare svg { display: block; width: 100%; height: auto; background: #0c1118; border-radius: 8px; }
+.shape-compare .band { fill: #141a24; }
+.shape-compare .land { fill: #347f72; fill-opacity: 0.45; }
+.shape-compare .ridge { fill: none; stroke: #6fd3bd; stroke-width: 2; vector-effect: non-scaling-stroke; }
+.shape-compare .tune { fill: none; stroke: var(--melody); stroke-width: 3; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+.shape-compare .tune.active { stroke: #ff5c8a; stroke-width: 5; }
+.shape-compare .head { stroke: #fff; stroke-width: 2; vector-effect: non-scaling-stroke; }
+.shape-compare figcaption { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 6px; font-size: 0.75rem; color: var(--muted); }
+.shape-compare .key::before { content: ""; display: inline-block; width: 12px; height: 3px; margin-right: 5px; vertical-align: middle; }
+.shape-compare .key.land::before { background: #6fd3bd; }
+.shape-compare .key.tune::before { background: var(--melody); }
+
 .edit-tools { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 4px 0 12px; }
 .segmented { display: inline-flex; border: 1px solid #2a2f3a; border-radius: 10px; overflow: hidden; }
 .segmented button {

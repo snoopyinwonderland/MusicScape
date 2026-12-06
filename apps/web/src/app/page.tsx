@@ -9,6 +9,7 @@ import { ContourOverlay, type EditMode } from "@/components/ContourOverlay";
 import { MatchList, matchKey } from "@/components/MatchList";
 import { SoundPanel } from "@/components/SoundPanel";
 import { CameraCapture, type Shot } from "@/components/CameraCapture";
+import { ShotMap } from "@/components/ShotMap";
 import { analyze } from "@/lib/api";
 import { needsApiAddress } from "@/lib/apiBase";
 import { useContourPlayback } from "@/lib/useContourPlayback";
@@ -234,6 +235,7 @@ export default function Home() {
         <>
           <AnalysisSummary result={result} />
           <ConditionsLine value={result.conditions}/>
+          {capture && <ShotMap meta={capture} hfov={result.conditions.hfov_deg} />}
           <SoundPanel
             settings={sound}
             onChange={setSound}

@@ -1,3 +1,6 @@
+import { useState } from "react";
+
+import { ShapeCompare, type CompareMode } from "@/components/ShapeCompare";
 import { StaffSnippet } from "@/components/StaffSnippet";
 import { activeExcerptNote, estimateKey, keyLabel } from "@/lib/melody";
 import type { MusicMatch } from "@/lib/types";
@@ -20,6 +23,7 @@ export function matchKey(m: MusicMatch) {
 }
 
 export function MatchList({ matches, playingId, playhead, onTogglePlay, contour }: Props) {
+  const [compare, setCompare] = useState<CompareMode>("overlay");
   if (matches.length === 0) {
     return <p className="muted">일치하는 곡을 찾지 못했습니다.</p>;
   }
@@ -58,6 +62,15 @@ export function MatchList({ matches, playingId, playhead, onTogglePlay, contour 
                 </button>
               )}
             </div>
+            {playing && contour && (
+              <div className="compare">
+                <div className="segmented small" role="group" aria-label="윤곽과 선율 보기 방식">
+                  <button type="button" aria-pressed={compare === "overlay"} onClick={() => setCompare("overlay")}>겹쳐 보기</button>
+                  <button type="button" aria-pressed={compare === "stacked"} onClick={() => setCompare("stacked")}>위아래로</button>
+                </div>
+                <ShapeCompare contour={contour} match={m} playhead={playhead} mode={compare} />
+              </div>
+            )}
             {m.excerpt && key && (
               <StaffSnippet
                 excerpt={m.excerpt}

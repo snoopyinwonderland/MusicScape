@@ -15,6 +15,14 @@ export interface Orientation {
   roll_deg: number | null;
 }
 
+/** Korean text for a geolocation failure (the browser's own message is English and vague). */
+export function positionMessage(err: { code: number; message?: string }): string {
+  if (err.code === 1) return "위치 권한이 거부되었습니다. 브라우저(또는 휴대폰) 설정에서 이 사이트의 위치 접근을 허용해 주세요.";
+  if (err.code === 2) return "현재 위치를 찾지 못했습니다. GPS가 켜져 있는지 확인해 주세요.";
+  if (err.code === 3) return "위치를 찾는 데 시간이 너무 오래 걸렸습니다. 하늘이 트인 곳에서 다시 시도해 주세요.";
+  return err.message || "위치를 가져오지 못했습니다.";
+}
+
 export function getPosition(timeoutMs = 10_000): Promise<Position> {
   return new Promise((resolve, reject) => {
     if (!("geolocation" in navigator)) {
@@ -29,7 +37,7 @@ export function getPosition(timeoutMs = 10_000): Promise<Position> {
           altitude_m: p.coords.altitude,
           accuracy_m: p.coords.accuracy,
         }),
-      (err) => reject(new Error(err.message)),
+      (err) => reject(new Error(positionMessage(err))),
       { enableHighAccuracy: true, timeout: timeoutMs, maximumAge: 0 },
     );
   });
@@ -120,7 +128,7 @@ export function watchPosition(onFix: (fix: Fix) => void, onError: (message: stri
         accuracy_m: p.coords.accuracy,
         at: Date.now(),
       }),
-    (err) => onError(err.message),
+    (err) => onError(positionMessage(err)),
     { enableHighAccuracy: true, maximumAge: 0 },
   );
   return () => navigator.geolocation.clearWatch(id);

@@ -5,6 +5,8 @@
 .map-header nav { display:flex; gap: 20px; font-size:.87rem; font-weight: 600; }
 .map-header nav a[aria-current] { color: var(--mint); border-bottom: 2px solid var(--mint); }
 .map-workspace { display:grid; grid-template-columns: minmax(0,1.32fr) minmax(365px,1fr); height:calc(100svh - 60px); }
+.locate-row { display:flex; flex-wrap:wrap; align-items:center; gap:8px 12px; margin: 4px 0 14px; }
+.locate-row small { flex:1 1 180px; color:#9fb0a8; font-size:.78rem; line-height:1.4; }
 .map-pane { position:relative; min-width:0; overflow:hidden; background:#c8d7c5; }
 .listening-map { position:absolute; inset:0; }
 .listening-map .maplibregl-canvas { cursor:crosshair; }

@@ -12,7 +12,9 @@ import { SoundPanel } from "@/components/SoundPanel";
 import { getView, scanViews } from "@/lib/api";
 import type { Conditions, MusicMatch, ScanDirection, ScanResponse } from "@/lib/types";
 import { useContourPlayback } from "@/lib/useContourPlayback";
-import { compassLabel, HFOV, ridgePath, windowFromPanorama } from "@/lib/viewMap";
+import { takeMapStart } from "@/lib/mapStart";
+import { getPosition, readOrientation, requestOrientationPermission } from "@/lib/sensors";
+import { compassLabel, HFOV, normalizeHeading, ridgePath, windowFromPanorama } from "@/lib/viewMap";
 import "./map.css";
 
 interface Result {
@@ -35,9 +37,38 @@ export default function MapPage() {
   const [scan, setScan] = useState<ScanResponse | null>(null);
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
+  const [focus, setFocus] = useState<MapPoint | null>(null);
+  const [located, setLocated] = useState<{ accuracy: number | null; compass: boolean } | null>(null);
+  const [locating, setLocating] = useState(false);
   const pending = useRef<AbortController | null>(null);
   const audio = useContourPlayback(result?.samples);
   useEffect(() => () => pending.current?.abort(), []);
+  // Arriving from a photo result ("이 지점에서 지도 탐색"): start where the photo was taken.
+  useEffect(() => {
+    const start = takeMapStart();
+    if (!start) return;
+    const p = { lat: start.lat, lon: start.lon };
+    setPoint(p); setFocus(p);
+    if (start.heading !== null) setHeading(normalizeHeading(Math.round(start.heading)));
+  }, []);
+
+  /** Ask for the device's position (and compass) and put the point and heading there. */
+  async function locate() {
+    // iOS only shows the compass prompt from a tap, so ask before anything awaits.
+    // Whatever it answers, try the compass anyway: without it the reading just times out empty.
+    await requestOrientationPermission().catch(() => false);
+    setLocating(true); setError("");
+    try {
+      const [pos, ori] = await Promise.all([getPosition(), readOrientation()]);
+      const p = { lat: pos.lat, lon: pos.lon };
+      selectPoint(p); setFocus(p);
+      const compass = ori.heading_deg !== null;
+      if (ori.heading_deg !== null) setHeading(normalizeHeading(Math.round(ori.heading_deg)));
+      setLocated({ accuracy: pos.accuracy_m, compass });
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "위치를 가져오지 못했습니다.");
+    } finally { setLocating(false); }
+  }
 
   function clearView() {
     pending.current?.abort();
@@ -86,7 +117,7 @@ export default function MapPage() {
     </header>
     <div className="map-workspace">
       <section className="map-pane" aria-label="관측 지도">
-        <ListeningMap point={point} heading={heading} directions={scan?.directions ?? []} onSelect={selectPoint}/>
+        <ListeningMap point={point} heading={heading} directions={scan?.directions ?? []} onSelect={selectPoint} focus={focus}/>
         <div className="map-caption"><span className="locator-symbol" aria-hidden="true">⌖</span>
           <span>{Math.abs(point.lat).toFixed(4)}° {point.lat >= 0 ? "N" : "S"} · {Math.abs(point.lon).toFixed(4)}° {point.lon >= 0 ? "E" : "W"}</span>
         </div>
@@ -94,6 +125,14 @@ export default function MapPage() {
       <section className="map-sheet" aria-label="숨은 멜로디 탐색">
         <h1>숨은 멜로디 찾기</h1>
         <p className="map-guide">지도를 눌러 지점을 고르고, 다이얼을 돌려 보세요.</p>
+        <div className="locate-row">
+          <button type="button" className="button" disabled={locating || !!busy} onClick={locate}>
+            {locating ? "위치 찾는 중…" : "⌖ 내 위치와 방향"}
+          </button>
+          <small>{located
+            ? `GPS ±${located.accuracy !== null ? Math.round(located.accuracy) : "?"}m · ${located.compass ? "휴대폰이 향한 방향으로 맞췄습니다" : "방향 센서가 없어 방향은 그대로입니다"}`
+            : "브라우저가 위치(와 방향) 권한을 물으면 허용해 주세요. 위치는 이 화면과 PC의 분석 서버에서만 씁니다."}</small>
+        </div>
         <div className="direction-row"><DirectionDial heading={heading} onChange={turn}/>
           <div><span>바라보는 방향</span><strong>{compassLabel(heading)} <b>{heading}°</b></strong></div>
           <small>화각 {HFOV}°</small></div>

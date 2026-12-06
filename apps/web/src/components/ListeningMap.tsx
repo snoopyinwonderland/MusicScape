@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import type { Marker } from "maplibre-gl";
+import type { Map as MapLibre, Marker } from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import type { ScanDirection } from "@/lib/types";
 import { HFOV } from "@/lib/viewMap";
@@ -12,15 +12,27 @@ export const FIRST_POINT: MapPoint = { lat: 33.3575, lon: 126.4625 };
 
 interface Props {
   point: MapPoint;
-  heading: number;
-  directions: ScanDirection[];
-  onSelect: (point: MapPoint) => void;
+  /** Direction of the view cone; null draws only the point (no compass reading). */
+  heading: number | null;
+  /** Width of the view cone in degrees. */
+  fov?: number;
+  directions?: ScanDirection[];
+  /** Tapping the map picks a point; without it the map is for looking only. */
+  onSelect?: (point: MapPoint) => void;
+  /** The map moves here whenever a new object is passed (e.g. after "내 위치"). */
+  focus?: MapPoint | null;
+  zoom?: number;
+  label?: string;
 }
 
-export function ListeningMap({ point, heading, directions, onSelect }: Props) {
+export function ListeningMap({
+  point, heading, fov = HFOV, directions = [], onSelect, focus = null, zoom = 12.8, label = "관측 지점 선택 지도",
+}: Props) {
   const host = useRef<HTMLDivElement>(null);
+  const map = useRef<MapLibre | null>(null);
   const marker = useRef<Marker | null>(null);
   const select = useRef(onSelect);
+  const start = useRef(focus ?? FIRST_POINT);
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
   const [error, setError] = useState("");
   const [retry, setRetry] = useState(0);
@@ -31,38 +43,44 @@ export function ListeningMap({ point, heading, directions, onSelect }: Props) {
     setError("");
     import("maplibre-gl").then(({ Map, Marker, NavigationControl }) => {
       if (disposed || !host.current) return;
-      const map = new Map({
+      const created = new Map({
         container: host.current, style: "https://tiles.openfreemap.org/styles/liberty",
-        center: [FIRST_POINT.lon, FIRST_POINT.lat], zoom: 12.8, maxPitch: 0,
+        center: [start.current.lon, start.current.lat], zoom, maxPitch: 0,
         dragRotate: false, pitchWithRotate: false, touchPitch: false,
         attributionControl: false, renderWorldCopies: false,
       });
-      remove = () => map.remove();
-      map.touchZoomRotate.disableRotation();
-      map.keyboard.disableRotation();
-      map.addControl(new NavigationControl({ showCompass: false }), "top-right");
-      map.on("click", ({ lngLat }) => select.current({ lat: lngLat.lat, lon: lngLat.lng }));
-      map.on("error", () => {
-        if (!map.isStyleLoaded() && !disposed) setError("지도 타일을 불러오지 못했습니다.");
+      map.current = created;
+      remove = () => created.remove();
+      created.touchZoomRotate.disableRotation();
+      created.keyboard.disableRotation();
+      created.addControl(new NavigationControl({ showCompass: false }), "top-right");
+      created.on("click", ({ lngLat }) => select.current?.({ lat: lngLat.lat, lon: lngLat.lng }));
+      created.on("error", () => {
+        if (!created.isStyleLoaded() && !disposed) setError("지도 타일을 불러오지 못했습니다.");
       });
-      map.on("idle", () => { if (map.isStyleLoaded()) setError(""); });
+      created.on("idle", () => { if (created.isStyleLoaded()) setError(""); });
       const element = document.createElement("div");
       element.className = "listening-marker";
-      marker.current = new Marker({ element }).setLngLat([FIRST_POINT.lon, FIRST_POINT.lat]).addTo(map);
+      marker.current = new Marker({ element }).setLngLat([start.current.lon, start.current.lat]).addTo(created);
       setAnchor(element);
     }).catch(() => { if (!disposed) setError("지도를 열 수 없습니다. 브라우저의 WebGL 지원을 확인해 주세요."); });
-    return () => { disposed = true; marker.current = null; remove?.(); };
-  }, [retry]);
+    return () => { disposed = true; marker.current = null; map.current = null; remove?.(); };
+  }, [retry, zoom]);
   useEffect(() => { marker.current?.setLngLat([point.lon, point.lat]); }, [point, anchor]);
-  const tipX = 77 * Math.sin(HFOV * Math.PI / 360);
-  const tipY = -77 * Math.cos(HFOV * Math.PI / 360);
+  useEffect(() => {
+    if (!focus) return;
+    start.current = focus;
+    map.current?.easeTo({ center: [focus.lon, focus.lat], duration: 600 });
+  }, [focus, anchor]);
+  const tipX = 77 * Math.sin(fov * Math.PI / 360);
+  const tipY = -77 * Math.cos(fov * Math.PI / 360);
   return <>
-    <div className="listening-map" ref={host} aria-label="관측 지점 선택 지도" />
+    <div className={`listening-map${onSelect ? "" : " view-only"}`} ref={host} aria-label={label} />
     {anchor && createPortal(<svg aria-hidden="true" viewBox="-90 -90 180 180" width="180" height="180">
-      <g transform={`rotate(${heading})`}>
+      {heading !== null && <g transform={`rotate(${heading})`}>
         <path d={`M0,0 L${-tipX},${tipY} A77,77 0 0,1 ${tipX},${tipY} Z`} fill="#00716e" fillOpacity=".24" stroke="#00615e" strokeWidth="2"/>
         <path d="M0 0 V-77" stroke="#166d67" strokeDasharray="4 4"/>
-      </g>
+      </g>}
       {directions.map(d => <path key={d.heading_deg} transform={`rotate(${d.heading_deg})`}
         d="M0 -14 V-57 M-5 -50 L0 -58 L5 -50" fill="none" stroke="#681f67"
         opacity={.18 + .82 * d.best.similarity ** 3} strokeWidth="4" strokeLinecap="round"/>)}
