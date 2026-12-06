@@ -2,6 +2,7 @@
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
+import { alongPoints } from "@/lib/compare";
 import type { Key } from "@/lib/melody";
 import { excerptToMei } from "@/lib/mei";
 import { silhouettePath, terrainLine, type Point } from "@/lib/terrainOverlay";
@@ -17,19 +18,26 @@ interface Props {
   terrain?: (number | null)[] | null;
   /** Fade the terrain in (while this passage plays). */
   showTerrain?: boolean;
+  /**
+   * Fractional index of the matched note being played (note order, see lib/compare.ts). A line
+   * moves across the staff by it, in step with the playhead over the skyline panel.
+   */
+  playIndex?: number | null;
 }
 
 interface Overlay {
   width: number;
   height: number;
   line: Point[];
+  /** x of the matched noteheads, in order. */
+  heads: number[];
 }
 
 // Printed-score look: black on white; matched notes violet, context grey, sounding note red.
 const COLORS = { matched: "#6d28d9", context: "#a1a1aa", active: "#e11d48" };
 
 /** The measures around a match, real rhythm, matched notes coloured. Engraved by Verovio. */
-export function StaffSnippet({ excerpt, keyGuess, activeNote, terrain, showTerrain = false }: Props) {
+export function StaffSnippet({ excerpt, keyGuess, activeNote, terrain, showTerrain = false, playIndex = null }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const [svg, setSvg] = useState("");
   const [error, setError] = useState("");
@@ -107,13 +115,24 @@ export function StaffSnippet({ excerpt, keyGuess, activeNote, terrain, showTerra
       heads.push({ x: r.left + r.width / 2 - origin.left, y: r.top + r.height / 2 - origin.top });
     });
     const line = terrainLine(terrain, heads);
-    setOverlay(line.length ? { width: root.offsetWidth, height: root.offsetHeight, line } : null);
+    setOverlay(line.length ? { width: root.offsetWidth, height: root.offsetHeight, line, heads: heads.map((p) => p.x) } : null);
   }, [svg, noteIds, excerpt, terrain]);
 
   const matched = excerpt.notes.filter((n) => n.matched).length;
+  const headX = overlay && showTerrain && playIndex !== null ? alongPoints(overlay.heads, playIndex) : null;
+  // Keep the moving line in view when the staff is wider than the card.
+  const scroller = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const box = scroller.current;
+    if (!box || headX === null || box.scrollWidth <= box.clientWidth) return;
+    const margin = box.clientWidth * 0.25;
+    if (headX < box.scrollLeft + margin || headX > box.scrollLeft + box.clientWidth - margin) {
+      box.scrollLeft = Math.max(0, headX - box.clientWidth / 2);
+    }
+  }, [headX]);
   return (
     <div className="staff">
-      <div className="staff-scroll">
+      <div className="staff-scroll" ref={scroller}>
         {error ? (
           <p className="staff-error">{error}</p>
         ) : (
@@ -128,6 +147,7 @@ export function StaffSnippet({ excerpt, keyGuess, activeNote, terrain, showTerra
               >
                 <path d={silhouettePath(overlay.line, overlay.height)} className="fill" />
                 <path d={`M${overlay.line.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(" L")}`} className="ridge" />
+                {headX !== null && <line className="head" x1={headX} x2={headX} y1={0} y2={overlay.height} />}
               </svg>
             )}
             <div

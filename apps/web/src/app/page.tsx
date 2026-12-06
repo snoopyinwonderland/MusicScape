@@ -10,6 +10,7 @@ import { MatchList, matchKey } from "@/components/MatchList";
 import { SoundPanel } from "@/components/SoundPanel";
 import { CameraCapture, type Shot } from "@/components/CameraCapture";
 import { ShotMap } from "@/components/ShotMap";
+import { shrinkImage, type SmallImage } from "@/lib/shrinkImage";
 import { analyze } from "@/lib/api";
 import { needsApiAddress } from "@/lib/apiBase";
 import { useContourPlayback } from "@/lib/useContourPlayback";
@@ -52,6 +53,17 @@ export default function Home() {
   }, []);
 
   const topKey = result?.matches[0] ? matchKey(result.matches[0]) : null;
+
+  // A small copy of the analyzed frame for the faint background of the skyline-vs-tune panel.
+  const [smallPhoto, setSmallPhoto] = useState<SmallImage | null>(null);
+  const previewUrl = result?.preview_data_url;
+  useEffect(() => {
+    setSmallPhoto(null);
+    if (!previewUrl) return;
+    let current = true;
+    shrinkImage(previewUrl).then((img) => { if (current) setSmallPhoto(img); }).catch(() => undefined);
+    return () => { current = false; };
+  }, [previewUrl]);
 
   function startOver(next: File) {
     setFile(next);
@@ -246,7 +258,7 @@ export default function Home() {
           />
           <h2>어울리는 음악</h2>
           <MatchList matches={result.matches} playingId={playing} playhead={playhead} onTogglePlay={toggleMatch}
-            contour={result.fused_contour.samples} />
+            contour={result.fused_contour.samples} photo={smallPhoto} />
         </>
       )}
     </main>

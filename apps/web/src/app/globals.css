@@ -112,6 +112,7 @@ h2 { margin: 32px 0 12px; font-size: 1.15rem; }
 }
 .staff-terrain.visible { opacity: 1; }
 .staff-terrain .fill { fill: #347f72; fill-opacity: 0.16; }
+.staff-terrain .head { stroke: #0f172a; stroke-opacity: 0.55; stroke-width: 2; }
 .staff-terrain .ridge { fill: none; stroke: #347f72; stroke-opacity: 0.6; stroke-width: 2.5; stroke-linejoin: round; }
 .staff-legend .swatch.terrain {
   display: inline-block; width: 14px; height: 8px; margin-left: 6px;
@@ -134,10 +135,13 @@ h2 { margin: 32px 0 12px; font-size: 1.15rem; }
 .shape-compare { margin: 8px 0 0; }
 .shape-compare svg { display: block; width: 100%; height: auto; background: #0c1118; border-radius: 8px; }
 .shape-compare .band { fill: #141a24; }
+.shape-compare .photo { opacity: 0.38; }
 .shape-compare .land { fill: #347f72; fill-opacity: 0.45; }
-.shape-compare .ridge { fill: none; stroke: #6fd3bd; stroke-width: 2; vector-effect: non-scaling-stroke; }
-.shape-compare .tune { fill: none; stroke: var(--melody); stroke-width: 3; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
-.shape-compare .tune.active { stroke: #ff5c8a; stroke-width: 5; }
+.shape-compare .land.over-photo { fill-opacity: 0.12; }
+.shape-compare .ridge { fill: none; stroke: #6fd3bd; stroke-width: 2.5; vector-effect: non-scaling-stroke; }
+.shape-compare .tune { fill: none; stroke: var(--melody); stroke-width: 2.5; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+.shape-compare .note { fill: var(--melody); }
+.shape-compare .note.active { fill: #ff5c8a; }
 .shape-compare .head { stroke: #fff; stroke-width: 2; vector-effect: non-scaling-stroke; }
 .shape-compare figcaption { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 6px; font-size: 0.75rem; color: var(--muted); }
 .shape-compare .key::before { content: ""; display: inline-block; width: 12px; height: 3px; margin-right: 5px; vertical-align: middle; }

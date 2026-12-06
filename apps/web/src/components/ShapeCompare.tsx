@@ -1,21 +1,29 @@
 "use client";
 
-import { noteOrderPosition, noteSlots, validSpan } from "@/lib/compare";
+import { useId } from "react";
+
+import { alongPoints, notePositions, noteOrderIndex, photoWindow, sampleSpan } from "@/lib/compare";
 import { excerptEvents, fitToContour, pitchesToEvents } from "@/lib/melody";
 import type { MusicMatch } from "@/lib/types";
 
 export type CompareMode = "overlay" | "stacked";
 
+/** A small copy of the analyzed frame; `aspect` is height / width. */
+export interface ComparePhoto { url: string; aspect: number }
+
 interface Props {
-  /** The matched skyline, 0 (bottom)..1 (top), left→right. */
+  /** The matched skyline, 0 (bottom)..1 (top) of the analyzed frame, left→right. */
   contour: (number | null)[];
   match: MusicMatch;
   /** Playback position as the player reports it (fraction of the passage's beats). */
   playhead: number | null;
   mode: CompareMode;
+  /** The photo, laid faintly behind the skyline in its own place (photo results only). */
+  photo?: ComparePhoto | null;
 }
 
 const W = 640;
+const MELODY_BAND = 96;
 
 /** Filled silhouette of the skyline with its ridge line, split at missing samples. */
 function silhouette(samples: (number | null)[], y: (h: number) => number, bottom: number) {
@@ -41,52 +49,77 @@ function silhouette(samples: (number | null)[], y: (h: number) => number, bottom
 }
 
 /**
- * The skyline and the playing passage side by side on the matcher's axis (note order), either
- * laid over each other or one above the other, with one playhead running through both.
+ * The skyline and the playing passage on the matcher's axis (note order: first note at the
+ * skyline's left end, last at its right end), laid over each other or one above the other, with
+ * one playhead through both. The staff below moves its own line by the same note index.
  */
-export function ShapeCompare({ contour, match, playhead, mode }: Props) {
+export function ShapeCompare({ contour, match, playhead, mode, photo }: Props) {
+  const clipId = `band-${useId().replace(/[^a-zA-Z0-9_-]/g, "")}`;
   const events = match.excerpt ? excerptEvents(match.excerpt) : pitchesToEvents(match.melody_pitches);
   if (events.length === 0 || contour.every((v) => v === null)) return null;
-  const span = validSpan(contour) ?? [0, 1];
-  const slots = noteSlots(events.length, span);
+  const n = events.length;
+  const xs = notePositions(n, sampleSpan(contour.length)).map((x) => W * x);
   const pitches = events.map((e) => e.midi);
-  const order = noteOrderPosition(events, playhead);
-  const x = order === null ? null : W * (span[0] + order * (span[1] - span[0]));
-  const active = order === null ? -1 : Math.min(events.length - 1, Math.floor(order * events.length));
+  const index = noteOrderIndex(events, playhead);
+  const headX = index === null ? null : alongPoints(xs, index);
+  const active = index === null ? -1 : Math.round(index);
 
+  // Skyline band. With a photo it is a window of the frame at the frame's own proportions, so
+  // the ridge sits on the real skyline; without one, a fixed band.
+  let topH: number;
+  let ridgeY: (h: number) => number;
+  let image: { y: number; height: number } | null = null;
+  if (photo) {
+    const frame = W * photo.aspect;
+    const [low, high] = photoWindow(contour);
+    topH = (high - low) * frame;
+    ridgeY = (h) => (high - h) * frame;
+    image = { y: -(1 - high) * frame, height: frame };
+  } else {
+    topH = 120;
+    ridgeY = (h) => 108 - 92 * h;
+  }
   const stacked = mode === "stacked";
-  const H = stacked ? 196 : 120;
-  // Skyline band; in "overlay" the melody shares it, z-scored onto the skyline (as on the staff).
-  const ridgeY = (h: number) => (stacked ? 88 - 74 * h : 108 - 92 * h);
-  const ridgeBottom = stacked ? 96 : H;
-  const land = silhouette(contour, ridgeY, ridgeBottom);
+  const H = stacked ? topH + 8 + MELODY_BAND : topH;
+  const land = silhouette(contour, ridgeY, topH);
+
   let melodyY: (k: number) => number;
   if (stacked) {
     const low = Math.min(...pitches), high = Math.max(...pitches);
-    melodyY = (k) => 186 - 74 * (high > low ? (pitches[k] - low) / (high - low) : 0.5);
+    const base = topH + 8;
+    melodyY = (k) => base + 86 - 74 * (high > low ? (pitches[k] - low) / (high - low) : 0.5);
   } else {
+    // z-scored onto the skyline's heights, as on the staff overlay.
     const fitted = fitToContour(pitches, contour);
     melodyY = (k) => ridgeY(fitted[k] ?? 0.5);
   }
-  const steps = slots.map(([a, b], k) => `${k ? "L" : "M"}${(W * a).toFixed(1)},${melodyY(k).toFixed(1)} L${(W * b).toFixed(1)},${melodyY(k).toFixed(1)}`).join(" ");
+  const tune = xs.map((x, k) => `${k ? "L" : "M"}${x.toFixed(1)},${melodyY(k).toFixed(1)}`).join(" ");
 
   return (
     <figure className="shape-compare">
-      <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" role="img" style={{ aspectRatio: `${W} / ${H}` }}
+      <svg viewBox={`0 0 ${W} ${H.toFixed(1)}`} preserveAspectRatio="none" role="img"
+        style={{ aspectRatio: `${W} / ${H.toFixed(1)}` }}
         aria-label={stacked ? "위는 윤곽, 아래는 재생 중인 선율" : "윤곽 위에 겹친 재생 중인 선율"}>
-        {stacked && <rect className="band" x="0" y="100" width={W} height="96" />}
-        <path className="land" d={land.fill} />
-        <path className="ridge" d={land.ridge} />
-        <path className="tune" d={steps} />
-        {active >= 0 && (
-          <path className="tune active" d={`M${(W * slots[active][0]).toFixed(1)},${melodyY(active).toFixed(1)} L${(W * slots[active][1]).toFixed(1)},${melodyY(active).toFixed(1)}`} />
+        <defs>
+          <clipPath id={clipId}><rect x="0" y="0" width={W} height={topH} /></clipPath>
+        </defs>
+        {image && (
+          <image className="photo" href={photo!.url} x="0" y={image.y} width={W} height={image.height}
+            preserveAspectRatio="none" clipPath={`url(#${clipId})`} />
         )}
-        {x !== null && <line className="head" x1={x} x2={x} y1="0" y2={H} />}
+        {stacked && <rect className="band" x="0" y={topH + 8} width={W} height={MELODY_BAND} />}
+        <path className={`land${image ? " over-photo" : ""}`} d={land.fill} />
+        <path className="ridge" d={land.ridge} />
+        <path className="tune" d={tune} />
+        {xs.map((x, k) => (
+          <circle key={k} className={`note${k === active ? " active" : ""}`} cx={x} cy={melodyY(k)} r={k === active ? 7 : 4} />
+        ))}
+        {headX !== null && <line className="head" x1={headX} x2={headX} y1="0" y2={H} />}
       </svg>
       <figcaption>
         <span className="key land">맞춰 본 윤곽</span>
         <span className="key tune">재생 중인 선율{stacked ? "" : " (윤곽 높이에 맞춤)"}</span>
-        <span className="muted">가로는 음 순서(첫 음 = 윤곽 왼쪽 끝)</span>
+        <span className="muted">가로는 음 순서: 첫 음 = 윤곽 왼쪽 끝, 끝 음 = 오른쪽 끝</span>
       </figcaption>
     </figure>
   );

@@ -1,16 +1,17 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { noteOrderPosition, noteSlots, validSpan } from "../src/lib/compare.ts";
+import { alongPoints, noteOrderIndex, notePositions, photoWindow, sampleSpan } from "../src/lib/compare.ts";
 
-test("valid span skips missing samples at both ends", () => {
-  assert.deepEqual(validSpan([null, 0.2, 0.5, null, 0.4, null, null, null]), [1 / 8, 5 / 8]);
-  assert.deepEqual(validSpan([0.1, 0.2]), [0, 1]);
-  assert.equal(validSpan([null, null]), null);
+const close = (a, b) => assert.ok(Math.abs(a - b) < 1e-9, `${a} != ${b}`);
+
+test("notes span the first to the last sample centre, as the matcher and staff do", () => {
+  assert.deepEqual(sampleSpan(8), [1 / 16, 15 / 16]);
 });
 
-test("notes share the span evenly, in order", () => {
-  assert.deepEqual(noteSlots(4, [0.2, 0.6]).map(([a, b]) => [+a.toFixed(3), +b.toFixed(3)]),
-    [[0.2, 0.3], [0.3, 0.4], [0.4, 0.5], [0.5, 0.6]]);
+test("first note at the left edge, last at the right edge", () => {
+  const xs = notePositions(5, [0.2, 0.6]);
+  [0.2, 0.3, 0.4, 0.5, 0.6].forEach((v, i) => close(xs[i], v));
+  assert.deepEqual(notePositions(1, [0.2, 0.6]), [0.4]);
 });
 
 test("playhead follows note order, not time", () => {
@@ -21,12 +22,28 @@ test("playhead follows note order, not time", () => {
     { midi: 64, start: 4, duration: 1, x: 0 },
     { midi: 65, start: 5, duration: 1, x: 0 },
   ];
-  assert.equal(noteOrderPosition(events, 0), 0);
-  // Halfway through the first note (1.5 of 6 beats) is halfway through its slot.
-  assert.equal(noteOrderPosition(events, 1.5 / 6), 0.125);
-  // The second note starts at 3/6 of the time but at 1/4 of the note order.
-  assert.equal(noteOrderPosition(events, 3 / 6), 0.25);
-  assert.equal(noteOrderPosition(events, 1), 1);
-  assert.equal(noteOrderPosition(events, null), null);
-  assert.equal(noteOrderPosition([], 0.5), null);
+  assert.equal(noteOrderIndex(events, 0), 0);
+  assert.equal(noteOrderIndex(events, 1.5 / 6), 0.5); // halfway to the second note
+  assert.equal(noteOrderIndex(events, 3 / 6), 1); // second note starts: index 1, not time 0.5
+  assert.equal(noteOrderIndex(events, 5.5 / 6), 3); // rests on the last note
+  assert.equal(noteOrderIndex(events, null), null);
+  assert.equal(noteOrderIndex([], 0.5), null);
+});
+
+test("the same index lands on the same note in the staff", () => {
+  const heads = [40, 90, 110, 200];
+  assert.equal(alongPoints(heads, 0), 40);
+  assert.equal(alongPoints(heads, 0.5), 65);
+  assert.equal(alongPoints(heads, 3), 200);
+  assert.equal(alongPoints(heads, 7), 200);
+  assert.equal(alongPoints([], 1), null);
+});
+
+test("photo window keeps the skyline with a margin inside the frame", () => {
+  assert.deepEqual(photoWindow([0.4, 0.5, null, 0.6]).map((v) => +v.toFixed(3)), [0.28, 0.72]);
+  // Too flat: widened to the minimum span around its middle.
+  assert.deepEqual(photoWindow([0.5, 0.5], 0, 0.3).map((v) => +v.toFixed(3)), [0.35, 0.65]);
+  // Near the top: widened to 0.3, then shifted down to stay inside the frame.
+  assert.deepEqual(photoWindow([0.9, 0.95], 0.12).map((v) => +v.toFixed(3)), [0.7, 1]);
+  assert.deepEqual(photoWindow([null]), [0, 1]);
 });

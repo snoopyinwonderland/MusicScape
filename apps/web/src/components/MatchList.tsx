@@ -1,8 +1,9 @@
 import { useState } from "react";
 
-import { ShapeCompare, type CompareMode } from "@/components/ShapeCompare";
+import { ShapeCompare, type CompareMode, type ComparePhoto } from "@/components/ShapeCompare";
 import { StaffSnippet } from "@/components/StaffSnippet";
-import { activeExcerptNote, estimateKey, keyLabel } from "@/lib/melody";
+import { noteOrderIndex } from "@/lib/compare";
+import { activeExcerptNote, estimateKey, excerptEvents, keyLabel } from "@/lib/melody";
 import type { MusicMatch } from "@/lib/types";
 
 interface Props {
@@ -14,6 +15,8 @@ interface Props {
   onTogglePlay: (match: MusicMatch) => void;
   /** The skyline that was matched (0..1, left→right), shown behind the staff while playing. */
   contour?: (number | null)[];
+  /** A small copy of the analyzed photo, laid faintly behind the skyline while playing. */
+  photo?: ComparePhoto | null;
 }
 
 /** Key of a match, guessed from all excerpt notes when available (more notes, better guess). */
@@ -22,7 +25,7 @@ export function matchKey(m: MusicMatch) {
   return estimateKey(pitches);
 }
 
-export function MatchList({ matches, playingId, playhead, onTogglePlay, contour }: Props) {
+export function MatchList({ matches, playingId, playhead, onTogglePlay, contour, photo }: Props) {
   const [compare, setCompare] = useState<CompareMode>("overlay");
   if (matches.length === 0) {
     return <p className="muted">일치하는 곡을 찾지 못했습니다.</p>;
@@ -68,7 +71,7 @@ export function MatchList({ matches, playingId, playhead, onTogglePlay, contour 
                   <button type="button" aria-pressed={compare === "overlay"} onClick={() => setCompare("overlay")}>겹쳐 보기</button>
                   <button type="button" aria-pressed={compare === "stacked"} onClick={() => setCompare("stacked")}>위아래로</button>
                 </div>
-                <ShapeCompare contour={contour} match={m} playhead={playhead} mode={compare} />
+                <ShapeCompare contour={contour} match={m} playhead={playhead} mode={compare} photo={photo} />
               </div>
             )}
             {m.excerpt && key && (
@@ -78,6 +81,7 @@ export function MatchList({ matches, playingId, playhead, onTogglePlay, contour 
                 activeNote={playing ? activeExcerptNote(m.excerpt, playhead) : null}
                 terrain={contour}
                 showTerrain={playing}
+                playIndex={playing ? noteOrderIndex(excerptEvents(m.excerpt), playhead) : null}
               />
             )}
           </li>
