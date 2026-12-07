@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { barAt, finders, scenePlace, songTimeline, type ExpeditionEvent, type Progress } from "@/lib/expedition";
+import { barAt, finderCell, finders, scenePlace, songTimeline, type ExpeditionEvent, type Progress } from "@/lib/expedition";
 import { drawScene, notePoints, PAPER, type Rect } from "@/lib/inkScene";
 import { play, stopPlayback } from "@/lib/player";
 import type { Instrument } from "@/lib/samples";
@@ -9,6 +9,7 @@ import type { Instrument } from "@/lib/samples";
 interface Props {
   event: ExpeditionEvent;
   progress: Progress;
+  finderArt: HTMLImageElement | null;
   instrument: Instrument;
   onClose: () => void;
 }
@@ -20,7 +21,7 @@ const ease = (t: number) => (t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2);
 
 /** The finished song: every bar's scene in a row, the camera following the playhead, then the
  *  whole panorama with the melody drawn across it and everyone who found a bar. */
-export function ExpeditionEnding({ event, progress, instrument, onClose }: Props) {
+export function ExpeditionEnding({ event, progress, instrument, onClose, finderArt }: Props) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const timeline = useMemo(() => songTimeline(event), [event]);
   const beat = useRef(0);
@@ -89,7 +90,7 @@ export function ExpeditionEnding({ event, progress, instrument, onClose }: Props
       scenes.forEach((s, i) => {
         const r = rects[i];
         if (r.x > W || r.x + r.w < 0) return;
-        drawScene(ctx, r, { ...s, playhead: outro === 0 && i === current ? within : null, detail: Math.max(0.6, scale) });
+        drawScene(ctx, r, { ...s, finderArt, playhead: outro === 0 && i === current ? within : null, detail: Math.max(0.6, scale) });
       });
       // Mist where two places meet.
       rects.slice(1).forEach((r) => {
@@ -118,7 +119,7 @@ export function ExpeditionEnding({ event, progress, instrument, onClose }: Props
     };
     frame = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(frame);
-  }, [event, progress, timeline, credits, run]);
+  }, [event, progress, timeline, credits, run, finderArt]);
 
   return <div className="ending" role="dialog" aria-label={`${event.title} 완성 공연`}>
     <canvas ref={canvas} className="ending-canvas" />
@@ -132,6 +133,9 @@ export function ExpeditionEnding({ event, progress, instrument, onClose }: Props
       <ul>
         {people.map((p) => <li key={p.name}>
           <button className={p.mine ? "mine" : ""} onClick={() => start(event.bars.findIndex((b) => b.index === p.bar))}>
+            {finderArt && <span className="finder-portrait" aria-hidden="true" style={{
+              backgroundImage: `url(${finderArt.src})`, backgroundPositionX: finderCell(p.name) ? "100%" : "0%",
+            }} />}
             {p.name}{p.mine ? " (나)" : ""} · {p.bar + 1}마디{p.encore ? " · 앙코르" : ""}
           </button>
         </li>)}

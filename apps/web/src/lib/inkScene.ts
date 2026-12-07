@@ -1,7 +1,7 @@
 // Ink-wash scene of one expedition bar: terrain layers far → near on paper, the ridge, a staff that
 // follows the ridge with the bar's notes on it, a playhead, and the finders standing in front.
 import type { Bar, Find, Place } from "./expedition";
-import { barBeats, nameHue } from "./expedition.ts";
+import { barBeats, finderCell, nameHue } from "./expedition.ts";
 
 export interface Rect { x: number; y: number; w: number; h: number }
 
@@ -101,50 +101,27 @@ function fillLayer(ctx: CanvasRenderingContext2D, values: (number | null)[], rec
   ctx.fill();
 }
 
-export type Pose = "look" | "camera";
-
-export function drawAvatar(ctx: CanvasRenderingContext2D, cx: number, ground: number, size: number,
-  name: string, pose: Pose, mine: boolean) {
-  const hue = nameHue(name);
+function drawFinder(ctx: CanvasRenderingContext2D, art: HTMLImageElement | null,
+  cx: number, ground: number, size: number, finder: Find) {
   ctx.save();
-  ctx.fillStyle = `hsl(${hue} 45% 42%)`;
-  ctx.strokeStyle = ink(0.85);
-  ctx.lineWidth = Math.max(1, size * 0.06);
-  // body
-  ctx.beginPath();
-  ctx.moveTo(cx - size * 0.32, ground);
-  ctx.quadraticCurveTo(cx - size * 0.3, ground - size * 0.75, cx, ground - size * 0.78);
-  ctx.quadraticCurveTo(cx + size * 0.3, ground - size * 0.75, cx + size * 0.32, ground);
-  ctx.closePath();
-  ctx.fill();
-  ctx.stroke();
-  // head, looking right (towards the ridge)
-  ctx.fillStyle = "#f6efe2";
-  ctx.beginPath();
-  ctx.arc(cx + size * 0.04, ground - size * 0.98, size * 0.22, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.stroke();
-  ctx.fillStyle = ink(0.9);
-  ctx.beginPath();
-  ctx.arc(cx + size * 0.14, ground - size * 1.0, size * 0.035, 0, Math.PI * 2);
-  ctx.fill();
-  if (pose === "camera") {
-    ctx.fillStyle = ink(0.85);
-    ctx.fillRect(cx + size * 0.2, ground - size * 1.08, size * 0.26, size * 0.18);
-    ctx.fillStyle = "#f6efe2";
-    ctx.beginPath();
-    ctx.arc(cx + size * 0.33, ground - size * 0.99, size * 0.05, 0, Math.PI * 2);
-    ctx.fill();
-  } else {
-    ctx.beginPath();
-    ctx.moveTo(cx + size * 0.1, ground - size * 0.6);
-    ctx.lineTo(cx + size * 0.48, ground - size * 0.82);
-    ctx.stroke();
+  if (art) {
+    const cell = art.naturalWidth / 2;
+    ctx.drawImage(art, finderCell(finder.name) * cell, 0, cell, art.naturalHeight,
+      cx - size / 2, ground - size, size, size);
   }
-  ctx.fillStyle = mine ? SEAL : ink(0.85);
-  ctx.font = `${Math.round(size * 0.3)}px system-ui, sans-serif`;
+
+  const fontSize = size * 0.21;
+  ctx.font = `600 ${fontSize}px system-ui, sans-serif`;
   ctx.textAlign = "center";
-  ctx.fillText(mine ? `${name} (나)` : name, cx, ground + size * 0.36);
+  ctx.textBaseline = "middle";
+  const label = finder.mine ? `${finder.name} (나)` : finder.name;
+  const width = Math.min(ctx.measureText(label).width + fontSize, size);
+  ctx.fillStyle = "#fff8e9";
+  ctx.beginPath();
+  ctx.roundRect(cx - width / 2, ground, width, fontSize * 1.5, fontSize * 0.65);
+  ctx.fill();
+  ctx.fillStyle = finder.mine ? SEAL : `hsl(${nameHue(finder.name)} 25% 24%)`;
+  ctx.fillText(label, cx, ground + fontSize * 0.75, width - fontSize * 0.45);
   ctx.restore();
 }
 
@@ -152,13 +129,14 @@ export interface SceneOptions {
   bar: Bar;
   place: Place | null;
   finders: Find[];
+  finderArt: HTMLImageElement | null;
   /** 0..1 through the bar, or null when not playing. */
   playhead: number | null;
   /** Scale of avatars and text (1 = full scene). */
   detail?: number;
 }
 
-export function drawScene(ctx: CanvasRenderingContext2D, rect: Rect, { bar, place, finders, playhead, detail = 1 }: SceneOptions) {
+export function drawScene(ctx: CanvasRenderingContext2D, rect: Rect, { bar, place, finders, finderArt, playhead, detail = 1 }: SceneOptions) {
   ctx.save();
   ctx.beginPath();
   ctx.rect(rect.x, rect.y, rect.w, rect.h);
@@ -227,16 +205,16 @@ export function drawScene(ctx: CanvasRenderingContext2D, rect: Rect, { bar, plac
   }
 
   // Finders stand in the foreground on the left, looking towards the ridge.
-  const size = rect.h * 0.13 * detail;
+  const size = Math.min(rect.h * 0.24, rect.w * 0.18) * detail;
+  const firstX = rect.x + rect.w * 0.025 + size / 2;
   const shown = finders.slice(0, 4);
   shown.forEach((f, k) => {
-    drawAvatar(ctx, rect.x + rect.w * 0.07 + k * size * 1.05, rect.y + rect.h * 0.9, size, f.name,
-      k % 2 ? "camera" : "look", f.mine);
+    drawFinder(ctx, finderArt, firstX + k * size * 1.07, rect.y + rect.h * 0.90, size, f);
   });
   if (finders.length > shown.length) {
     ctx.fillStyle = ink(0.7);
     ctx.font = `${Math.round(size * 0.32)}px system-ui, sans-serif`;
-    ctx.fillText(`+${finders.length - shown.length}`, rect.x + rect.w * 0.07 + shown.length * size * 1.05, rect.y + rect.h * 0.88);
+    ctx.fillText(`+${finders.length - shown.length}`, firstX + shown.length * size * 1.07, rect.y + rect.h * 0.88);
   }
   ctx.fillStyle = ink(0.55);
   ctx.font = `${Math.round(rect.h * 0.035)}px system-ui, sans-serif`;

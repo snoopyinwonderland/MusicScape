@@ -187,6 +187,11 @@ export function clearProgress(id: string) {
   }
 }
 
+/** Stable sprite cell for each finder's name across scenes and credits. */
+export function finderCell(name: string): 0 | 1 {
+  return nameHue(name) % 2 === 0 ? 0 : 1;
+}
+
 /** Stable colour per name for avatars. */
 export function nameHue(name: string): number {
   let h = 0;

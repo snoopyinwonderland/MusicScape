@@ -1,5 +1,8 @@
 .expedition-page { max-width: none; padding: 0 0 96px; min-height: 100svh; background: #15171c; }
 .exp-head { display: flex; gap: 10px; align-items: flex-start; padding: 14px 16px 8px; }
+.exp-head .trail-friends { flex: 0 0 auto; align-self: center; width: clamp(80px, 12vw, 112px); height: auto; margin-left: auto; }
+.finder-portrait { display: inline-block; vertical-align: middle; width: 28px; height: 28px;
+  background-size: 200% 100%; background-repeat: no-repeat; margin-right: 4px; }
 .exp-head .back { color: var(--muted); text-decoration: none; font-size: 1.3rem; line-height: 1.2; }
 .exp-head h1 { font-size: 1.15rem; margin: 0 0 2px; }
 .exp-head p { margin: 0; color: var(--muted); font-size: .85rem; }

@@ -36,6 +36,7 @@ export default function ExpeditionPage() {
   const [name, setName] = useState("");
   const [instrument, setInstrument] = useState<Instrument>("cello");
   const [playhead, setPlayhead] = useState<number | null>(null);
+  const [finderArt, setFinderArt] = useState<HTMLImageElement | null>(null);
   const [ending, setEnding] = useState(false);
   const [notice, setNotice] = useState("");
 
@@ -118,6 +119,9 @@ export default function ExpeditionPage() {
         <h1>팬 원정대 · {event.title}</h1>
         <p>지도에 숨은 선율 조각을 모으면 곡이 완성됩니다. 모두 모이면 찾은 사람 모두가 나오는 공연이 열려요.</p>
       </div>
+      <img className="trail-friends" src={`${BASE}/expeditions/trail-friends.webp`}
+        width={112} height={56} alt="목도리를 두른 들쥐와 카메라를 든 다람쥐 원정대원"
+        onLoad={(e) => setFinderArt(e.currentTarget)} />
     </header>
 
     <section className="score-strip" aria-label="공동 악보">
@@ -151,7 +155,7 @@ export default function ExpeditionPage() {
         <span>닮음 {Math.round(place.score * 100)}점 · {Math.round(place.heading)}° 방향</span>
         <button className="close" aria-label="닫기" onClick={() => { stopPlayback(); setSelected(null); }}>×</button>
       </div>
-      <ScenePreview bar={bar} place={place} finders={finders(progress, bar.index).filter((f) => f.place === place.id)} playhead={playhead} />
+      <ScenePreview finderArt={finderArt} bar={bar} place={place} finders={finders(progress, bar.index).filter((f) => f.place === place.id)} playhead={playhead} />
       <div className="members" role="radiogroup" aria-label="연주할 단원">
         {MEMBERS.map((m) => <label key={m.id}>
           <input type="radio" name="member" checked={instrument === m.id} onChange={() => setInstrument(m.id)} /> {m.label}
@@ -182,6 +186,6 @@ export default function ExpeditionPage() {
       <button onClick={() => { clearProgress(event.id); setProgress(EMPTY); setEnding(false); }}>진행 초기화</button>
     </footer>
 
-    {ending && <ExpeditionEnding event={event} progress={progress} instrument={instrument} onClose={() => { stopPlayback(); setEnding(false); }} />}
+    {ending && <ExpeditionEnding finderArt={finderArt} event={event} progress={progress} instrument={instrument} onClose={() => { stopPlayback(); setEnding(false); }} />}
   </main>;
 }
