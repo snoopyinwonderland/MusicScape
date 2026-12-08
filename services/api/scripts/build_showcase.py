@@ -29,14 +29,21 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from plan_expedition import grid  # noqa: E402
 
 from app.config import get_settings  # noqa: E402
-from app.expedition import Phrase, compact_rests, heading_scores, pick_phrases, shape_scorer  # noqa: E402
+from app.expedition import (  # noqa: E402
+    Phrase,
+    compact_rests,
+    heading_scores,
+    pick_phrases,
+)
 from app.music.shape_index import ShapeIndex  # noqa: E402
 from app.pipeline.reference.dem import DemReferenceProvider, get_dem_provider  # noqa: E402
 from app.pipeline.reference.horizon import column_azimuths  # noqa: E402
 from app.schemas import CaptureMeta  # noqa: E402
 from app.showcase import (  # noqa: E402
     Landmark,
+    TimedPhrase,
     describe_place,
+    melody_scorer,
     pick_finds,
     pick_scenes,
     terrain_share,
@@ -45,7 +52,9 @@ from app.showcase import (  # noqa: E402
 PANORAMA_STEP = 0.5
 SAMPLES = 128
 LAYER_EDGES_M = [0, 1_500, 5_000, 15_000, 50_000]
-PHRASES_PER_SONG = 4  # the opening phrases are the ones people recognize
+# Every phrase: with notes required to rise and fall with the ridge, the opening four alone leave
+# almost nothing; the score is checked on screen with the tape laid over the ridge.
+PHRASES_PER_SONG = 999
 SEOUL_BOX = (37.42, 37.72, 126.80, 127.20)
 
 # (work id in the shape index, file id, Korean title, original title, composer). Public domain only.
@@ -202,7 +211,7 @@ class Song:
     phrases: list[Phrase]
 
 
-def load_songs(index: ShapeIndex) -> list[Song]:
+def load_songs(index: ShapeIndex, per_song: int = PHRASES_PER_SONG) -> list[Song]:
     by_work = {str(s["id"]): i for i, s in enumerate(index.streams)}
     songs = []
     for work, slug, ko, title, composer in SONGS:
@@ -212,7 +221,7 @@ def load_songs(index: ShapeIndex) -> list[Song]:
             continue
         notes = index.stream_notes(stream)
         rows = index.windows[index.windows[:, 0] == stream][:, 1:]
-        phrases = pick_phrases(rows, notes.pitches)[:PHRASES_PER_SONG]
+        phrases = pick_phrases(rows, notes.pitches)[:per_song]
         if not phrases:
             continue
         songs.append(Song(
@@ -250,6 +259,14 @@ def panoramas(
 
 def rounded(values: np.ndarray, digits: int = 2) -> list[float | None]:
     return [None if not math.isfinite(v) else round(float(v), digits) for v in values]
+
+
+def timed_phrase(song: Song, j: int) -> TimedPhrase:
+    """Phrase j in time, rests closed up: what the strip on screen shows."""
+    phrase = song.phrases[j]
+    s, e = phrase.start, phrase.start + phrase.length
+    onsets = compact_rests(song.onsets[s:e], song.durations[s:e])
+    return TimedPhrase(song.pitches[s:e], onsets, song.durations[s:e])
 
 
 def bar(song: Song, j: int, place: dict) -> dict:
@@ -299,12 +316,16 @@ def main() -> None:
     ap.add_argument("--heading-step", type=float, default=5.0)
     ap.add_argument("--fov", type=float, default=60.0)
     ap.add_argument("--eye-height", type=float, default=1.6)
-    ap.add_argument("--scene-floor", type=float, default=0.85)
+    # Lowest of shape, bends and note-by-note direction (app.showcase.melody_scorer).
+    ap.add_argument("--scene-floor", type=float, default=0.8)
     ap.add_argument("--find-floor", type=float, default=0.8)
     ap.add_argument("--per-viewpoint", type=int, default=2)
     ap.add_argument("--min-terrain", type=float, default=0.8,
                     help="opening scenes: least share of the skyline that is land, not buildings")
     ap.add_argument("--per-song", type=int, default=3)
+    ap.add_argument("--scenes", type=int, default=12, help="opening scenes, landmarks first")
+    ap.add_argument("--phrases", type=int, default=PHRASES_PER_SONG,
+                    help="phrases per song to hide, from the start")
     ap.add_argument("--bpm", type=float, default=80)
     ap.add_argument("--cache", type=Path, default=Path(__file__).resolve().parents[1]
                     / "data" / "expeditions" / "showcase-panoramas.npz")
@@ -313,10 +334,10 @@ def main() -> None:
 
     settings = get_settings()
     provider = get_dem_provider(settings)
-    songs = load_songs(ShapeIndex.load(settings.shape_index_dir))
+    songs = load_songs(ShapeIndex.load(settings.shape_index_dir), args.phrases)
     owners = [(k, j) for k, song in enumerate(songs) for j in range(len(song.phrases))]
     columns = [[c for c, (kk, _) in enumerate(owners) if kk == k] for k in range(len(songs))]
-    scorer = shape_scorer([songs[k].phrases[j] for k, j in owners])
+    scorer = melody_scorer([timed_phrase(songs[k], j) for k, j in owners])
     print(f"{len(songs)} songs, {len(owners)} phrases")
 
     views = [lm for lm in LANDMARKS if lm.view]
@@ -399,9 +420,38 @@ def main() -> None:
         out_songs.append({"id": song.id, "ko": song.ko, "title": song.title,
                           "composer": song.composer, "finds": len(bars), "best": top})
 
+    # Few landmark views pass a strict score with a short song list; fill the opening screen with
+    # each remaining song's best find (a map point, named by the landmark it is near).
+    shown = {s["song"] for s in scenes}
+    extra = []
+    for song in songs:
+        path = args.out / "songs" / f"{song.id}.json"
+        if song.id in shown or not path.exists():
+            continue
+        top = max(json.loads(path.read_text(encoding="utf-8"))["bars"],
+                  key=lambda b: b["places"][0]["score"])
+        place = top["places"][0]
+        if place["score"] < args.scene_floor or terrain_share(
+            np.array(place["ridge"], dtype=float), np.array(place["layers"], dtype=float)
+        ) < args.min_terrain:
+            continue
+        extra.append((place["score"], song, top))
+    for score, song, top in sorted(extra, key=lambda e: -e[0])[: max(0, args.scenes - len(scenes))]:
+        label = top["places"][0]["label"]
+        place = dict(top["places"][0], id=f"s{len(scenes) + 1}")
+        scenes.append({"id": place["id"], "song": song.id, "bar": dict(top, places=[place]),
+                       "viewpoint": f"{label} 지점" if label.endswith("km") else label})
+        print(f"scene {label} {place['heading']:.0f}°: {song.ko} "
+              f"phrase {top['index'] + 1} {score:.3f}")
+
+    # A song that no longer passes the floor leaves no stale file behind.
+    kept = {f"{s['id']}.json" for s in out_songs}
+    for old in (args.out / "songs").glob("*.json"):
+        if old.name not in kept:
+            old.unlink()
     index = {
         "version": 1, "area": args.area, "bpm": args.bpm, "fov": args.fov,
-        "eye_height": args.eye_height, "score": "shape_correlation",
+        "eye_height": args.eye_height, "score": "shape_bends_steps",
         "scenes": scenes, "songs": out_songs,
     }
     (args.out / "index.json").write_text(json.dumps(index, ensure_ascii=False), encoding="utf-8")

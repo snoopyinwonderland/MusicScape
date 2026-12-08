@@ -59,6 +59,81 @@ export function noteSlots(bar: Bar, rect: Rect, range: [number, number], playhea
   });
 }
 
+/** Ridge value (angle) at a fraction 0..1 across the view, skipping gaps. */
+function ridgeAt(ridge: (number | null)[], at: number): number | null {
+  const pos = Math.min(1, Math.max(0, at)) * (ridge.length - 1);
+  const i = Math.floor(pos);
+  const a = ridge[i];
+  const b = ridge[Math.min(ridge.length - 1, i + 1)];
+  if (a === null || !Number.isFinite(a)) return b ?? null;
+  if (b === null || !Number.isFinite(b)) return a;
+  return a + (b - a) * (pos - i);
+}
+
+/**
+ * The punched notes laid over the ridge, to compare by eye: x = time across the whole view (as
+ * scored), y = pitch scaled to the ridge's own rise and fall (same mean and spread over the notes'
+ * centers, higher note higher). Holes sit on the line where the melody and the ridge agree.
+ */
+export function ridgeSlots(bar: Bar, rect: Rect, ridge: (number | null)[], y: (angle: number) => number,
+  playhead: number | null): Slot[] {
+  const beats = barBeats(bar) || 1;
+  const centers = bar.notes.map(([, onset, duration]) => (onset + duration / 2) / beats);
+  const heights = centers.map((c) => {
+    const a = ridgeAt(ridge, c);
+    return a === null ? null : y(a);
+  });
+  const known = heights.filter((v): v is number => v !== null);
+  const mean = (xs: number[]) => xs.reduce((s, v) => s + v, 0) / Math.max(1, xs.length);
+  const spread = (xs: number[]) => Math.sqrt(mean(xs.map((v) => (v - mean(xs)) ** 2)));
+  const pitches = bar.notes.map(([m]) => m);
+  const yMean = known.length ? mean(known) : rect.y + rect.h * 0.5;
+  const ySpread = known.length ? spread(known) : 0;
+  const pMean = mean(pitches);
+  const pSpread = spread(pitches);
+  const h = Math.max(3, rect.h * 0.03);
+  const gap = Math.min(rect.w * 0.004, 2);
+  return bar.notes.map(([midi, onset, duration]) => {
+    const z = pSpread > 0 ? (midi - pMean) / pSpread : 0;
+    const active = playhead !== null && playhead >= onset / beats && playhead < (onset + duration) / beats;
+    return {
+      x: rect.x + (rect.w * onset) / beats + gap / 2,
+      y: yMean - z * ySpread - h / 2,
+      w: Math.max(h, (rect.w * duration) / beats - gap),
+      h,
+      active,
+    };
+  });
+}
+
+/** Holes over the ridge: a paper rim so they read on dark ink, joined by a faint thread in time order. */
+function drawRidgeTape(ctx: CanvasRenderingContext2D, slots: Slot[]) {
+  ctx.save();
+  ctx.strokeStyle = "rgba(184,55,43,0.45)";
+  ctx.lineWidth = 1.2;
+  ctx.setLineDash([3, 3]);
+  ctx.beginPath();
+  slots.forEach((s, k) => {
+    const cx = s.x + s.w / 2;
+    const cy = s.y + s.h / 2;
+    if (k === 0) ctx.moveTo(cx, cy); else ctx.lineTo(cx, cy);
+  });
+  ctx.stroke();
+  ctx.setLineDash([]);
+  for (const s of slots) {
+    const rim = Math.max(1.5, s.h * 0.45);
+    ctx.fillStyle = "rgba(248,243,231,0.92)";
+    ctx.beginPath();
+    ctx.roundRect(s.x - rim, s.y - rim, s.w + 2 * rim, s.h + 2 * rim, (s.h + 2 * rim) / 2);
+    ctx.fill();
+    ctx.fillStyle = s.active ? SEAL : ink(0.85);
+    ctx.beginPath();
+    ctx.roundRect(s.x, s.y, s.w, s.h, s.h / 2);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
 /** Paper, sprocket holes, faint guide rows, a bar line at each edge, and the punched notes. */
 export function drawStrip(ctx: CanvasRenderingContext2D, rect: Rect, slots: Slot[]) {
   const s = stripBox(rect);
@@ -171,11 +246,13 @@ export interface SceneOptions {
   range?: [number, number];
   /** Bottom-right caption; default "N마디", empty for none. */
   caption?: string;
+  /** "sky": the strip floats above (expedition); "ridge": the holes lie over the ridge to compare. */
+  tape?: "sky" | "ridge";
 }
 
 export function drawScene(ctx: CanvasRenderingContext2D, rect: Rect,
   { bar, place, finders, finderArt, playhead, detail = 1, range = pitchRange([bar]),
-    caption = `${bar.index + 1}마디${bar.required ? "" : " · 이음"}` }: SceneOptions) {
+    caption = `${bar.index + 1}마디${bar.required ? "" : " · 이음"}`, tape = "sky" }: SceneOptions) {
   ctx.save();
   ctx.beginPath();
   ctx.rect(rect.x, rect.y, rect.w, rect.h);
@@ -207,16 +284,18 @@ export function drawScene(ctx: CanvasRenderingContext2D, rect: Rect,
     ctx.fillRect(rect.x, rect.y, rect.w, rect.h);
   }
 
+  const onRidge = tape === "ridge" && !!place;
+  if (onRidge) drawRidgeTape(ctx, ridgeSlots(bar, rect, ridge, y, playhead));
   // The bar as a music-box paper strip in the sky; its holes rise and fall like the ridge below.
-  drawStrip(ctx, rect, noteSlots(bar, rect, range, playhead));
+  else drawStrip(ctx, rect, noteSlots(bar, rect, range, playhead));
 
   if (playhead !== null) {
-    const x = rect.x + rect.w * (MARGIN + (1 - 2 * MARGIN) * playhead);
+    const x = onRidge ? rect.x + rect.w * playhead : rect.x + rect.w * (MARGIN + (1 - 2 * MARGIN) * playhead);
     ctx.strokeStyle = SEAL;
-    ctx.globalAlpha = 0.75;
+    ctx.globalAlpha = onRidge ? 0.35 : 0.75;
     ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.moveTo(x, stripBox(rect).y);
+    ctx.moveTo(x, onRidge ? rect.y + rect.h * 0.08 : stripBox(rect).y);
     ctx.lineTo(x, rect.y + rect.h * 0.9);
     ctx.stroke();
     ctx.globalAlpha = 1;

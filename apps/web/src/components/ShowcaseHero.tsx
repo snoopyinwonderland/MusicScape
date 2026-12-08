@@ -58,7 +58,7 @@ export function ShowcaseHero({ showcase, onFindSong }: Props) {
       <b>{scene.viewpoint}</b>에서 {compassName(place.heading)}쪽을 바라보면
     </p>
     <div className="hero-scene">
-      <ScenePreview bar={scene.bar} place={place} finders={[]} finderArt={null} playhead={playhead} caption="" />
+      <ScenePreview bar={scene.bar} place={place} finders={[]} finderArt={null} playhead={playhead} caption="" tape="ridge" />
       {playhead === null && !shown && <button className="hero-play" onClick={listen} aria-label="능선의 노래 듣기">▶</button>}
     </div>
     <div className="hero-answer" aria-live="polite">

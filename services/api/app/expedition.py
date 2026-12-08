@@ -53,13 +53,38 @@ def shape_scorer(phrases: list[Phrase]) -> Scorer:
     Unlike the app's match %, it does not depend on how many other songs the index holds,
     so one song's phrases can be scored on their own.
     """
-    shapes = znorm(np.stack([resample(p.pitches, QUERY_LENGTH) for p in phrases]), axis=1)
+    return curve_scorer([p.pitches for p in phrases])
+
+
+def curve_scorer(curves: list[np.ndarray], detail: bool = False) -> Scorer:
+    """`shape_scorer` over any curves, e.g. phrases sampled in time (`app.showcase.timed_curve`).
+
+    With `detail`, the score is the lower of the plain correlation and the correlation after
+    removing each curve's straight-line slope. A ridge falling away from a summit otherwise matches
+    any falling phrase at 0.9 whatever its bends; the eye compares the bends.
+    """
+    shapes = znorm(
+        np.stack([resample(np.asarray(c, dtype=np.float64), QUERY_LENGTH) for c in curves]), axis=1
+    )
+    bends = detrend(shapes)
 
     def score(query: np.ndarray, turns: int) -> np.ndarray:
         q = znorm(resample(np.asarray(query, dtype=np.float64), QUERY_LENGTH))
-        return np.clip(shapes @ q / QUERY_LENGTH, 0.0, 1.0)
+        out = shapes @ q / QUERY_LENGTH
+        if detail:
+            out = np.minimum(out, bends @ detrend(q[None, :])[0] / QUERY_LENGTH)
+        return np.clip(out, 0.0, 1.0)
 
     return score
+
+
+def detrend(rows: np.ndarray) -> np.ndarray:
+    """Each row minus its least-squares straight line, then z-normalized (flat → zeros)."""
+    t = np.arange(rows.shape[-1], dtype=np.float64)
+    t -= t.mean()
+    slope = rows @ t / (t @ t)
+    centered = rows - rows.mean(axis=-1, keepdims=True)
+    return znorm(centered - slope[..., None] * t, axis=-1)
 
 
 def place_scores(

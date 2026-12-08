@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {
   compassName, nextViewpoint, parseShowcase, parseSongFinds, phraseName, searchSongs, songFromUrl, songUrl, turnAround,
 } from "../src/lib/showcase.ts";
+import { angleMapper, ridgeSlots } from "../src/lib/inkScene.ts";
 
 const scene = (id, viewpoint) => ({ id, viewpoint, song: id, bar: { index: 0, start: 0, length: 1, notes: [], required: true, places: [] } });
 const scenes = [scene("a", "인왕산"), scene("b", "남산"), scene("c", "인왕산"), scene("d", "관악산")];
@@ -38,6 +39,22 @@ test("a song link carries only the song", () => {
   assert.equal(url, "https://example.test/MusicScape/?song=twinkle");
   assert.equal(songFromUrl("?song=twinkle", songs), "twinkle");
   assert.equal(songFromUrl("?song=unknown", songs), null);
+});
+
+test("tape over the ridge: higher notes sit higher, centred on the ridge", () => {
+  const rect = { x: 0, y: 0, w: 400, h: 200 };
+  const ridge = [0, 1, 2, 1, 0];
+  const y = angleMapper(ridge, rect);
+  const bar = { index: 0, start: 0, length: 3, required: true, places: [], notes: [[60, 0, 1], [67, 1, 2], [60, 3, 1]] };
+  const slots = ridgeSlots(bar, rect, ridge, y, 1.5 / 4);
+  assert.ok(slots[1].y < slots[0].y);
+  assert.equal(slots[0].y, slots[2].y);
+  assert.deepEqual(slots.map((s) => s.active), [false, true, false]);
+  assert.ok(Math.abs(slots[1].w - 2 * slots[0].w) < 3); // note value across, whole width = whole phrase
+  const centre = (s) => s.y + s.h / 2;
+  const mean = slots.reduce((a, s) => a + centre(s), 0) / 3;
+  const ridgeMean = [1 / 8, 1 / 2, 7 / 8].reduce((a, c) => a + y(c * 4 <= 2 ? c * 4 : 4 - c * 4), 0) / 3;
+  assert.ok(Math.abs(mean - ridgeMean) < 0.5);
 });
 
 test("files are checked before use", () => {

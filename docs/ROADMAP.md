@@ -67,8 +67,9 @@
 - [x] 원정대 시제품 `/expedition`: 행사 파일(`scripts/build_expedition_event.py` → `public/expeditions/*.json`),
   지도 아이콘, 공동 악보(이음 마디 포함), 능선·선율 듣기, 별명 수집, 부탁 링크(`?ask=N`), 초연·앙코르,
   수묵화 엔딩(거리별 능선 `compute_horizon_bands`, 아바타, 하늘의 뮤직박스 종이 띠, 전체 파노라마와 크레디트). 진행은 브라우저에만.
-- [x] 메인 화면 시제품(GAME_DESIGN 13장): 들어오자마자 들리는 명소 풍경, 곡 → 숨은 장소("내 노래는 어디에", `?song=`).
-  `app/showcase.py`, `scripts/build_showcase.py` → `public/showcase/`(퍼블릭 도메인 35곡, 서울).
+- [x] 메인 화면 시제품(GAME_DESIGN 13장): 들어오자마자 들리는 명소 풍경, 곡 → 숨은 장소("이 노래는 어디에", `?song=`).
+  `app/showcase.py`, `scripts/build_showcase.py` → `public/showcase/`(퍼블릭 도메인 35곡 중 28곡, 서울 일대,
+  시간 축 모양·굴곡·한 음씩 방향 중 가장 낮은 점수 80점 이상, 테이프를 능선 위에 겹쳐 비교).
 - [ ] 메인 다음 후보: 선 긋기(선 → 노래와 실제 산), 오늘의 능선. 첫 화면 장면은 듣기 검증으로 고르기.
 - [ ] G-A 장소 묶기, DTW 점수, 프레이즈 구별, 듣기 검증 자료, 국내 규모 실험.
 - [ ] G-B 시제품 다듬기: 세로 화면의 마지막 파노라마(지금은 한 줄로 작게), 영상 저장, 단원 음색 번갈아 연주.

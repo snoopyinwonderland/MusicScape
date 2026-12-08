@@ -79,10 +79,10 @@ export const SongFinder = forwardRef<HTMLElement, Props>(function SongFinder({ s
     }
   }
 
-  return <section className="song-finder" ref={ref} aria-label="내 노래는 어디에 숨어 있을까">
-    <h2>내 노래는 어디에 숨어 있을까?</h2>
+  return <section className="song-finder" ref={ref} aria-label="이 노래는 어디에 숨어 있을까">
+    <h2>이 노래는 어디에 숨어 있을까?</h2>
     <p className="muted">노래를 고르면, {showcase.area}에서 그 노래와 같은 모양으로 솟은 능선과 지붕선을 찾아 드립니다.</p>
-    <input className="song-search" type="search" value={query} placeholder="곡 이름이나 작곡가 (예: 엘리제, 모차르트)"
+    <input className="song-search" type="search" value={query} placeholder="곡 이름이나 작곡가 (예: 달빛, 모차르트)"
       onChange={(e) => setQuery(e.target.value)} aria-label="곡 검색" />
     <div className="song-chips" role="listbox" aria-label="곡 목록">
       {matches.map((s) => <button key={s.id} role="option" aria-selected={selected === s.id}
@@ -106,7 +106,7 @@ export const SongFinder = forwardRef<HTMLElement, Props>(function SongFinder({ s
         <b>{place.label}</b>에서 <b>{compassName(place.heading)}쪽({Math.round(place.heading)}°)</b>을 바라보면
         {" "}{phraseName(bar.index)}이 들립니다. <span className="muted">모양 닮음 {Math.round(place.score * 100)}점</span>
       </p>
-      <ScenePreview bar={bar} place={place} finders={[]} finderArt={null} playhead={playhead} caption="" />
+      <ScenePreview bar={bar} place={place} finders={[]} finderArt={null} playhead={playhead} caption="" tape="ridge" />
       <div className="hero-actions">
         <button className="button primary" onClick={listen}>{playhead === null ? "▶ 능선 듣기" : "■ 멈춤"}</button>
         <button className="button" onClick={share}>친구에게 보내기</button>

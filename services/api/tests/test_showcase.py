@@ -1,13 +1,17 @@
 ﻿import numpy as np
 
-from app.expedition import Phrase, heading_scores, place_scores, shape_scorer
+from app.expedition import Phrase, curve_scorer, heading_scores, place_scores, shape_scorer
+from app.pipeline.features import resample, znorm
 from app.showcase import (
     Landmark,
+    TimedPhrase,
     compass,
     describe_place,
+    melody_scorer,
     pick_finds,
     pick_scenes,
     terrain_share,
+    timed_curve,
 )
 
 
@@ -27,6 +31,43 @@ def test_places_are_described_by_the_nearest_named_place():
     text = describe_place(37.578, 126.949, anchors)
     assert text.startswith("인왕산 정상에서 남서쪽 ") and text.endswith("km")
     assert describe_place(37.5, 127.0, []) == ""
+
+
+def test_timed_curve_holds_each_note_for_its_length():
+    curve = timed_curve(np.array([60, 62]), np.array([0.0, 1.0]), np.array([1.0, 3.0]), samples=8)
+    assert curve.tolist() == [60, 60, 62, 62, 62, 62, 62, 62]
+
+
+def test_timed_scoring_prefers_the_ridge_the_strip_looks_like():
+    # One short low note then a long high one: on screen a short dip and a long plateau.
+    pitches, onsets, durations = np.array([60, 67, 60, 67]), np.array([0, 1, 5, 6.0]), np.ones(4)
+    durations[[1, 3]] = 4.0
+    timed = curve_scorer([timed_curve(pitches, onsets, durations)])
+    by_order = curve_scorer([pitches])
+    x = np.linspace(0, 1, 128)
+    plateau = np.where((x % 0.5) < 0.1, 0.0, 1.0)  # short dip, long plateau, twice
+    query = znorm(resample(plateau, 64))
+    assert timed(query, 2)[0] > 0.9 > by_order(query, 2)[0]
+
+
+def test_detail_scoring_ignores_a_shared_slope():
+    x = np.linspace(0, 1, 64)
+    falling_ridge = -3 * x + 0.25 * np.sin(2 * np.pi * 3 * x)  # mostly a slope, three small bumps
+    falling_phrase = -3 * x - 0.25 * np.sin(2 * np.pi * 3 * x)  # same slope, opposite bumps
+    q = znorm(falling_ridge)
+    assert curve_scorer([falling_phrase])(q, 3)[0] > 0.9
+    assert curve_scorer([falling_phrase], detail=True)(q, 3)[0] == 0.0
+    assert curve_scorer([falling_ridge], detail=True)(q, 3)[0] > 0.99
+
+
+def test_step_score_counts_repeated_notes_against_a_moving_ridge():
+    up_down = TimedPhrase(np.array([60, 62, 64, 62, 60, 62, 64, 62.0]), np.arange(8.0), np.ones(8))
+    repeats = TimedPhrase(np.array([60, 60, 64, 64, 60, 60, 64, 64.0]), np.arange(8.0), np.ones(8))
+    x = np.linspace(0, 1, 64)
+    ridge = znorm(-np.cos(2 * np.pi * 2 * (x - 1 / 16)))  # rises and falls with up_down
+    scores = melody_scorer([up_down, repeats])(ridge, 3)
+    assert scores[0] > 0.8
+    assert scores[1] < 0.6  # half its steps hold a note while the ridge moves
 
 
 def test_terrain_share_spots_a_wall_in_front_of_the_mountains():

@@ -1,5 +1,7 @@
 """Main-page showcase (docs/GAME_DESIGN.md §13): landscapes that sing, and where a song is hidden.
 
+Phrases are scored the way the strip on screen draws them (`melody_scorer`): in time, by their
+bends rather than the ridge's overall slope, and note by note in direction.
 Two picks over precomputed scores, both pure:
 
 - `pick_scenes`: for the opening screen, which (viewpoint, heading, song) to show. A viewpoint keeps
@@ -15,7 +17,8 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from app.expedition import distance_km
+from app.expedition import Scorer, curve_scorer, distance_km
+from app.pipeline.features import QUERY_LENGTH, resample, znorm
 
 COMPASS = ("북", "북동", "동", "남동", "남", "남서", "서", "북서")
 
@@ -50,6 +53,69 @@ def describe_place(lat: float, lon: float, anchors: list[Landmark], at_km: float
         return nearest.name
     direction = compass(bearing_deg((nearest.lat, nearest.lon), (lat, lon)))
     return f"{nearest.name}에서 {direction}쪽 {d:.1f}km"
+
+
+def timed_curve(
+    pitches: np.ndarray, onsets: np.ndarray, durations: np.ndarray, samples: int = QUERY_LENGTH
+) -> np.ndarray:
+    """A phrase as the music-box strip draws it: each note holds its pitch across its length.
+
+    Scoring by note order alone ignores rhythm, so a ridge could match a phrase whose long notes
+    stretch it into another shape on screen. `onsets` start at 0 (rests already closed up).
+    """
+    onsets = np.asarray(onsets, dtype=np.float64)
+    end = float(np.max(onsets + np.asarray(durations, dtype=np.float64)))
+    t = (np.arange(samples) + 0.5) / samples * end
+    which = np.clip(np.searchsorted(onsets, t, side="right") - 1, 0, len(onsets) - 1)
+    return np.asarray(pitches, dtype=np.float64)[which]
+
+
+FLAT_STEP = 0.12  # ridge change (z units of the 64-point query) below which a step counts as level
+
+
+@dataclass(frozen=True)
+class TimedPhrase:
+    pitches: np.ndarray
+    onsets: np.ndarray  # from 0, rests closed up
+    durations: np.ndarray
+
+
+def melody_scorer(phrases: list[TimedPhrase], flat_step: float = FLAT_STEP) -> Scorer:
+    """What the eye checks between the strip and the ridge, as the lowest of three, 0..1:
+
+    - shape: correlation of the ridge and the phrase drawn in time (`timed_curve`);
+    - bends: the same after removing both straight-line slopes (a ridge falling from a summit
+      otherwise matches any falling phrase);
+    - steps: share of note changes where the ridge goes the same way between the two notes'
+      centers — up, down, or level for a repeated note. Mountains rarely hold still, many melodies
+      repeat notes; this is the score that notices.
+    """
+    shape = curve_scorer(
+        [timed_curve(p.pitches, p.onsets, p.durations) for p in phrases], detail=True
+    )
+    longest = max(len(p.pitches) for p in phrases)
+    centers = np.zeros((len(phrases), longest))
+    moves = np.zeros((len(phrases), longest - 1))
+    used = np.zeros_like(moves, dtype=bool)
+    for i, p in enumerate(phrases):
+        onsets = np.asarray(p.onsets, dtype=np.float64)
+        durations = np.asarray(p.durations, dtype=np.float64)
+        n = len(onsets)
+        centers[i, :n] = (onsets + durations / 2) / float(np.max(onsets + durations))
+        moves[i, : n - 1] = np.sign(np.diff(np.asarray(p.pitches, dtype=np.float64)))
+        used[i, : n - 1] = True
+    grid = np.linspace(0, 1, QUERY_LENGTH)
+    counts = used.sum(axis=1)
+
+    def score(query: np.ndarray, turns: int) -> np.ndarray:
+        q = znorm(resample(np.asarray(query, dtype=np.float64), QUERY_LENGTH))
+        ridge = np.interp(centers, grid, q)
+        change = np.diff(ridge, axis=1)
+        ridge_moves = np.where(np.abs(change) < flat_step, 0.0, np.sign(change))
+        steps = ((ridge_moves == moves) & used).sum(axis=1) / np.maximum(counts, 1)
+        return np.minimum(shape(query, turns), steps)
+
+    return score
 
 
 def terrain_share(ridge: np.ndarray, layers: np.ndarray, tolerance_deg: float = 1.0) -> float:
