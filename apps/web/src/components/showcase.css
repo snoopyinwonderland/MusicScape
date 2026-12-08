@@ -1,0 +1,43 @@
+/* Main-page showcase: a landscape that sings, and "where is my song hidden?". */
+.hero { margin: 16px 0 8px; }
+.hero-where { margin: 0 0 6px; font-size: 1.05rem; }
+.hero-scene { position: relative; }
+.hero .scene-preview, .song-finder .scene-preview {
+  width: 100%; height: clamp(200px, 42vw, 300px); border-radius: 10px; display: block; background: #efe9dc;
+}
+.hero-play {
+  position: absolute; left: 50%; top: 58%; transform: translate(-50%, -50%);
+  width: 64px; height: 64px; border-radius: 50%; border: 0; padding: 0 0 0 5px;
+  background: #b8372bee; color: #fff; font-size: 1.6rem; cursor: pointer; box-shadow: 0 4px 18px #0005;
+}
+.hero-answer { min-height: 1.6em; margin: 8px 0 4px; }
+.hero-song { font-weight: 700; font-size: 1.1rem; color: #ffd9a8; }
+.hero-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 8px 0; }
+.hero-actions .button { padding: 9px 14px; }
+.link-button { background: none; border: 0; padding: 4px 2px; color: var(--accent); font: inherit; cursor: pointer; }
+
+.song-finder h2 { margin-top: 28px; }
+.song-finder h3 { margin: 16px 0 8px; font-size: 1.05rem; }
+.song-search {
+  width: 100%; padding: 10px 12px; border-radius: 10px; border: 1px solid #2a2f3a;
+  background: var(--surface); color: var(--text); font: inherit;
+}
+.song-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0; max-height: 9.5em; overflow-y: auto; }
+.song-chip {
+  display: inline-flex; flex-direction: column; align-items: flex-start; padding: 5px 10px; border-radius: 10px;
+  border: 1px solid #2a2f3a; background: var(--surface); color: var(--text); font: inherit; font-size: .88rem; cursor: pointer;
+}
+.song-chip small { color: var(--muted); font-size: .7rem; }
+.song-chip.on { background: #efe9dc; color: #22262c; border-color: #efe9dc; }
+.song-chip.on small { color: #6b5f4a; }
+.find-tabs { display: flex; gap: 6px; overflow-x: auto; margin-bottom: 8px; }
+.find-tabs button {
+  display: flex; flex-direction: column; align-items: flex-start; min-width: 0; padding: 6px 10px; border-radius: 8px;
+  border: 1px solid #2a2f3a; background: var(--surface); color: var(--text); font: inherit; font-size: .85rem; cursor: pointer;
+}
+.find-tabs button small { color: var(--muted); font-size: .72rem; white-space: nowrap; }
+.find-tabs button.on { border-color: #b8372b; }
+.find-where { margin: 0 0 8px; }
+.song-map { height: 260px; min-height: 0; margin: 8px 0; border-radius: 10px; overflow: hidden; }
+.expedition-banner { margin: 24px 0 0; padding: 10px 12px; border-radius: 10px; background: #2a2116; }
+.expedition-banner a { color: #ffd9a8; text-decoration: none; font-weight: 600; }

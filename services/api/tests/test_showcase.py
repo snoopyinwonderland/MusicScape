@@ -1,0 +1,82 @@
+﻿import numpy as np
+
+from app.expedition import Phrase, heading_scores, place_scores, shape_scorer
+from app.showcase import (
+    Landmark,
+    compass,
+    describe_place,
+    pick_finds,
+    pick_scenes,
+    terrain_share,
+)
+
+
+def test_compass_names_eight_directions():
+    assert [compass(b) for b in (0, 44, 46, 90, 180, 225, 270, 337, 359)] == [
+        "북", "북동", "북동", "동", "남", "남서", "서", "북서", "북",
+    ]
+
+
+def test_places_are_described_by_the_nearest_named_place():
+    anchors = [
+        Landmark("인왕산 정상", 37.585, 126.9577),
+        Landmark("남산 팔각정", 37.5512, 126.9882),
+    ]
+    assert describe_place(37.5851, 126.9578, anchors) == "인왕산 정상"
+    # ~1.1 km south-west of 인왕산.
+    text = describe_place(37.578, 126.949, anchors)
+    assert text.startswith("인왕산 정상에서 남서쪽 ") and text.endswith("km")
+    assert describe_place(37.5, 127.0, []) == ""
+
+
+def test_terrain_share_spots_a_wall_in_front_of_the_mountains():
+    layers = np.array([[0.5, 0.6, 0.4, 0.3], [1.0, 2.0, 1.5, np.nan]])
+    assert terrain_share(np.array([1.0, 2.0, 1.5, 0.3]), layers) == 1.0
+    wall = np.array([9.0, 9.0, 1.5, 0.3])  # a near building over the left half
+    assert terrain_share(wall, layers) == 0.5
+    assert terrain_share(np.array([np.nan] * 4), layers) == 0.0
+
+
+def test_scenes_use_each_song_once_and_turn_far_enough_at_one_viewpoint():
+    headings = np.arange(0, 360, 30.0)  # 12 headings
+    scores = np.full((2, 12, 3), 0.5)
+    scores[0, 0, 0] = 0.99  # viewpoint 0 north: song 0
+    scores[0, 1, 1] = 0.98  # only 30° away: rejected at viewpoint 0
+    scores[1, 4, 1] = 0.97  # song 1 then lands at viewpoint 1
+    scores[0, 6, 0] = 0.96  # song 0 again: rejected
+    scores[0, 6, 2] = 0.95  # viewpoint 0 south: song 2
+    scores[1, 5, 2] = 0.94  # song 2 used
+    scores[1, 9, 0] = np.nan
+    picked = pick_scenes(scores, headings, floor=0.9, per_viewpoint=2, min_turn=60)
+    assert picked == [(0, 0, 0), (1, 4, 1), (0, 6, 2)]
+    assert pick_scenes(scores, headings, floor=0.999) == []
+
+
+def test_finds_put_the_opening_phrase_first_and_spread_places():
+    latlon = np.array([[37.50, 127.00], [37.505, 127.00], [37.60, 127.00], [37.70, 127.00]])
+    scores = np.array([
+        [0.80, 0.99, 0.70],  # place 0: best overall is phrase 1
+        [0.90, 0.98, 0.97],  # place 1: 0.55 km from place 0
+        [0.86, 0.60, 0.95],
+        [np.nan, np.nan, np.nan],
+    ])
+    picked = pick_finds(scores, latlon, floor=0.85, per_song=3, min_gap_km=1.5)
+    # Opening phrase at its best place (1); place 0 is too close for phrase 1's best; phrase 2 at 2.
+    assert picked == [(1, 0), (2, 2)]
+    assert pick_finds(scores, latlon, floor=0.999) == []
+
+
+def test_heading_scores_agree_with_place_scores():
+    phrase = np.array([60, 64, 67, 64, 60, 62, 65, 69, 72, 69, 65, 62, 60, 59, 57, 55], dtype=float)
+    scorer = shape_scorer([Phrase(0, 16, phrase)])
+    bearings = np.arange(0, 360, 0.5)
+    panorama = np.zeros_like(bearings)
+    east = (bearings >= 60) & (bearings < 120)
+    panorama[east] = np.interp(bearings[east], np.linspace(60, 120, 16), (phrase - 60) / 10)
+    args = (panorama, bearings, scorer, 1, 60.0, 5.0, 128, 0.4, 2)
+    headings, table = heading_scores(*args)
+    best, heading, views = place_scores(*args)
+    assert table.shape == (72, 1)
+    assert views == int((~np.isnan(table[:, 0])).sum()) > 0
+    assert best[0] == np.nanmax(table[:, 0])
+    assert heading[0] == headings[np.nanargmax(table[:, 0])] == 90

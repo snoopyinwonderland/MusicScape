@@ -13,6 +13,8 @@ export interface Place {
   ridge: (number | null)[];
   /** Terrain-only ridges per distance band, near → far, same azimuths. */
   layers: (number | null)[][];
+  /** Showcase only: a public landmark's name, or "near <landmark>". */
+  label?: string;
 }
 
 export interface Bar {

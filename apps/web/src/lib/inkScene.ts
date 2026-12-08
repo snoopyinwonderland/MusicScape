@@ -169,10 +169,13 @@ export interface SceneOptions {
   detail?: number;
   /** Pitch range of the strip; pass the whole song's so every scene uses the same rows. */
   range?: [number, number];
+  /** Bottom-right caption; default "N마디", empty for none. */
+  caption?: string;
 }
 
 export function drawScene(ctx: CanvasRenderingContext2D, rect: Rect,
-  { bar, place, finders, finderArt, playhead, detail = 1, range = pitchRange([bar]) }: SceneOptions) {
+  { bar, place, finders, finderArt, playhead, detail = 1, range = pitchRange([bar]),
+    caption = `${bar.index + 1}마디${bar.required ? "" : " · 이음"}` }: SceneOptions) {
   ctx.save();
   ctx.beginPath();
   ctx.rect(rect.x, rect.y, rect.w, rect.h);
@@ -234,6 +237,6 @@ export function drawScene(ctx: CanvasRenderingContext2D, rect: Rect,
   ctx.fillStyle = ink(0.55);
   ctx.font = `${Math.round(rect.h * 0.035)}px system-ui, sans-serif`;
   ctx.textAlign = "right";
-  ctx.fillText(`${bar.index + 1}마디${bar.required ? "" : " · 이음"}`, rect.x + rect.w - rect.w * 0.03, rect.y + rect.h * 0.95);
+  ctx.fillText(caption, rect.x + rect.w - rect.w * 0.03, rect.y + rect.h * 0.95);
   ctx.restore();
 }

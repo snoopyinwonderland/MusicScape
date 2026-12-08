@@ -7,6 +7,7 @@ import { ConditionControls, ConditionsLine, useCaptureConditions } from "@/compo
 import { AnalysisSummary } from "@/components/AnalysisSummary";
 import { ContourOverlay, type EditMode } from "@/components/ContourOverlay";
 import { MatchList, matchKey } from "@/components/MatchList";
+import { ShowcaseSection } from "@/components/ShowcaseSection";
 import { SoundPanel } from "@/components/SoundPanel";
 import { CameraCapture, type Shot } from "@/components/CameraCapture";
 import { CompareWithMap, formatPoint, ShotMap } from "@/components/ShotMap";
@@ -193,11 +194,20 @@ export default function Home() {
     <main>
       <header>
         <h1>MusicScape</h1>
-        <Link href="/map" className="map-link">지도에서 숨은 멜로디 찾기 ↗</Link>
-        <p className="muted">
-          산 능선과 빌딩 스카이라인을 찍으면, 그 윤곽과 닮은 멜로디를 찾아 일치율을 보여줍니다.
-        </p>
+        <p className="muted">산 능선과 지붕선을 따라가면 노래가 됩니다. 실제 지형이 부르는 노래를 들어 보세요.</p>
       </header>
+
+      <ShowcaseSection />
+
+      <p className="expedition-banner">
+        <Link href="/expedition">팬 원정대 · 환희의 송가 마디를 함께 모으는 중 →</Link>
+      </p>
+
+      <h2>내 사진 속 능선은 무슨 노래?</h2>
+      <Link href="/map" className="map-link">지도에서 숨은 멜로디 찾기 ↗</Link>
+      <p className="muted">
+        산 능선과 빌딩 스카이라인을 찍으면, 그 윤곽과 닮은 멜로디를 찾아 일치율을 보여줍니다.
+      </p>
 
       {missingApi && (
         <p className="notice error">

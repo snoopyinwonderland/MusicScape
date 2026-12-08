@@ -74,20 +74,38 @@ def place_scores(
     min_turns: int,
 ) -> tuple[np.ndarray, np.ndarray, int]:
     """Best score and its heading per phrase at one place, and how many headings were matchable."""
-    best = np.full(phrase_count, np.nan)
-    heading = np.full(phrase_count, np.nan)
-    views = 0
-    for h in np.arange(0, 360, heading_step):
+    headings, table = heading_scores(
+        panorama, bearings, scorer, phrase_count, hfov_deg, heading_step, bins, min_span, min_turns
+    )
+    matchable = ~np.isnan(table).all(axis=1)
+    views = int(matchable.sum())
+    if views == 0:
+        return np.full(phrase_count, np.nan), np.full(phrase_count, np.nan), 0
+    rows = np.nan_to_num(table, nan=-np.inf).argmax(axis=0)  # first heading on ties
+    columns = np.arange(phrase_count)
+    return table[rows, columns], headings[rows].astype(float), views
+
+
+def heading_scores(
+    panorama: np.ndarray,
+    bearings: np.ndarray,
+    scorer: Scorer,
+    phrase_count: int,
+    hfov_deg: float,
+    heading_step: float,
+    bins: int,
+    min_span: float,
+    min_turns: int,
+) -> tuple[np.ndarray, np.ndarray]:
+    """Every heading at one place and its (headings, phrases) scores; NaN rows are not matchable."""
+    headings = np.arange(0, 360, heading_step)
+    table = np.full((headings.size, phrase_count), np.nan)
+    for k, h in enumerate(headings):
         window = np.interp(column_azimuths(h, hfov_deg, bins), bearings, panorama, period=360)
         valid = eligible_query(interpolate_nans(window), coverage(window), min_span, min_turns, [])
-        if not valid:
-            continue
-        views += 1
-        scores = scorer(*valid)
-        better = ~(scores <= best)  # NaN best → True
-        best[better] = scores[better]
-        heading[better] = h
-    return best, heading, views
+        if valid:
+            table[k] = scorer(*valid)
+    return headings, table
 
 
 @dataclass(frozen=True)
@@ -130,14 +148,17 @@ def choose_places(
         for i in np.argsort(-np.nan_to_num(scores[:, j], nan=-1.0), kind="stable"):
             if len(chosen[j]) >= per_phrase or not passing[i, j]:
                 break
-            if int(i) in used or any(_km(latlon[i], latlon[k]) < min_gap_km for k in chosen[j]):
+            if int(i) in used or any(
+                distance_km(latlon[i], latlon[k]) < min_gap_km for k in chosen[j]
+            ):
                 continue
             chosen[j].append(int(i))
             used.add(int(i))
     return chosen
 
 
-def _km(a: np.ndarray, b: np.ndarray) -> float:
+def distance_km(a: np.ndarray, b: np.ndarray) -> float:
+    """Short-range distance between two (lat, lon) points."""
     dy = (a[0] - b[0]) * 111.0
     dx = (a[1] - b[1]) * 111.0 * np.cos(np.radians((a[0] + b[0]) / 2))
     return float(np.hypot(dx, dy))

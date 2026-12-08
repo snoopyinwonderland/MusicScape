@@ -1,0 +1,50 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {
+  compassName, nextViewpoint, parseShowcase, parseSongFinds, phraseName, searchSongs, songFromUrl, songUrl, turnAround,
+} from "../src/lib/showcase.ts";
+
+const scene = (id, viewpoint) => ({ id, viewpoint, song: id, bar: { index: 0, start: 0, length: 1, notes: [], required: true, places: [] } });
+const scenes = [scene("a", "인왕산"), scene("b", "남산"), scene("c", "인왕산"), scene("d", "관악산")];
+const songs = [
+  { id: "fur-elise", ko: "엘리제를 위하여", title: "Für Elise", composer: "베토벤", finds: 3, best: 0.9 },
+  { id: "twinkle", ko: "작은 별 변주곡", title: "Ah vous dirai-je, maman", composer: "모차르트", finds: 2, best: 0.88 },
+];
+
+test("compass names cover the circle", () => {
+  assert.deepEqual([0, 44, 46, 90, 180, 225, 270, 337, 359, -10].map(compassName),
+    ["북", "북동", "북동", "동", "남", "남서", "서", "북서", "북", "북"]);
+});
+
+test("turning around stays at the viewpoint; walking on visits the next one", () => {
+  assert.equal(turnAround(scenes, 0), 2);
+  assert.equal(turnAround(scenes, 2), 0);
+  assert.equal(turnAround(scenes, 1), 1); // only one heading at 남산
+  assert.equal(nextViewpoint(scenes, 0), 1);
+  assert.equal(nextViewpoint(scenes, 2), 1); // from 인왕산's second scene too
+  assert.equal(nextViewpoint(scenes, 3), 0); // wraps
+});
+
+test("songs are found by Korean or original title or composer, spaces ignored", () => {
+  assert.deepEqual(searchSongs(songs, "엘리 제").map((s) => s.id), ["fur-elise"]);
+  assert.deepEqual(searchSongs(songs, "mozart").map((s) => s.id), []);
+  assert.deepEqual(searchSongs(songs, "모차르트").map((s) => s.id), ["twinkle"]);
+  assert.deepEqual(searchSongs(songs, "maman").map((s) => s.id), ["twinkle"]);
+  assert.equal(searchSongs(songs, "  ").length, 2);
+});
+
+test("a song link carries only the song", () => {
+  const url = songUrl("https://example.test/MusicScape/?api=x#top", "twinkle");
+  assert.equal(url, "https://example.test/MusicScape/?song=twinkle");
+  assert.equal(songFromUrl("?song=twinkle", songs), "twinkle");
+  assert.equal(songFromUrl("?song=unknown", songs), null);
+});
+
+test("files are checked before use", () => {
+  assert.equal(parseShowcase({ version: 2, scenes: [], songs: [] }), null);
+  assert.ok(parseShowcase({ version: 1, area: "서울", bpm: 80, fov: 60, scenes, songs }));
+  assert.equal(parseSongFinds({ version: 1, bars: [] }), null);
+  assert.ok(parseSongFinds({ version: 1, id: "x", ko: "곡", bars: [] }));
+  assert.equal(phraseName(0), "첫 소절");
+  assert.equal(phraseName(2), "3번째 소절");
+});
