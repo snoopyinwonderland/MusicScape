@@ -45,7 +45,8 @@ def main() -> None:
     ap.add_argument("--floor", type=float, default=0.85)
     ap.add_argument("--per-bar", type=int, default=2)
     ap.add_argument("--min-gap-km", type=float, default=1.5)
-    ap.add_argument("--bpm", type=float, default=120)
+    # Slow enough for a music box to ring: the expedition plays softly, not at the song's own tempo.
+    ap.add_argument("--bpm", type=float, default=80)
     ap.add_argument("--id", help="event id (default: file stem)")
     ap.add_argument("--out", type=Path, required=True)
     args = ap.parse_args()

@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { barAt, finderCell, finders, scenePlace, songTimeline, type ExpeditionEvent, type Progress } from "@/lib/expedition";
-import { drawScene, notePoints, PAPER, type Rect } from "@/lib/inkScene";
+import { drawScene, noteSlots, PAPER, pitchRange, stripBox, type Rect } from "@/lib/inkScene";
 import { play, stopPlayback } from "@/lib/player";
 import type { Instrument } from "@/lib/samples";
 
@@ -65,6 +65,7 @@ export function ExpeditionEnding({ event, progress, instrument, onClose, finderA
     if (!el) return;
     let frame = 0;
     const scenes = event.bars.map((bar) => ({ bar, place: scenePlace(bar, progress), finders: finders(progress, bar.index) }));
+    const range = pitchRange(event.bars); // one set of rows, so the strip runs on unbroken from scene to scene
     const tick = () => {
       const ratio = window.devicePixelRatio || 1;
       const { width: W, height: H } = el.getBoundingClientRect();
@@ -90,29 +91,29 @@ export function ExpeditionEnding({ event, progress, instrument, onClose, finderA
       scenes.forEach((s, i) => {
         const r = rects[i];
         if (r.x > W || r.x + r.w < 0) return;
-        drawScene(ctx, r, { ...s, finderArt, playhead: outro === 0 && i === current ? within : null, detail: Math.max(0.6, scale) });
+        drawScene(ctx, r, { ...s, finderArt, range, playhead: outro === 0 && i === current ? within : null, detail: Math.max(0.6, scale) });
       });
-      // Mist where two places meet.
+      // Mist where two places meet, below the strip so the paper roll stays unbroken.
       rects.slice(1).forEach((r) => {
         const w = r.w * 0.08;
+        const below = stripBox(r);
         const mist = ctx.createLinearGradient(r.x - w, 0, r.x + w, 0);
         mist.addColorStop(0, "rgba(239,233,220,0)");
         mist.addColorStop(0.5, "rgba(239,233,220,0.95)");
         mist.addColorStop(1, "rgba(239,233,220,0)");
         ctx.fillStyle = mist;
-        ctx.fillRect(r.x - w, r.y, 2 * w, r.h);
+        ctx.fillRect(r.x - w, below.y + below.h + 1, 2 * w, r.y + r.h - below.y - below.h - 1);
       });
       if (outro >= 1) {
-        // The whole melody, drawn across the panorama.
+        // The whole roll lights up hole by hole, start to finish.
         const t = Math.min(1, (performance.now() - (outroAt.current ?? 0) - OUTRO_MS) / LINE_MS);
-        const points = scenes.flatMap((s, i) => notePoints(s.bar, s.place?.ridge ?? [0, 0], rects[i], null));
-        const upto = Math.floor(points.length * t);
-        ctx.strokeStyle = "#b8372b";
-        ctx.lineWidth = 2.5;
-        ctx.lineJoin = "round";
-        ctx.beginPath();
-        points.slice(0, upto + 1).forEach((p, k) => (k ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)));
-        ctx.stroke();
+        const slots = scenes.flatMap((s, i) => noteSlots(s.bar, rects[i], range, null));
+        ctx.fillStyle = "#b8372b";
+        slots.slice(0, Math.floor(slots.length * t)).forEach((s) => {
+          ctx.beginPath();
+          ctx.roundRect(s.x, s.y, s.w, s.h, s.h / 2);
+          ctx.fill();
+        });
         if (t >= 1 && !credits) setCredits(true);
       }
       frame = requestAnimationFrame(tick);

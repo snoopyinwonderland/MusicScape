@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {
   askedBar, askUrl, barAt, collect, demoFill, EMPTY, isComplete, openBars, parseEvent, scenePlace, songTimeline,
 } from "../src/lib/expedition.ts";
-import { angleMapper, sampleAt, staffPosition } from "../src/lib/inkScene.ts";
+import { angleMapper, noteSlots, pitchRange, stripBox } from "../src/lib/inkScene.ts";
 
 const place = (id) => ({ id, lat: 37.5, lon: 127, heading: 90, score: 0.9, ridge: [1, 2, 1], layers: [[0, 1, 0]] });
 const event = parseEvent({
@@ -51,13 +51,28 @@ test("an ask link carries only the bar", () => {
   assert.equal(askedBar("?ask=2", event), null); // a bridge cannot be asked for
 });
 
-test("ink scene geometry: ridge fills the middle, notes sit on a staff", () => {
-  const y = angleMapper([0, 2, 1], { x: 0, y: 0, w: 100, h: 100 });
+test("ink scene geometry: ridge fills the middle, the strip floats above it", () => {
+  const rect = { x: 0, y: 0, w: 100, h: 100 };
+  const y = angleMapper([0, 2, 1], rect);
   assert.equal(y(2), 30);
   assert.equal(y(0), 65);
   assert.equal(y(-50), 100); // far below the ridge: clamped to the bottom
-  assert.equal(sampleAt([0, null, 4], 0.5), 2);
-  assert.equal(staffPosition(60, 60), 4);
-  assert.equal(staffPosition(72, 60), 11);
-  assert.equal(staffPosition(30, 60), -3);
+  const strip = stripBox(rect);
+  assert.ok(strip.y + strip.h < y(2), "the strip stays in the sky above the highest ridge");
+  assert.equal(strip.w, rect.w); // edge to edge, so neighbouring scenes join into one roll
+});
+
+test("music-box holes: higher pitch sits higher, longer notes are longer holes", () => {
+  assert.deepEqual(pitchRange(event.bars), [60, 67]);
+  assert.deepEqual(pitchRange([event.bars[1]]), [61, 68]); // one pitch widened to a fifth around it
+  const rect = { x: 0, y: 0, w: 1000, h: 400 };
+  const [low, high] = noteSlots(event.bars[0], rect, [60, 67], 0.75);
+  assert.ok(high.y < low.y);
+  assert.ok(high.x > low.x);
+  assert.equal(high.active, true); // playhead three quarters through: the second note
+  assert.equal(low.active, false);
+  const [half] = noteSlots(event.bars[2], rect, [60, 67], null);
+  const [whole] = noteSlots(event.bars[1], rect, [60, 67], null);
+  // Each bar fills its scene: a note lasting the whole bar is twice a note lasting half of one.
+  assert.ok(Math.abs(whole.w / half.w - 2) < 0.05, `ratio ${whole.w / half.w}`);
 });

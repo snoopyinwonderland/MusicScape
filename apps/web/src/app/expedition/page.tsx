@@ -11,15 +11,17 @@ import {
   loadProgress, openBars, parseEvent, requiredBars, saveProgress,
   type ExpeditionEvent, type Progress,
 } from "@/lib/expedition";
+import { pitchRange } from "@/lib/inkScene";
 import { play, stopPlayback } from "@/lib/player";
 import type { Instrument } from "@/lib/samples";
 import "./expedition.css";
 
 const BASE = process.env.NEXT_PUBLIC_BASE_PATH ?? "";
 const NAME_KEY = "musicscape.expedition.name";
+// The music box leads: slow and soft, so a fragment can play wherever the player looks.
 const MEMBERS: { id: Instrument; label: string }[] = [
-  { id: "cello", label: "동글 · 첼로" },
   { id: "music_box", label: "또각 · 뮤직박스" },
+  { id: "cello", label: "동글 · 첼로" },
 ];
 
 function eventId(): string {
@@ -34,7 +36,7 @@ export default function ExpeditionPage() {
   const [selected, setSelected] = useState<{ bar: number; place: string } | null>(null);
   const [asked, setAsked] = useState<number | null>(null);
   const [name, setName] = useState("");
-  const [instrument, setInstrument] = useState<Instrument>("cello");
+  const [instrument, setInstrument] = useState<Instrument>("music_box");
   const [playhead, setPlayhead] = useState<number | null>(null);
   const [finderArt, setFinderArt] = useState<HTMLImageElement | null>(null);
   const [ending, setEnding] = useState(false);
@@ -64,6 +66,7 @@ export default function ExpeditionPage() {
 
   const open = useMemo(() => (event ? openBars(event, progress) : new Set<number>()), [event, progress]);
   const collected = useMemo(() => new Set(progress.finds.map((f) => f.place)), [progress]);
+  const range = useMemo(() => (event ? pitchRange(event.bars) : undefined), [event]);
   const required = event ? requiredBars(event) : [];
   const complete = event ? isComplete(event, progress) : false;
   const bar = event && selected ? event.bars.find((b) => b.index === selected.bar) ?? null : null;
@@ -155,7 +158,7 @@ export default function ExpeditionPage() {
         <span>닮음 {Math.round(place.score * 100)}점 · {Math.round(place.heading)}° 방향</span>
         <button className="close" aria-label="닫기" onClick={() => { stopPlayback(); setSelected(null); }}>×</button>
       </div>
-      <ScenePreview finderArt={finderArt} bar={bar} place={place} finders={finders(progress, bar.index).filter((f) => f.place === place.id)} playhead={playhead} />
+      <ScenePreview finderArt={finderArt} bar={bar} place={place} finders={finders(progress, bar.index).filter((f) => f.place === place.id)} playhead={playhead} range={range} />
       <div className="members" role="radiogroup" aria-label="연주할 단원">
         {MEMBERS.map((m) => <label key={m.id}>
           <input type="radio" name="member" checked={instrument === m.id} onChange={() => setInstrument(m.id)} /> {m.label}

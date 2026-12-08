@@ -1,5 +1,5 @@
-// Ink-wash scene of one expedition bar: terrain layers far → near on paper, the ridge, a staff that
-// follows the ridge with the bar's notes on it, a playhead, and the finders standing in front.
+// Ink-wash scene of one expedition bar: terrain layers far → near on paper, the ridge, the bar as a
+// music-box paper strip in the sky (holes: pitch up, note value across), a playhead, and the finders.
 import type { Bar, Find, Place } from "./expedition";
 import { barBeats, finderCell, nameHue } from "./expedition.ts";
 
@@ -19,53 +19,86 @@ export function angleMapper(ridge: (number | null)[], rect: Rect): (angle: numbe
   return (a) => Math.min(rect.y + rect.h, rect.y + rect.h * 0.3 + ((top - a) / span) * rect.h * 0.35);
 }
 
-/** Linear interpolation over evenly spaced samples, nulls bridged. */
-export function sampleAt(values: (number | null)[], t: number): number | null {
-  const known = values.flatMap((v, i) => (v === null || !Number.isFinite(v) ? [] : [[i, v] as const]));
-  if (known.length === 0) return null;
-  const x = Math.min(1, Math.max(0, t)) * (values.length - 1);
-  if (x <= known[0][0]) return known[0][1];
-  for (let k = 1; k < known.length; k++) {
-    const [i1, v1] = known[k];
-    if (x <= i1) {
-      const [i0, v0] = known[k - 1];
-      return v0 + ((x - i0) / (i1 - i0 || 1)) * (v1 - v0);
-    }
-  }
-  return known[known.length - 1][1];
+/** Lowest and highest pitch over the given bars, widened to at least a fifth so a flat bar stays calm. */
+export function pitchRange(bars: Bar[]): [number, number] {
+  const pitches = bars.flatMap((b) => b.notes.map(([m]) => m));
+  if (pitches.length === 0) return [60, 67];
+  let lo = Math.min(...pitches);
+  let hi = Math.max(...pitches);
+  const short = 7 - (hi - lo);
+  if (short > 0) { lo -= Math.floor(short / 2); hi += Math.ceil(short / 2); }
+  return [lo, hi];
 }
 
-/** Moving average for a calm staff over a rough ridge. */
-export function smoothed(values: (number | null)[], radius = 6): (number | null)[] {
-  return values.map((v, i) => {
-    if (v === null) return null;
-    const around = values.slice(Math.max(0, i - radius), i + radius + 1).filter((x): x is number => x !== null);
-    return around.reduce((s, x) => s + x, 0) / around.length;
-  });
+/** The music-box paper strip floating in the sky, edge to edge so neighbouring scenes join into one roll. */
+export function stripBox(rect: Rect): Rect {
+  return { x: rect.x, y: rect.y + rect.h * 0.05, w: rect.w, h: rect.h * 0.22 };
 }
 
-/** Staff position in half-gaps above the bottom line (0 = bottom line, 4 = middle, 8 = top). */
-export function staffPosition(midi: number, centre: number): number {
-  return Math.max(-3, Math.min(11, 4 + Math.round(((midi - centre) * 7) / 12)));
-}
+/** A punched hole: x = onset, width = note value, height on the strip = pitch. */
+export interface Slot { x: number; y: number; w: number; h: number; active: boolean }
 
-export interface NotePoint { x: number; y: number; position: number; active: boolean }
-
-export function notePoints(bar: Bar, ridge: (number | null)[], rect: Rect, playhead: number | null): NotePoint[] {
+export function noteSlots(bar: Bar, rect: Rect, range: [number, number], playhead: number | null): Slot[] {
   const beats = barBeats(bar) || 1;
-  const map = angleMapper(ridge, rect);
-  const calm = smoothed(ridge);
-  const pitches = bar.notes.map(([m]) => m).sort((a, b) => a - b);
-  const centre = pitches[Math.floor(pitches.length / 2)] ?? 60;
-  const gap = rect.h * 0.022;
+  const strip = stripBox(rect);
+  const pad = strip.h * 0.2;
+  const rows = Math.max(1, range[1] - range[0]);
+  const h = Math.max(2.5, strip.h * 0.12);
+  const span = rect.w * (1 - 2 * MARGIN);
+  const gap = Math.min(span * 0.006, 3);
   return bar.notes.map(([midi, onset, duration]) => {
-    const t = (onset + duration / 2) / beats;
-    const x = rect.x + rect.w * (MARGIN + (1 - 2 * MARGIN) * t);
-    const ground = map(sampleAt(calm, t) ?? 0);
-    const position = staffPosition(midi, centre);
+    const level = Math.min(1, Math.max(0, (midi - range[0]) / rows));
     const active = playhead !== null && playhead >= onset / beats && playhead < (onset + duration) / beats;
-    return { x, y: ground - gap * 1.6 - (position * gap) / 2, position, active };
+    return {
+      x: rect.x + rect.w * MARGIN + (span * onset) / beats + gap / 2,
+      y: strip.y + strip.h - pad - level * (strip.h - 2 * pad) - h / 2,
+      w: Math.max(h, (span * duration) / beats - gap),
+      h,
+      active,
+    };
   });
+}
+
+/** Paper, sprocket holes, faint guide rows, a bar line at each edge, and the punched notes. */
+export function drawStrip(ctx: CanvasRenderingContext2D, rect: Rect, slots: Slot[]) {
+  const s = stripBox(rect);
+  ctx.save();
+  ctx.fillStyle = "#f8f3e7";
+  ctx.fillRect(s.x, s.y, s.w, s.h);
+  ctx.strokeStyle = ink(0.22);
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(s.x, s.y); ctx.lineTo(s.x + s.w, s.y);
+  ctx.moveTo(s.x, s.y + s.h); ctx.lineTo(s.x + s.w, s.y + s.h);
+  ctx.stroke();
+  // Sprocket holes along both edges.
+  const r = Math.max(0.8, s.h * 0.025);
+  const step = Math.max(6, s.h * 0.22);
+  ctx.fillStyle = ink(0.16);
+  for (let x = s.x + step / 2; x < s.x + s.w; x += step) {
+    ctx.beginPath();
+    ctx.arc(x, s.y + s.h * 0.07, r, 0, Math.PI * 2);
+    ctx.arc(x, s.y + s.h * 0.93, r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.strokeStyle = ink(0.07);
+  for (let k = 0; k < 7; k++) {
+    const y = s.y + s.h * 0.2 + (k * s.h * 0.6) / 6;
+    ctx.beginPath(); ctx.moveTo(s.x, y); ctx.lineTo(s.x + s.w, y); ctx.stroke();
+  }
+  // Bar lines where this scene meets its neighbours.
+  ctx.strokeStyle = ink(0.25);
+  ctx.beginPath();
+  ctx.moveTo(s.x + 0.5, s.y + s.h * 0.14); ctx.lineTo(s.x + 0.5, s.y + s.h * 0.86);
+  ctx.moveTo(s.x + s.w - 0.5, s.y + s.h * 0.14); ctx.lineTo(s.x + s.w - 0.5, s.y + s.h * 0.86);
+  ctx.stroke();
+  for (const slot of slots) {
+    ctx.fillStyle = slot.active ? SEAL : ink(0.85);
+    ctx.beginPath();
+    ctx.roundRect(slot.x, slot.y, slot.w, slot.h, slot.h / 2);
+    ctx.fill();
+  }
+  ctx.restore();
 }
 
 function ink(alpha: number) {
@@ -134,9 +167,12 @@ export interface SceneOptions {
   playhead: number | null;
   /** Scale of avatars and text (1 = full scene). */
   detail?: number;
+  /** Pitch range of the strip; pass the whole song's so every scene uses the same rows. */
+  range?: [number, number];
 }
 
-export function drawScene(ctx: CanvasRenderingContext2D, rect: Rect, { bar, place, finders, finderArt, playhead, detail = 1 }: SceneOptions) {
+export function drawScene(ctx: CanvasRenderingContext2D, rect: Rect,
+  { bar, place, finders, finderArt, playhead, detail = 1, range = pitchRange([bar]) }: SceneOptions) {
   ctx.save();
   ctx.beginPath();
   ctx.rect(rect.x, rect.y, rect.w, rect.h);
@@ -168,29 +204,8 @@ export function drawScene(ctx: CanvasRenderingContext2D, rect: Rect, { bar, plac
     ctx.fillRect(rect.x, rect.y, rect.w, rect.h);
   }
 
-  // Staff following the (smoothed) ridge, with the bar's notes.
-  const gap = rect.h * 0.022;
-  const calm = smoothed(ridge);
-  ctx.strokeStyle = ink(0.28);
-  ctx.lineWidth = 1;
-  for (let k = 0; k < 5; k++) {
-    ctx.beginPath();
-    trace(ctx, calm, rect, y, gap * 1.6 + k * gap);
-    ctx.stroke();
-  }
-  for (const n of notePoints(bar, ridge, rect, playhead)) {
-    ctx.fillStyle = n.active ? SEAL : ink(0.92);
-    ctx.beginPath();
-    ctx.ellipse(n.x, n.y, gap * 0.62, gap * 0.44, -0.35, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.strokeStyle = ctx.fillStyle;
-    ctx.lineWidth = Math.max(1, gap * 0.12);
-    ctx.beginPath();
-    const up = n.position < 4;
-    ctx.moveTo(n.x + (up ? gap * 0.58 : -gap * 0.58), n.y);
-    ctx.lineTo(n.x + (up ? gap * 0.58 : -gap * 0.58), n.y + (up ? -3.2 : 3.2) * gap);
-    ctx.stroke();
-  }
+  // The bar as a music-box paper strip in the sky; its holes rise and fall like the ridge below.
+  drawStrip(ctx, rect, noteSlots(bar, rect, range, playhead));
 
   if (playhead !== null) {
     const x = rect.x + rect.w * (MARGIN + (1 - 2 * MARGIN) * playhead);
@@ -198,7 +213,7 @@ export function drawScene(ctx: CanvasRenderingContext2D, rect: Rect, { bar, plac
     ctx.globalAlpha = 0.75;
     ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.moveTo(x, rect.y + rect.h * 0.12);
+    ctx.moveTo(x, stripBox(rect).y);
     ctx.lineTo(x, rect.y + rect.h * 0.9);
     ctx.stroke();
     ctx.globalAlpha = 1;
@@ -219,6 +234,6 @@ export function drawScene(ctx: CanvasRenderingContext2D, rect: Rect, { bar, plac
   ctx.fillStyle = ink(0.55);
   ctx.font = `${Math.round(rect.h * 0.035)}px system-ui, sans-serif`;
   ctx.textAlign = "right";
-  ctx.fillText(`${bar.index + 1}마디${bar.required ? "" : " · 이음"}`, rect.x + rect.w - rect.w * 0.03, rect.y + rect.h * 0.08);
+  ctx.fillText(`${bar.index + 1}마디${bar.required ? "" : " · 이음"}`, rect.x + rect.w - rect.w * 0.03, rect.y + rect.h * 0.95);
   ctx.restore();
 }
