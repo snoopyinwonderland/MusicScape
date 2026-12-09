@@ -31,6 +31,12 @@
 .song-chip small { color: var(--muted); font-size: .7rem; }
 .song-chip.on { background: #efe9dc; color: #22262c; border-color: #efe9dc; }
 .song-chip.on small { color: #6b5f4a; }
+/* Under the shelf: how many songs hide in all, and a way into the ones not shown. */
+.song-shelf-more { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin: 0 0 10px;
+  color: var(--muted); font-size: .82rem; }
+.song-shelf-more button { padding: 3px 10px; border-radius: 999px; border: 1px solid #2a2f3a; background: none;
+  color: var(--text); font: inherit; cursor: pointer; }
+.song-shelf-more button:hover { border-color: #efe9dc; }
 .find-tabs { display: flex; gap: 6px; overflow-x: auto; margin-bottom: 8px; }
 .find-tabs button {
   display: flex; flex-direction: column; align-items: flex-start; min-width: 0; padding: 6px 10px; border-radius: 8px;

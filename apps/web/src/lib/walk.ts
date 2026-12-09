@@ -215,6 +215,24 @@ export function nearestView(walk: Walk, lat: number, lon: number): NearView | nu
 /** How the walker moves this moment; the puppet's pace and pose follow it. */
 export type Gait = "idle" | "walk" | "run" | "back" | "turn-left" | "turn-right";
 
+/** Who walks: one of the two trail friends. */
+export type Friend = "squirrel" | "mouse";
+export const FRIENDS: Record<Friend, string> = { squirrel: "다람쥐", mouse: "들쥐" };
+const FRIEND_KEY = "musicscape.walk.friend";
+
+/** A stored choice, the squirrel when there is none or it is not one of the friends. */
+export function parseFriend(value: unknown): Friend {
+  return value === "mouse" ? "mouse" : "squirrel";
+}
+
+export function loadFriend(): Friend {
+  try { return parseFriend(localStorage.getItem(FRIEND_KEY)); } catch { return "squirrel"; }
+}
+
+export function saveFriend(friend: Friend) {
+  try { localStorage.setItem(FRIEND_KEY, friend); } catch { /* private mode: keep it for this visit */ }
+}
+
 /** Grid points are ~15 m apart along and 12 m across: farther than this from all of them is off the street. */
 export const REACH_M = 10;
 

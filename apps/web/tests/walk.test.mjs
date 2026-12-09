@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  canStand, collections, distanceM, facesPhrase, hint, isWall, joinedEvents, landmarkNear, lookRidge, moveBy, nearestView,
+  canStand, collections, distanceM, facesPhrase, FRIENDS, hint, parseFriend, isWall, joinedEvents, landmarkNear, lookRidge, moveBy, nearestView,
   parseWalk, parseWalkIndex, poseAt, projectAlong, skylineBar, skylinePlace, spotInEarshot, stopBetween, turnBetween,
 } from "../src/lib/walk.ts";
 import { LINES, pickLine } from "../src/lib/walkLines.ts";
@@ -169,4 +169,11 @@ test("buildings become blocks: flat roofs, walls between columns, a gap ends a b
     { x0: 35, x1: 40, top: 80 },
   ]);
   assert.deepEqual(buildingBlocks([null, null], rect, y), []);
+});
+
+test("parseFriend keeps a stored friend and falls back to the squirrel", () => {
+  assert.equal(parseFriend("mouse"), "mouse");
+  assert.equal(parseFriend("squirrel"), "squirrel");
+  for (const bad of [null, undefined, "", "cat", 3]) assert.equal(parseFriend(bad), "squirrel");
+  assert.deepEqual(Object.keys(FRIENDS), ["squirrel", "mouse"]);
 });

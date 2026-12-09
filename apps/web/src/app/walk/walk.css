@@ -27,6 +27,12 @@
   border: 1px solid #ffffff33; color: inherit; }
 .walk-cities a:hover { border-color: #ffffff88; }
 .walk-cities .on { background: #b8372b; border-color: #b8372b; color: #fff; font-weight: 600; }
+/* Who walks: the two trail friends. */
+.walk-friends { display: flex; gap: 6px; margin: 0 0 10px; }
+.walk-friends button { padding: 4px 12px; border-radius: 999px; font: inherit; font-size: .85rem; cursor: pointer;
+  border: 1px solid #ffffff33; background: none; color: inherit; }
+.walk-friends button:hover { border-color: #ffffff88; }
+.walk-friends button.on { background: #e2b13c; border-color: #e2b13c; color: #2a1d10; font-weight: 600; }
 .walk-progress { position: absolute; left: 0; right: 0; top: 0; height: 4px; background: #0004; z-index: 2; }
 .walk-progress span { display: block; height: 100%; background: #b8372b; transition: width .1s linear; }
 
@@ -65,6 +71,22 @@
 .pp-scarf { fill: #e2b13c; stroke: #9c7420; stroke-width: 1; }
 .pp-tail-fur { fill: #a4623a; stroke: #6e3f22; stroke-width: 1.5; }
 .pp-tail-light { fill: #c98d5a; opacity: .7; }
+/* The field mouse: cream fur, pink-rimmed round ears, olive scarf, a thin brown tail (the
+   trail friends illustration, whose left half is its face). */
+.walker.friend-mouse .walker-art { background-position: 0 0; }
+.friend-mouse .pp-body { fill: #e2c49b; stroke: #86664a; }
+.friend-mouse .pp-head { fill: #e9cfa8; stroke: #86664a; }
+.friend-mouse .pp-ear { fill: #e0bd97; stroke: #86664a; }
+.pp-ear-inner { fill: #eda99a; opacity: .7; }
+.friend-mouse .pp-arm, .friend-mouse .pp-foot { fill: #cfa47c; stroke: #86664a; }
+.friend-mouse .pp-scarf { fill: #8f8b3d; stroke: #5d5a22; }
+.friend-mouse .pp-tail-fur { fill: #a87a58; stroke: #74533a; }
+.friend-mouse .pp-tail { transform-origin: 52px 110px; }
+.friend-mouse .pp-arm-l { transform-origin: 22px 78px; }
+.friend-mouse .pp-arm-r { transform-origin: 78px 78px; }
+.friend-mouse .pp-foot-l { transform-origin: 32px 117px; }
+.friend-mouse .pp-foot-r { transform-origin: 68px 117px; }
+.friend-mouse .pp-scarf-end { transform-origin: 32px 77px; }
 .pp-all, .pp-tail, .pp-arm, .pp-foot, .pp-scarf-end { transform-box: view-box; }
 .pp-all { transform-origin: 50px 118px; }
 .pp-tail { transform-origin: 56px 112px; }

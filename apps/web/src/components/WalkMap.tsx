@@ -3,27 +3,29 @@
 import { useEffect, useRef, useState } from "react";
 import type { Map as MapLibre, Marker } from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
-import type { Gait, Walk } from "@/lib/walk";
+import type { Friend, Gait, Walk } from "@/lib/walk";
 
 const BASE = process.env.NEXT_PUBLIC_BASE_PATH ?? "";
 /** Seconds per stride (left and right paw) for each gait. */
 const CYCLE: Record<Gait, number> = { idle: 0.4, walk: 0.38, run: 0.26, back: 0.55, "turn-left": 0.45, "turn-right": 0.45 };
 
 /**
- * The squirrel seen from behind (the camera follows it), in the trail friends' colors. Parts are
+ * The walker seen from behind (the camera follows it), in the trail friends' colors. Parts are
  * separate so the stylesheet can step the paws, swing the arms, sway the tail and bob the body.
- * When it stops it turns round to face the player (the illustration).
+ * When it stops it turns round to face the player (the illustration). Both friends share the
+ * parts and their class names; the field mouse's colors are in walk.css (`.friend-mouse`).
  */
-const PUPPET = `<svg class="walker-puppet" viewBox="0 0 100 120" aria-hidden="true">
+const SQUIRREL = `<svg class="walker-puppet" viewBox="0 0 100 120" aria-hidden="true">
   <g class="pp-all">
     <ellipse class="pp-foot pp-foot-l" cx="33" cy="113" rx="10" ry="5.5"/>
     <ellipse class="pp-foot pp-foot-r" cx="67" cy="113" rx="10" ry="5.5"/>
     <ellipse class="pp-arm pp-arm-l" cx="20" cy="86" rx="7" ry="10"/>
     <ellipse class="pp-arm pp-arm-r" cx="80" cy="86" rx="7" ry="10"/>
     <path class="pp-body" d="M50 60 C70 60 84 76 84 94 C84 108 70 115 50 115 C30 115 16 108 16 94 C16 76 30 60 50 60 Z"/>
-    <path class="pp-ear" d="M31 45 Q27 23 36 15 Q45 22 46 34 Z"/>
-    <path class="pp-ear" d="M69 45 Q73 23 64 15 Q55 22 54 34 Z"/>
-    <path class="pp-ear-tuft" d="M35 17 Q36 12 39 14 M65 17 Q64 12 61 14"/>
+    <!-- Set wide and tipped outwards, as in the illustration. -->
+    <path class="pp-ear" d="M26 47 Q18 27 26 16 Q37 20 42 35 Z"/>
+    <path class="pp-ear" d="M74 47 Q82 27 74 16 Q63 20 58 35 Z"/>
+    <path class="pp-ear-tuft" d="M25 18 Q24 12 29 14 M75 18 Q76 12 71 14"/>
     <!-- Like the illustration: a narrow crown widening into full cheeks, straight into the body. -->
     <path class="pp-head" d="M50 29 C62 29 70 37 72 47 C76 53 79 60 77 66 C73 72 62 75 50 75 C38 75 27 72 23 66 C21 60 24 53 28 47 C30 37 38 29 50 29 Z"/>
     <path class="pp-scarf" d="M25 68 Q50 81 75 68 L76 75 Q50 89 24 75 Z"/>
@@ -34,6 +36,27 @@ const PUPPET = `<svg class="walker-puppet" viewBox="0 0 100 120" aria-hidden="tr
     </g>
   </g>
 </svg>`;
+/** The field mouse: rounder all over, big round ears set wide, a short thin tail, olive scarf. */
+const MOUSE = `<svg class="walker-puppet" viewBox="0 0 100 120" aria-hidden="true">
+  <g class="pp-all">
+    <ellipse class="pp-foot pp-foot-l" cx="32" cy="113" rx="10" ry="5.5"/>
+    <ellipse class="pp-foot pp-foot-r" cx="68" cy="113" rx="10" ry="5.5"/>
+    <ellipse class="pp-arm pp-arm-l" cx="18" cy="86" rx="7" ry="10"/>
+    <ellipse class="pp-arm pp-arm-r" cx="82" cy="86" rx="7" ry="10"/>
+    <path class="pp-body" d="M50 58 C72 58 86 76 86 94 C86 109 71 115 50 115 C29 115 14 109 14 94 C14 76 28 58 50 58 Z"/>
+    <circle class="pp-ear" cx="25" cy="33" r="14"/>
+    <circle class="pp-ear" cx="75" cy="33" r="14"/>
+    <!-- From behind, the pink inside shows only at the rim. -->
+    <path class="pp-ear-inner" d="M13 28 Q15 20 23 19 Q16 24 16 33 Z M87 28 Q85 20 77 19 Q84 24 84 33 Z"/>
+    <path class="pp-head" d="M50 31 C65 31 75 39 77 50 C79 58 79 64 76 68 C71 74 61 76 50 76 C39 76 29 74 24 68 C21 64 21 58 23 50 C25 39 35 31 50 31 Z"/>
+    <path class="pp-scarf" d="M23 68 Q50 82 77 68 L78 75 Q50 90 22 75 Z"/>
+    <path class="pp-scarf pp-scarf-end" d="M32 77 L25 90 L35 88 Z"/>
+    <g class="pp-tail">
+      <path class="pp-tail-fur" d="M50 110 C58 117 70 120 79 114 C82 112 81 109 78 110 C70 114 60 113 53 106 Z"/>
+    </g>
+  </g>
+</svg>`;
+const PUPPETS: Record<Friend, string> = { squirrel: SQUIRREL, mouse: MOUSE };
 const ZOOM = 17.8;
 // Steep enough that the street runs up to the horizon, where the view in front (drawn above the
 // map) takes over.
@@ -54,10 +77,12 @@ interface Props {
   say: string;
   /** Stops whose phrase is in the music box. */
   found: Set<string>;
+  /** Who walks: the squirrel or the field mouse. */
+  friend: Friend;
 }
 
 /** The street seen from just behind the walker: tilted map, 3D buildings, the route and its stops. */
-export function WalkMap({ walk, lat, lon, bearing, gait, listening, say, found }: Props) {
+export function WalkMap({ walk, lat, lon, bearing, gait, listening, say, found, friend }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const map = useRef<MapLibre | null>(null);
   const walker = useRef<{ marker: Marker; element: HTMLDivElement } | null>(null);
@@ -108,7 +133,7 @@ export function WalkMap({ walk, lat, lon, bearing, gait, listening, say, found }
       const element = document.createElement("div");
       element.className = "walker";
       element.innerHTML = `<div class="walker-say" hidden></div><div class="walker-shadow"></div>`
-        + `<span class="walker-dust walker-dust-l"></span><span class="walker-dust walker-dust-r"></span>${PUPPET}`
+        + `<span class="walker-dust walker-dust-l"></span><span class="walker-dust walker-dust-r"></span>${PUPPETS.squirrel}`
         + `<div class="walker-art" style="background-image:url('${BASE}/expeditions/trail-friends.webp')"></div>`;
       const marker = new Marker({ element, anchor: "bottom" }).setLngLat([start.current.lon, start.current.lat]).addTo(created);
       walker.current = { marker, element };
@@ -146,6 +171,15 @@ export function WalkMap({ walk, lat, lon, bearing, gait, listening, say, found }
   useEffect(() => {
     stops.current.forEach((el, id) => el.classList.toggle("found", found.has(id)));
   }, [found, ready]);
+
+  // Swap the puppet in place (the map stays): its own shapes, the friend's colors and face.
+  useEffect(() => {
+    const el = walker.current?.element;
+    const puppet = el?.querySelector(".walker-puppet");
+    if (!el || !puppet) return;
+    puppet.outerHTML = PUPPETS[friend];
+    el.classList.toggle("friend-mouse", friend === "mouse");
+  }, [friend, ready]);
 
   return <>
     <div className="walk-map" ref={host} role="img" aria-label={`${walk.name} 거리 지도`} />

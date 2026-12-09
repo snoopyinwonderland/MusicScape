@@ -244,7 +244,7 @@ def main() -> None:
     ap.add_argument("--heading-step", type=float, default=2.0)
     ap.add_argument("--fov", type=float, default=60.0)
     ap.add_argument("--eye-height", type=float, default=1.6)
-    ap.add_argument("--floor", type=float, default=0.8)
+    ap.add_argument("--floor", type=float, default=0.9)  # as build_showcase: a thousand songs
     ap.add_argument("--stops", type=int, default=8)
     ap.add_argument("--min-gap-m", type=float, default=100.0)
     ap.add_argument("--bpm", type=float, default=80)

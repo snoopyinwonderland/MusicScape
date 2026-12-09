@@ -77,6 +77,14 @@ export function nextViewpoint(scenes: ShowcaseScene[], at: number): number {
 }
 
 /** Songs whose Korean or original title or composer contains the query (spaces ignored). */
+export const SHELF = 30;
+
+/** The chips to show: with a thousand songs, at most `limit` of the matches; `total` counts all. */
+export function songShelf(songs: ShowcaseSong[], query: string, limit = SHELF): { shown: ShowcaseSong[]; total: number } {
+  const all = searchSongs(songs, query);
+  return { shown: all.slice(0, limit), total: all.length };
+}
+
 export function searchSongs(songs: ShowcaseSong[], query: string): ShowcaseSong[] {
   const q = query.replace(/\s+/g, "").toLowerCase();
   if (!q) return songs;

@@ -60,15 +60,18 @@ PHRASES_PER_SONG = 999
 SEOUL_BOX = (37.42, 37.72, 126.80, 127.20)
 
 # (work id in the shape index, file id, Korean title, original title, composer). Public domain only.
+# Each stream was checked by its opening notes to carry the tune itself, not an inner voice, the
+# bass or a variation (v0.14 replaced the Ode to Joy, Twinkle, Minuet in G, Habanera, Spring,
+# Rondo alla Turca and Silent Night streams, and dropped Mary Had a Little Lamb: no melody stream).
 SONGS = [
-    ("work-081dd627fd0f79e2", "ode-to-joy", "환희의 송가", "Ode to Joy", "베토벤"),
+    ("work-dc094e6d951484da", "ode-to-joy", "환희의 송가", "Ode to Joy", "베토벤"),
     ("work-ed2f9ef51fb2010c", "fur-elise", "엘리제를 위하여", "Für Elise", "베토벤"),
     ("work-917217403f4bea0c", "moonlight", "월광 소나타", "Moonlight Sonata", "베토벤"),
-    ("work-fd036d2de121cb79", "twinkle", "작은 별 변주곡", "Ah vous dirai-je, maman", "모차르트"),
+    ("work-7bffeb039d826edc", "twinkle", "작은 별 변주곡", "Ah vous dirai-je, maman", "모차르트"),
     ("work-9e32b707f069de4f", "kleine-nachtmusik", "아이네 클라이네 나흐트무지크",
      "Eine kleine Nachtmusik", "모차르트"),
-    ("work-313836ca777129e3", "alla-turca", "터키 행진곡", "Rondo alla Turca", "모차르트"),
-    ("work-6809b358d2f565aa", "minuet-in-g", "미뉴에트 G장조", "Minuet in G", "바흐 음악 수첩"),
+    ("work-4a7416ac1474078d", "alla-turca", "터키 행진곡", "Rondo alla Turca", "모차르트"),
+    ("work-b3154231fed5bc7c", "minuet-in-g", "미뉴에트 G장조", "Minuet in G", "바흐 음악 수첩"),
     ("work-00f878ace8acf214", "mountain-king", "산속 마왕의 궁전에서",
      "In the Hall of the Mountain King", "그리그"),
     ("work-5f413cd2a30f84e2", "sugar-plum", "사탕 요정의 춤",
@@ -77,19 +80,19 @@ SONGS = [
     ("work-b812d594385f72ac", "new-world", "신세계 교향곡 2악장",
      "Largo (New World)", "드보르자크"),
     ("work-0b256ead3092ccb0", "humoresque", "유머레스크", "Humoresque", "드보르자크"),
-    ("work-26b4c1cab0076743", "habanera", "하바네라", "Habanera (Carmen)", "비제"),
+    ("work-b494fd0b9bc4f20e", "habanera", "하바네라", "Habanera (Carmen)", "비제"),
     ("work-fd04d1c6ca07238d", "william-tell", "윌리엄 텔 서곡", "William Tell Overture", "로시니"),
     ("work-14ebfd7f81344933", "radetzky", "라데츠키 행진곡",
      "Radetzky March", "요한 슈트라우스 1세"),
     ("work-725f117ad5db711d", "bridal-chorus", "결혼 행진곡", "Bridal Chorus", "바그너"),
     ("work-827b1f00e7a400f6", "gymnopedie", "짐노페디 1번", "Gymnopédie No.1", "사티"),
     ("work-d231b6086b13f174", "clair-de-lune", "달빛", "Clair de lune", "드뷔시"),
-    ("work-0d2294d363e62e5e", "spring", "사계 중 봄", "The Four Seasons: Spring", "비발디"),
+    ("work-088756d4faa2e020", "spring", "사계 중 봄", "The Four Seasons: Spring", "비발디"),
     ("work-87de94eff73748ed", "o-sole-mio", "오 솔레 미오", "'O Sole Mio", "디 카푸아"),
     ("work-699bf0e3de2b6a98", "sorrento", "돌아오라 소렌토로", "Torna a Surriento", "데 쿠르티스"),
     ("work-f58fe6ca6f28fd3c", "funiculi", "푸니쿨리 푸니쿨라", "Funiculì, Funiculà", "덴차"),
     ("work-31c3f9f7fd3b297e", "amazing-grace", "어메이징 그레이스", "Amazing Grace", "미국 찬송가"),
-    ("work-173eadb8614455f4", "silent-night", "고요한 밤 거룩한 밤", "Silent Night", "그루버"),
+    ("work-ef0900dcd2b749a0", "silent-night", "고요한 밤 거룩한 밤", "Silent Night", "그루버"),
     ("work-16dea73f9766673f", "joy-to-the-world", "기쁘다 구주 오셨네", "Joy to the World", "캐럴"),
     ("work-22460ec590e47572", "grandfathers-clock", "할아버지의 낡은 시계",
      "My Grandfather's Clock", "헨리 클레이 워크"),
@@ -102,8 +105,6 @@ SONGS = [
     ("work-37e4fbd38f50c5d1", "home-sweet-home", "즐거운 나의 집", "Home Sweet Home", "비숍"),
     ("work-e9210c9ded0ea25f", "swanee-river", "스와니 강", "Old Folks at Home", "포스터"),
     ("work-44675eb1db2919b5", "oh-susanna", "오 수재너", "Oh! Susanna", "포스터"),
-    ("work-46ea13f84c643dfc", "mary-lamb", "떴다 떴다 비행기",
-     "Mary Had a Little Lamb", "미국 동요"),
     # v0.13: the stream carrying the well-known tune, checked by its opening notes.
     ("work-7bf2d875c5b6b64b", "swan-lake", "백조의 호수", "Swan Lake: Scene", "차이콥스키"),
     ("work-51e76952a8736f4d", "blue-danube", "아름답고 푸른 도나우",
@@ -232,10 +233,19 @@ class Song:
     phrases: list[Phrase]
 
 
+PICKED = Path(__file__).with_name("showcase_songs.json")
+
+
+def song_list() -> list[tuple[str, str, str, str, str]]:
+    """The hand-picked SONGS, then those chosen by pick_showcase_songs.py (if it has been run)."""
+    picked = json.loads(PICKED.read_text(encoding="utf-8")) if PICKED.exists() else []
+    return SONGS + [(p["stream"], p["id"], p["ko"], p["title"], p["composer"]) for p in picked]
+
+
 def load_songs(index: ShapeIndex, per_song: int = PHRASES_PER_SONG) -> list[Song]:
     by_work = {str(s["id"]): i for i, s in enumerate(index.streams)}
     songs = []
-    for work, slug, ko, title, composer in SONGS:
+    for work, slug, ko, title, composer in song_list():
         stream = by_work.get(work)
         if stream is None:
             print(f"  skip {ko}: {work} is not in this index")
@@ -346,14 +356,16 @@ def main() -> None:
     ap.add_argument("--heading-step", type=float, default=5.0)
     ap.add_argument("--fov", type=float, default=60.0)
     ap.add_argument("--eye-height", type=float, default=1.6)
-    # Lowest of shape, bends and note-by-note direction (app.showcase.melody_scorer).
-    ap.add_argument("--scene-floor", type=float, default=0.8)
-    ap.add_argument("--find-floor", type=float, default=0.8)
+    # Lowest of shape, bends and note-by-note direction (app.showcase.melody_scorer). With a
+    # thousand songs the floor can be strict: at 0.9 a 16-note phrase has about one note off the
+    # ridge, and 218 songs still find a place (855 at 0.8, where tunes with stray notes got in).
+    ap.add_argument("--scene-floor", type=float, default=0.9)
+    ap.add_argument("--find-floor", type=float, default=0.9)
     ap.add_argument("--per-viewpoint", type=int, default=2)
     ap.add_argument("--min-terrain", type=float, default=0.8,
                     help="opening scenes: least share of the skyline that is land, not buildings")
     ap.add_argument("--per-song", type=int, default=3)
-    ap.add_argument("--scenes", type=int, default=12, help="opening scenes, landmarks first")
+    ap.add_argument("--scenes", type=int, default=36, help="opening scenes, landmarks first")
     ap.add_argument("--phrases", type=int, default=PHRASES_PER_SONG,
                     help="phrases per song to hide, from the start")
     ap.add_argument("--bpm", type=float, default=80)

@@ -14,7 +14,7 @@ import { barKey, compassName, phraseName } from "@/lib/showcase";
 import {
   canStand, collections, facesPhrase, hint, isWall, joinedEvents, landmarkNear, loadCollected, moveBy, nearestView, parseWalk, parseWalkIndex,
   poseAt, projectAlong, QUIET_BAR, saveCollected, skylineBar, skylinePlace, spotInEarshot, stopBetween, turnBetween,
-  type Gait, type Walk, type WalkEntry, type WalkSpot,
+  FRIENDS, loadFriend, saveFriend, type Friend, type Gait, type Walk, type WalkEntry, type WalkSpot,
 } from "@/lib/walk";
 import { LANDMARK_LINES, pickLine, type LineKind } from "@/lib/walkLines";
 import "./walk.css";
@@ -56,6 +56,7 @@ export default function WalkPage() {
   const [ownBar, setOwnBar] = useState<Bar | null>(null);
   const [collected, setCollected] = useState<string[]>([]);
   const [boxPlaying, setBoxPlaying] = useState<string | null>(null);
+  const [friend, setFriend] = useState<Friend>("squirrel");
 
   const viewRef = useRef<View>(view);
   const held = useRef(new Set<Input>());
@@ -78,6 +79,10 @@ export default function WalkPage() {
     lineTimer.current = window.setTimeout(() => setLine(""), ms);
   }, []);
   const sayKind = useCallback((kind: LineKind, ms?: number) => say(pickLine(kind, lastLine.current.text), ms), [say]);
+
+  // After the first render, so server and client agree.
+  useEffect(() => setFriend(loadFriend()), []);
+  const choose = (next: Friend) => { setFriend(next); saveFriend(next); };
 
   useEffect(() => {
     const id = walkId();
@@ -360,9 +365,13 @@ export default function WalkPage() {
       <Link href="/" className="back" aria-label="처음으로">←</Link>
       <div>
         <h1>도시 걷기 · {walk.city ? `${walk.city} ` : ""}{walk.name}</h1>
-        <p>2장 도시: 산에서 내려온 다람쥐를 직접 걷게 해 보세요. 바라보는 쪽 풍경이 눈앞에 펼쳐지고, 지붕선이 노래하는 곳이 숨어 있어요.</p>
+        <p>2장 도시: 산에서 내려온 {FRIENDS[friend]}를 직접 걷게 해 보세요. 바라보는 쪽 풍경이 눈앞에 펼쳐지고, 지붕선이 노래하는 곳이 숨어 있어요.</p>
       </div>
     </header>
+    <div className="walk-friends" role="radiogroup" aria-label="누구와 걸을까요">
+      {(Object.keys(FRIENDS) as Friend[]).map((f) => <button key={f} role="radio" aria-checked={friend === f}
+        className={friend === f ? "on" : ""} onClick={() => choose(f)}>{FRIENDS[f]}</button>)}
+    </div>
     {walks.length > 1 && <nav className="walk-cities" aria-label="다른 도시 걷기">
       {walks.map((w) => w.id === walk.id
         ? <span key={w.id} className="on" aria-current="page">{w.city}</span>
@@ -381,7 +390,7 @@ export default function WalkPage() {
       </div>
       <div className="walk-map-wrap">
         <WalkMap walk={walk} lat={view.lat} lon={view.lon} bearing={view.heading}
-          gait={view.gait} listening={!!spot} say={bubble} found={found} />
+          gait={view.gait} listening={!!spot} say={bubble} found={found} friend={friend} />
         <div className="walk-progress" aria-label={`길의 ${progress}%`}><span style={{ width: `${progress}%` }} /></div>
       </div>
     </div>

@@ -25,7 +25,7 @@ export function ShowcaseHero({ showcase, onFindSong }: Props) {
   // A different landscape on each visit (after the first render, so server and client agree).
   useEffect(() => {
     const starts = scenes.map((s, i) => (i === 0 || s.viewpoint !== scenes[i - 1].viewpoint ? i : -1)).filter((i) => i >= 0);
-    setAt(starts[Math.floor(Math.random() * Math.min(starts.length, 6))] ?? 0);
+    setAt(starts[Math.floor(Math.random() * starts.length)] ?? 0);
     return () => stopPlayback();
   }, [scenes]);
 

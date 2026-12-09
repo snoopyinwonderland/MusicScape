@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  barExcerpt, barKey, barNoteAt, compassName, nextViewpoint, parseShowcase, parseSongFinds, phraseName, searchSongs, songFromUrl, songUrl, turnAround,
+  barExcerpt, barKey, barNoteAt, compassName, nextViewpoint, parseShowcase, parseSongFinds, phraseName, searchSongs, songFromUrl, songShelf, songUrl, turnAround,
 } from "../src/lib/showcase.ts";
 import { angleMapper, ridgeSlots } from "../src/lib/inkScene.ts";
 import { barEvents } from "../src/lib/expedition.ts";
@@ -34,6 +34,11 @@ test("songs are found by Korean or original title or composer, spaces ignored", 
   assert.deepEqual(searchSongs(songs, "모차르트").map((s) => s.id), ["twinkle"]);
   assert.deepEqual(searchSongs(songs, "maman").map((s) => s.id), ["twinkle"]);
   assert.equal(searchSongs(songs, "  ").length, 2);
+  const many = Array.from({ length: 100 }, (_, i) => ({ ...songs[i % 2], id: `s${i}` }));
+  const shelf = songShelf(many, "모차르트", 10);
+  assert.equal(shelf.shown.length, 10);
+  assert.equal(shelf.total, 50);
+  assert.deepEqual(songShelf(songs, "", 10).shown.map((s) => s.id), ["fur-elise", "twinkle"]);
 });
 
 test("a song link carries only the song", () => {

@@ -8,7 +8,7 @@ import { PhraseStaff } from "@/components/PhraseStaff";
 import { barEvents } from "@/lib/expedition";
 import { play, stopPlayback } from "@/lib/player";
 import {
-  compassName, parseSongFinds, phraseName, searchSongs, songUrl, type Showcase, type SongFinds,
+  compassName, parseSongFinds, phraseName, songShelf, songUrl, type Showcase, type SongFinds,
 } from "@/lib/showcase";
 import "@/app/expedition/expedition.css";
 
@@ -49,7 +49,12 @@ export const SongFinder = forwardRef<HTMLElement, Props>(function SongFinder({ s
     return () => { current = false; };
   }, [selected]);
 
-  const matches = searchSongs(showcase.songs, query);
+  const { shown: matches, total } = songShelf(showcase.songs, query);
+
+  function surprise() {
+    const pool = showcase.songs.filter((s) => s.id !== selected);
+    if (pool.length) onSelect(pool[Math.floor(Math.random() * pool.length)].id);
+  }
   const bar = finds?.bars[active] ?? null;
   const place = bar?.places[0] ?? null;
 
@@ -92,6 +97,13 @@ export const SongFinder = forwardRef<HTMLElement, Props>(function SongFinder({ s
       </button>)}
       {matches.length === 0 && <span className="muted">아직 준비된 곡이 아닙니다. 지금은 저작권이 끝난 명곡 {showcase.songs.length}곡으로 시험 중이에요.</span>}
     </div>
+    <p className="song-shelf-more muted">
+      {total > matches.length
+        ? (query.trim() ? `찾은 ${total}곡 중 ${matches.length}곡을 보여 드려요. 더 자세히 적어 보세요.`
+          : `모두 ${total}곡이 숨어 있어요. 곡 이름이나 작곡가로 찾아보세요.`)
+        : null}
+      {" "}<button className="link-button" onClick={surprise}>아무 곡이나 →</button>
+    </p>
 
     {error && <p className="error">{error}</p>}
     {selected && !finds && !error && <p className="muted">찾는 중…</p>}

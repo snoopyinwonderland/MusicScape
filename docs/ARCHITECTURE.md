@@ -215,6 +215,10 @@ uv run python scripts/build_shape_index.py --musicsearch K:/MusicSearch --licens
 - 선택: 기본 `open` = 라이선스 `publicdomain`·`cc-zero` 또는 접근 정책 `public-domain`,
   그리고 `license_conflict` 없음. 작품마다 주선율 점수가 가장 높은 stream 하나(점수 ≥ 0.6).
   2026-12-03 v2 빌드: 31,529곡, 구간 1,118,742개, 약 175MB, 117초.
+- 쇼케이스 곡 목록: `scripts/pick_showcase_songs.py`가 이 색인에서 곡을 골라 `scripts/showcase_songs.json`(커밋함)에 쓰고,
+  `scripts/build_showcase.py`가 손으로 고른 곡(`SONGS`)과 합친다. 업로더가 적은 라이선스는 믿지 않고,
+  제목에서 찾은 작곡가가 1929년까지 세상을 떠난 곡만 쓴다(1930년 전 출판, 미국·유럽·한국 모두 퍼블릭 도메인).
+  작곡가를 모르거나 사망 연도가 넘는 곡은 뺀다. 편곡 수가 많은 제목부터, 첫 8걸음이 같은 곡은 하나만.
 - 색인 v2 파일: 음표 열마다 하나씩 `pitches/onsets/durations/measures/beats/pickups.npy`를 두고,
   `offsets.npy`로 곡을 나눈다. v1 색인은 버전이 달라 거부되므로 다시 빌드해야 한다.
 - 모양 비교 축: 음표 순서(리듬 무시). 능선의 가로축을 시간 대신 "음표 순서"로 본다.
