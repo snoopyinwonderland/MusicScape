@@ -23,7 +23,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from plan_expedition import load_song  # noqa: E402
 
 from app.config import get_settings  # noqa: E402
-from app.expedition import choose_places, compact_rests  # noqa: E402
+from app.expedition import choose_places, compact_rests, played_spans  # noqa: E402
 from app.pipeline.reference.dem import get_dem_provider  # noqa: E402
 from app.pipeline.reference.horizon import column_azimuths  # noqa: E402
 from app.schemas import CaptureMeta  # noqa: E402
@@ -66,14 +66,18 @@ def main() -> None:
 
     provider = get_dem_provider(get_settings())
     bars = []
+    spans = played_spans(song.phrases, len(song.pitches))
     for j, phrase in enumerate(song.phrases):
         s, e = phrase.start, phrase.start + phrase.length
-        onsets = compact_rests(song.onsets[s:e], song.durations[s:e])
-        notes = [
+        end = spans[j][1]
+        # One clock for the phrase and the notes after it, so the ending plays them on.
+        onsets = compact_rests(song.onsets[s:end], song.durations[s:end])
+        played = [
             [int(song.pitches[s + k]), round(float(onsets[k]), 3),
              round(float(song.durations[s + k]), 3)]
-            for k in range(e - s)
+            for k in range(end - s)
         ]
+        notes, tail = played[: e - s], played[e - s :]
         places = []
         for i in chosen[j]:
             lat, lon = (float(v) for v in latlon[i])
@@ -90,6 +94,7 @@ def main() -> None:
                 "ridge": rounded(ridge), "layers": [rounded(row) for row in layers],
             })
         bars.append({"index": j, "start": s, "length": phrase.length, "notes": notes,
+                     **({"tail": tail} if tail else {}),
                      "required": bool(places), "places": places})
         status = f"{len(places)} places" if places else "bridge"
         print(f"bar {j + 1}: {status} {[p['score'] for p in places]}")

@@ -7,6 +7,7 @@ from app.showcase import (
     TimedPhrase,
     compass,
     describe_place,
+    final_score,
     melody_scorer,
     pick_finds,
     pick_scenes,
@@ -105,6 +106,38 @@ def test_finds_put_the_opening_phrase_first_and_spread_places():
     # Opening phrase at its best place (1); place 0 is too close for phrase 1's best; phrase 2 at 2.
     assert picked == [(1, 0), (2, 2)]
     assert pick_finds(scores, latlon, floor=0.999) == []
+
+
+def test_picks_skip_what_the_final_check_refuses():
+    # The published ridge of (place 1, phrase 0) scores below the floor: the opening phrase moves
+    # to its next place, and the check is asked once per candidate.
+    latlon = np.array([[37.50, 127.00], [37.60, 127.00], [37.70, 127.00]])
+    scores = np.array([[0.86, 0.5], [0.90, 0.5], [0.5, 0.95]])
+    asked: list[tuple[int, int]] = []
+
+    def accept(p: int, j: int) -> bool:
+        asked.append((p, j))
+        return (p, j) != (1, 0)
+
+    assert pick_finds(scores, latlon, floor=0.85, per_song=3, accept=accept) == [(0, 0), (2, 1)]
+    assert len(asked) == len(set(asked))
+
+    headings = np.arange(0, 360, 90.0)
+    hero = np.full((1, 4, 2), 0.5)
+    hero[0, 0, 0], hero[0, 2, 0], hero[0, 2, 1] = 0.99, 0.95, 0.9
+    picked = pick_scenes(hero, headings, floor=0.85, accept=lambda v, h, s: (v, h, s) != (0, 0, 0))
+    assert picked == [(0, 2, 0)]
+
+
+def test_final_score_rescores_the_shown_ridge():
+    up_down = TimedPhrase(np.array([60, 62, 64, 62, 60, 62, 64, 62.0]), np.arange(8.0), np.ones(8))
+    x = np.linspace(0, 1, 128)
+    ridge = 10 - np.cos(2 * np.pi * 2 * (x - 1 / 16))  # degrees, rises and falls with the phrase
+    score = final_score(up_down, ridge, min_span=0.05, min_turns=1)
+    assert score is not None and score > 0.8
+    assert final_score(up_down, np.full(128, np.nan), min_span=0.05, min_turns=1) is None
+    flat = final_score(up_down, np.full(128, 10.0), min_span=0.05, min_turns=1)
+    assert flat is None or flat < 0.5
 
 
 def test_heading_scores_agree_with_place_scores():

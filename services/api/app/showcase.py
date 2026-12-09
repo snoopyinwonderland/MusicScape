@@ -13,12 +13,16 @@ DEM and index I/O stay in `scripts/build_showcase.py`.
 """
 
 import math
+from collections.abc import Callable
 from dataclasses import dataclass
 
 import numpy as np
 
 from app.expedition import Scorer, curve_scorer, distance_km
+from app.music.query import eligible_query
+from app.pipeline.alignment import interpolate_nans
 from app.pipeline.features import QUERY_LENGTH, resample, znorm
+from app.pipeline.skyline import coverage
 
 COMPASS = ("북", "북동", "동", "남동", "남", "남서", "서", "북서")
 
@@ -118,6 +122,23 @@ def melody_scorer(phrases: list[TimedPhrase], flat_step: float = FLAT_STEP) -> S
     return score
 
 
+def final_score(
+    phrase: TimedPhrase, ridge: np.ndarray, min_span: float, min_turns: int,
+    flat_step: float = FLAT_STEP,
+) -> float | None:
+    """The score of the ridge a scene actually shows (its own columns), None if unmatchable.
+
+    Candidates are searched on a panorama interpolated to each heading; the ridge computed for
+    the published scene differs slightly, and the step score moves in whole note changes, so a
+    borderline candidate can fall below the floor. What is shown is scored again with this.
+    """
+    window = np.asarray(ridge, dtype=np.float64)
+    valid = eligible_query(interpolate_nans(window), coverage(window), min_span, min_turns, [])
+    if not valid:
+        return None
+    return float(melody_scorer([phrase], flat_step)(*valid)[0])
+
+
 def terrain_share(ridge: np.ndarray, layers: np.ndarray, tolerance_deg: float = 1.0) -> float:
     """Share of the view where the skyline is the land itself, not a building in front of it.
 
@@ -142,11 +163,14 @@ def pick_scenes(
     floor: float,
     per_viewpoint: int = 2,
     min_turn: float = 60.0,
+    accept: Callable[[int, int, int], bool] | None = None,
 ) -> list[tuple[int, int, int]]:
     """(viewpoint, heading index, song) triples, best first, every song at most once.
 
     `scores` is (viewpoints, headings, songs), NaN where the view is not matchable. Within a
-    viewpoint the chosen headings are at least `min_turn` degrees apart.
+    viewpoint the chosen headings are at least `min_turn` degrees apart. `accept` is asked last,
+    only for a candidate that would otherwise be picked (the final check, e.g. the shown ridge's
+    own score); a refused one is skipped.
     """
     flat = np.nan_to_num(scores, nan=-1.0)
     order = np.argsort(-flat, axis=None, kind="stable")
@@ -163,6 +187,8 @@ def pick_scenes(
             continue
         if any(_turn(headings[h], headings[hh]) < min_turn for hh in mine):
             continue
+        if accept is not None and not accept(v, h, s):
+            continue
         picked.append((v, h, s))
         songs.add(s)
     return picked
@@ -174,17 +200,27 @@ def pick_finds(
     floor: float,
     per_song: int = 3,
     min_gap_km: float = 1.5,
+    accept: Callable[[int, int], bool] | None = None,
 ) -> list[tuple[int, int]]:
     """(place, phrase) pairs for one song: the opening phrase's best place first if it passes,
     then the best of the rest, one find per phrase where possible, places `min_gap_km` apart.
 
-    `scores` is (places, phrases), NaN = nothing matchable there.
+    `scores` is (places, phrases), NaN = nothing matchable there. `accept` is the final check
+    (as in `pick_scenes`), asked once per candidate that would otherwise be picked.
     """
     flat = np.nan_to_num(scores, nan=-1.0)
     picked: list[tuple[int, int]] = []
+    verdicts: dict[tuple[int, int], bool] = {}
 
     def fits(p: int) -> bool:
         return all(distance_km(latlon[p], latlon[q]) >= min_gap_km for q, _ in picked)
+
+    def accepted(p: int, j: int) -> bool:
+        if accept is None:
+            return True
+        if (p, j) not in verdicts:
+            verdicts[(p, j)] = accept(p, j)
+        return verdicts[(p, j)]
 
     def take(candidates: np.ndarray, phrase_free: bool) -> None:
         for at in candidates:
@@ -195,13 +231,13 @@ def pick_finds(
                 return
             if phrase_free and any(j == jj for _, jj in picked):
                 continue
-            if (p, j) not in picked and fits(p):
+            if (p, j) not in picked and fits(p) and accepted(p, j):
                 picked.append((p, j))
 
     if flat.size == 0:
         return picked
     opening = np.argsort(-flat[:, 0], kind="stable") * flat.shape[1]  # flat indices of column 0
-    take(opening[:1], phrase_free=True)
+    take(opening, phrase_free=True)  # its best place, or the next if the final check refuses
     order = np.argsort(-flat, axis=None, kind="stable")
     take(order, phrase_free=True)
     take(order, phrase_free=False)

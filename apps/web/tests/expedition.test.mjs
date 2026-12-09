@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  askedBar, askUrl, barAt, collect, demoFill, EMPTY, isComplete, openBars, parseEvent, scenePlace, songTimeline,
+  askedBar, askUrl, barAt, collect, demoFill, EMPTY, isComplete, openBars, parseEvent, playedBar, scenePlace, songTimeline,
 } from "../src/lib/expedition.ts";
 import { angleMapper, noteSlots, pitchRange, stripBox } from "../src/lib/inkScene.ts";
 
@@ -42,6 +42,19 @@ test("the song timeline runs through every bar, bridges included", () => {
   assert.equal(events.length, 5);
   assert.deepEqual(barAt(starts, total, 3), { bar: 1, within: 0.5 });
   assert.deepEqual(barAt(starts, total, 4.5), { bar: 2, within: 0.5 });
+});
+
+test("notes after a phrase play on in the ending but stay out of the collected phrase", () => {
+  const withTail = parseEvent({ ...event, bars: [
+    { ...event.bars[0], tail: [[64, 2, 1], [65, 3, 1]] }, event.bars[1], { ...event.bars[2], tail: [[60, 1, 2]] },
+  ] });
+  const { events, starts, total } = songTimeline(withTail);
+  assert.deepEqual(starts, [0, 4, 6]);
+  assert.equal(total, 9);
+  assert.deepEqual(events.map((e) => e.midi), [60, 62, 64, 65, 64, 65, 67, 60]);
+  assert.deepEqual(playedBar(withTail.bars[0]).notes.length, 4);
+  assert.deepEqual(withTail.bars[0].notes.length, 2); // the phrase found on the map is unchanged
+  assert.equal(playedBar(event.bars[1]), event.bars[1]);
 });
 
 test("an ask link carries only the bar", () => {

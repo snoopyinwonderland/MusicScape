@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { barAt, finderCell, finders, scenePlace, songTimeline, type ExpeditionEvent, type Progress } from "@/lib/expedition";
+import { barAt, finderCell, finders, playedBar, scenePlace, songTimeline, type ExpeditionEvent, type Progress } from "@/lib/expedition";
 import { drawScene, noteSlots, PAPER, pitchRange, stripBox, type Rect } from "@/lib/inkScene";
 import { play, stopPlayback } from "@/lib/player";
 import type { Instrument } from "@/lib/samples";
@@ -64,7 +64,8 @@ export function ExpeditionEnding({ event, progress, instrument, onClose, finderA
     const el = canvas.current;
     if (!el) return;
     let frame = 0;
-    const scenes = event.bars.map((bar) => ({ bar, place: scenePlace(bar, progress), finders: finders(progress, bar.index) }));
+    // Each scene's strip shows everything it plays, the notes after its phrase included.
+    const scenes = event.bars.map((bar) => ({ bar: playedBar(bar), place: scenePlace(bar, progress), finders: finders(progress, bar.index) }));
     const range = pitchRange(event.bars); // one set of rows, so the strip runs on unbroken from scene to scene
     const tick = () => {
       const ratio = window.devicePixelRatio || 1;

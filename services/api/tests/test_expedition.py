@@ -1,4 +1,5 @@
 import numpy as np
+import pytest
 
 from app.expedition import (
     Phrase,
@@ -7,9 +8,23 @@ from app.expedition import (
     highest_floor,
     pick_phrases,
     place_scores,
+    played_spans,
     readiness,
     shape_scorer,
 )
+
+
+def test_played_spans_cover_the_whole_song():
+    # Ode to Joy's shape: phrases of 16 with a gap of 8 before the ninth, 2 notes after the last.
+    starts = [0, 16, 32, 48, 64, 80, 96, 112, 136, 152, 168]
+    phrases = [Phrase(s, 16, np.zeros(16)) for s in starts]
+    spans = played_spans(phrases, 186)
+    assert spans[7] == (112, 136) and spans[-1] == (168, 186)
+    played = [k for s, e in spans for k in range(s, e)]
+    assert played == list(range(186))
+    assert played_spans([], 10) == []
+    with pytest.raises(ValueError):
+        played_spans([Phrase(4, 16, np.zeros(16))], 30)
 
 
 def test_required_phrases_do_not_overlap_and_use_the_shortest_windows():

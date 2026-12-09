@@ -43,6 +43,7 @@ from app.showcase import (  # noqa: E402
     Landmark,
     TimedPhrase,
     describe_place,
+    final_score,
     melody_scorer,
     pick_finds,
     pick_scenes,
@@ -365,53 +366,87 @@ def main() -> None:
                 hero_phrase[i, :, k] = which
 
     anchors = list(LANDMARKS)
-    # Opening scenes show mountains: a view a near wall fills is dropped and the pick runs again.
-    checked: dict[tuple[int, int], dict | None] = {}
-    while True:
-        picks = pick_scenes(hero, headings, args.scene_floor, args.per_viewpoint)
-        walls = 0
-        for v, h, _ in picks:
-            if (v, h) not in checked:
-                view = views[v]
-                place = scene_place(provider, "", view.lat, view.lon, float(headings[h]), 0.0,
-                                    view.name, args.fov, args.eye_height)
-                ok = place is not None and terrain_share(
-                    np.array(place["ridge"], dtype=float),
-                    np.array(place["layers"], dtype=float),
-                ) >= args.min_terrain
-                checked[(v, h)] = place if ok else None
-            if checked[(v, h)] is None:
-                hero[v, h, :] = np.nan
-                walls += 1
-        if walls == 0:
-            break
-        print(f"  dropped {walls} views hidden by near buildings; picking again")
+    latlon = np.array(points)
+    views_at: dict[tuple[float, float, float, str], dict | None] = {}
+
+    def view_at(lat: float, lon: float, heading: float, label: str) -> dict | None:
+        """The scene as published (its own ridge and layers), computed once."""
+        key = (lat, lon, heading, label)
+        if key not in views_at:
+            views_at[key] = scene_place(provider, "", lat, lon, heading, 0.0, label, args.fov,
+                                        args.eye_height)
+        return views_at[key]
+
+    def shown_score(place: dict | None, song: Song, j: int) -> float | None:
+        """Score of the ridge the screen draws (candidates were searched on the panorama)."""
+        if place is None:
+            return None
+        ridge = np.array([np.nan if v is None else v for v in place["ridge"]], dtype=float)
+        return final_score(timed_phrase(song, j), ridge, settings.min_query_span,
+                           settings.min_query_turns)
+
+    def mountains(place: dict) -> bool:
+        """Opening scenes show mountains: not a view a near wall fills."""
+        return terrain_share(
+            np.array(place["ridge"], dtype=float), np.array(place["layers"], dtype=float)
+        ) >= args.min_terrain
+
+    hero_scores: dict[tuple[int, int, int], float] = {}
+
+    def hero_ok(v: int, h: int, k: int) -> bool:
+        view = views[v]
+        place = view_at(view.lat, view.lon, float(headings[h]), view.name)
+        score = shown_score(place, songs[k], int(hero_phrase[v, h, k]))
+        if place is None or score is None or score < args.scene_floor or not mountains(place):
+            return False
+        hero_scores[(v, h, k)] = score
+        return True
+
     scenes = []
-    for v, h, k in picks:
+    for v, h, k in pick_scenes(hero, headings, args.scene_floor, args.per_viewpoint,
+                               accept=hero_ok):
         song, view, j = songs[k], views[v], int(hero_phrase[v, h, k])
-        place = dict(checked[(v, h)] or {}, id=f"s{len(scenes) + 1}", score=round(hero[v, h, k], 3))
+        place = dict(view_at(view.lat, view.lon, float(headings[h]), view.name) or {},
+                     id=f"s{len(scenes) + 1}", score=round(hero_scores[(v, h, k)], 3))
         scenes.append({"id": place["id"], "viewpoint": view.name, "song": song.id,
                        "bar": bar(song, j, place)})
-        print(f"scene {view.name} {headings[h]:.0f}°: {song.ko} phrase {j + 1} {hero[v, h, k]:.3f}")
+        print(f"scene {view.name} {headings[h]:.0f}°: {song.ko} phrase {j + 1} "
+              f"{place['score']:.3f} (search {hero[v, h, k]:.3f})")
 
-    latlon = np.array(points)
-    out_songs = []
-    (args.out / "songs").mkdir(parents=True, exist_ok=True)
-    for k, song in enumerate(songs):
-        cols = columns[k]
-        bars = []
-        for p, jj in pick_finds(best[:, cols], latlon, args.find_floor, args.per_song):
+    def finds(k: int) -> list[dict]:
+        song, cols = songs[k], columns[k]
+        scores: dict[tuple[int, int], float] = {}
+
+        def where(p: int, jj: int) -> dict | None:
             lat, lon = points[p]
             label = views[p].name if p < len(views) else describe_place(lat, lon, anchors)
-            place = scene_place(provider, f"{song.id}-{len(bars) + 1}", lat, lon,
-                                float(best_heading[p, cols[jj]]), float(best[p, cols[jj]]), label,
-                                args.fov, args.eye_height)
-            if place:
-                bars.append(bar(song, jj, place))
+            return view_at(lat, lon, float(best_heading[p, cols[jj]]), label)
+
+        def find_ok(p: int, jj: int) -> bool:
+            score = shown_score(where(p, jj), song, jj)
+            if score is None or score < args.find_floor:
+                return False
+            scores[(p, jj)] = score
+            return True
+
+        bars = []
+        for p, jj in pick_finds(best[:, cols], latlon, args.find_floor, args.per_song,
+                                accept=find_ok):
+            place = dict(where(p, jj) or {}, id=f"{song.id}-{len(bars) + 1}",
+                         score=round(scores[(p, jj)], 3))
+            bars.append(bar(song, jj, place))
+        return bars
+
+    out_songs = []
+    found: dict[str, list[dict]] = {}
+    (args.out / "songs").mkdir(parents=True, exist_ok=True)
+    for k, song in enumerate(songs):
+        bars = finds(k)
         top = max((b["places"][0]["score"] for b in bars), default=None)
         print(f"{song.ko}: {[(b['index'] + 1, b['places'][0]['score']) for b in bars]}")
         if not bars:
             continue
+        found[song.id] = bars
         (args.out / "songs" / f"{song.id}.json").write_text(json.dumps({
             "version": 1, "id": song.id, "title": song.title, "ko": song.ko,
             "artist": song.composer, "composer": song.composer, "license": song.license,
@@ -421,19 +456,16 @@ def main() -> None:
                           "composer": song.composer, "finds": len(bars), "best": top})
 
     # Few landmark views pass a strict score with a short song list; fill the opening screen with
-    # each remaining song's best find (a map point, named by the landmark it is near).
+    # each remaining song's best find (a map point, named by the landmark it is near). Only this
+    # run's finds: a file left by an earlier run must not put an unlisted song on the screen.
     shown = {s["song"] for s in scenes}
     extra = []
     for song in songs:
-        path = args.out / "songs" / f"{song.id}.json"
-        if song.id in shown or not path.exists():
+        if song.id in shown or song.id not in found:
             continue
-        top = max(json.loads(path.read_text(encoding="utf-8"))["bars"],
-                  key=lambda b: b["places"][0]["score"])
+        top = max(found[song.id], key=lambda b: b["places"][0]["score"])
         place = top["places"][0]
-        if place["score"] < args.scene_floor or terrain_share(
-            np.array(place["ridge"], dtype=float), np.array(place["layers"], dtype=float)
-        ) < args.min_terrain:
+        if place["score"] < args.scene_floor or not mountains(place):
             continue
         extra.append((place["score"], song, top))
     for score, song, top in sorted(extra, key=lambda e: -e[0])[: max(0, args.scenes - len(scenes))]:

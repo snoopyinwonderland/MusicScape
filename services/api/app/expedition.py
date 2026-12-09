@@ -205,6 +205,22 @@ def compact_rests(
     return out
 
 
+def played_spans(phrases: list[Phrase], note_count: int) -> list[tuple[int, int]]:
+    """(start, end) notes each bar plays: its phrase, then what follows up to the next phrase.
+
+    Phrases are the shortest indexed windows and need not touch (and the song's last notes can
+    fall after the last one). Bars played in a row must still be the whole song, so the notes
+    between are carried by the bar before them. A song that starts before its first phrase has
+    no bar for those notes: ValueError rather than a silent cut.
+    """
+    if not phrases:
+        return []
+    if phrases[0].start > 0:
+        raise ValueError(f"notes 0..{phrases[0].start - 1} come before the first phrase")
+    ends = [p.start for p in phrases[1:]] + [note_count]
+    return [(p.start, end) for p, end in zip(phrases, ends, strict=True)]
+
+
 def highest_floor(scores: np.ndarray, ready_phrases: int, min_places: int = 2) -> float | None:
     """Highest floor at which `ready_phrases` phrases each have `min_places` places."""
     if scores.size == 0 or not 1 <= ready_phrases <= scores.shape[1]:

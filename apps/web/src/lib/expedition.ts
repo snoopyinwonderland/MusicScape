@@ -23,6 +23,11 @@ export interface Bar {
   length: number;
   /** [midi, onset, duration] in quarter notes from the bar start. */
   notes: [number, number, number][];
+  /**
+   * Notes after the phrase and before the next bar's (same clock as `notes`), so the bars played
+   * in a row are the whole song. Played and drawn in the ending; not part of the collected phrase.
+   */
+  tail?: [number, number, number][];
   /** A bridge bar (no place passed the floor) is played but not collected. */
   required: boolean;
   places: Place[];
@@ -123,12 +128,17 @@ export function barEvents(bar: Bar, offset = 0): NoteEvent[] {
   }));
 }
 
-/** Every bar in order (bridges included), with each bar's start beat. */
+/** A bar as the ending plays it: its phrase followed by its tail. */
+export function playedBar(bar: Bar): Bar {
+  return bar.tail?.length ? { ...bar, notes: [...bar.notes, ...bar.tail] } : bar;
+}
+
+/** Every bar in order (bridges and tails included), with each bar's start beat. */
 export function songTimeline(event: ExpeditionEvent): { events: NoteEvent[]; starts: number[]; total: number } {
   const starts: number[] = [];
   const events: NoteEvent[] = [];
   let at = 0;
-  for (const bar of event.bars) {
+  for (const bar of event.bars.map(playedBar)) {
     starts.push(at);
     events.push(...barEvents(bar, at));
     at += barBeats(bar);
