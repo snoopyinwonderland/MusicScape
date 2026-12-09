@@ -23,6 +23,10 @@ interface Props {
    * moves across the staff by it, in step with the playhead over the skyline panel.
    */
   playIndex?: number | null;
+  /** Colour key under the staff (off when every note is matched). */
+  legend?: boolean;
+  /** Accessible name (default: the matched passage's measures and notes). */
+  label?: string;
 }
 
 interface Overlay {
@@ -37,7 +41,7 @@ interface Overlay {
 const COLORS = { matched: "#6d28d9", context: "#a1a1aa", active: "#e11d48" };
 
 /** The measures around a match, real rhythm, matched notes coloured. Engraved by Verovio. */
-export function StaffSnippet({ excerpt, keyGuess, activeNote, terrain, showTerrain = false, playIndex = null }: Props) {
+export function StaffSnippet({ excerpt, keyGuess, activeNote, terrain, showTerrain = false, playIndex = null, legend = true, label }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const [svg, setSvg] = useState("");
   const [error, setError] = useState("");
@@ -130,6 +134,19 @@ export function StaffSnippet({ excerpt, keyGuess, activeNote, terrain, showTerra
       box.scrollLeft = Math.max(0, headX - box.clientWidth / 2);
     }
   }, [headX]);
+  // Without a skyline line to follow, keep the sounding note in view.
+  useEffect(() => {
+    const box = scroller.current;
+    const root = host.current;
+    if (!box || !root || headX !== null || activeNote === null || box.scrollWidth <= box.clientWidth) return;
+    const el = root.querySelector<SVGGraphicsElement>(`[id="n${activeNote}p0"]`);
+    if (!el) return;
+    const x = el.getBoundingClientRect().left - box.getBoundingClientRect().left + box.scrollLeft;
+    const margin = box.clientWidth * 0.25;
+    if (x < box.scrollLeft + margin || x > box.scrollLeft + box.clientWidth - margin) {
+      box.scrollLeft = Math.max(0, x - box.clientWidth / 2);
+    }
+  }, [activeNote, headX]);
   return (
     <div className="staff">
       <div className="staff-scroll" ref={scroller}>
@@ -154,17 +171,17 @@ export function StaffSnippet({ excerpt, keyGuess, activeNote, terrain, showTerra
               ref={host}
               className="staff-engraving"
               role="img"
-              aria-label={`일치 구간 악보: ${excerpt.measures.length}마디, 일치한 음 ${matched}개`}
+              aria-label={label ?? `일치 구간 악보: ${excerpt.measures.length}마디, 일치한 음 ${matched}개`}
               dangerouslySetInnerHTML={{ __html: svg }}
             />
           </div>
         )}
       </div>
-      <p className="staff-legend">
+      {legend && <p className="staff-legend">
         <span className="dot matched" /> 일치한 음 <span className="dot context" /> 앞뒤 음
         <span className="dot active" /> 지금 나는 음
         {overlay && showTerrain && <><span className="swatch terrain" /> 맞춰 본 윤곽</>}
-      </p>
+      </p>}
     </div>
   );
 }

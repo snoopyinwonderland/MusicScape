@@ -4,6 +4,7 @@ import { forwardRef, useEffect, useState } from "react";
 
 import { ExpeditionMap } from "@/components/ExpeditionMap";
 import { ScenePreview } from "@/components/ScenePreview";
+import { PhraseStaff } from "@/components/PhraseStaff";
 import { barEvents } from "@/lib/expedition";
 import { play, stopPlayback } from "@/lib/player";
 import {
@@ -107,6 +108,7 @@ export const SongFinder = forwardRef<HTMLElement, Props>(function SongFinder({ s
         {" "}{phraseName(bar.index)}이 들립니다. <span className="muted">모양 닮음 {Math.round(place.score * 100)}점</span>
       </p>
       <ScenePreview bar={bar} place={place} finders={[]} finderArt={null} playhead={playhead} caption="" tape="ridge" />
+      <PhraseStaff bar={bar} playhead={playhead} />
       <div className="hero-actions">
         <button className="button primary" onClick={listen}>{playhead === null ? "▶ 능선 듣기" : "■ 멈춤"}</button>
         <button className="button" onClick={share}>친구에게 보내기</button>

@@ -10,6 +10,7 @@
   width: 64px; height: 64px; border-radius: 50%; border: 0; padding: 0 0 0 5px;
   background: #b8372bee; color: #fff; font-size: 1.6rem; cursor: pointer; box-shadow: 0 4px 18px #0005;
 }
+.hero .staff, .song-finder .staff { margin-top: 6px; }
 .hero-answer { min-height: 1.6em; margin: 8px 0 4px; }
 .hero-song { font-weight: 700; font-size: 1.1rem; color: #ffd9a8; }
 .hero-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 8px 0; }

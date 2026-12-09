@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 
 import { ScenePreview } from "@/components/ScenePreview";
+import { PhraseStaff } from "@/components/PhraseStaff";
 import { barEvents } from "@/lib/expedition";
 import { play, stopPlayback } from "@/lib/player";
 import { compassName, nextViewpoint, phraseName, turnAround, type Showcase } from "@/lib/showcase";
@@ -61,6 +62,7 @@ export function ShowcaseHero({ showcase, onFindSong }: Props) {
       <ScenePreview bar={scene.bar} place={place} finders={[]} finderArt={null} playhead={playhead} caption="" tape="ridge" />
       {playhead === null && !shown && <button className="hero-play" onClick={listen} aria-label="능선의 노래 듣기">▶</button>}
     </div>
+    <PhraseStaff bar={scene.bar} playhead={playhead} />
     <div className="hero-answer" aria-live="polite">
       {shown && song
         ? <>

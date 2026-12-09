@@ -1,6 +1,8 @@
 // Main-page showcase (docs/GAME_DESIGN.md §13), built by services/api/scripts/build_showcase.py.
 // Static files, no API: landscapes that sing (index.json) and where each song is hidden (songs/<id>.json).
 import type { Bar, ExpeditionEvent } from "./expedition";
+import { estimateKey, type Key } from "./melody.ts";
+import type { Excerpt } from "./types.ts";
 
 export interface ShowcaseScene {
   id: string;
@@ -98,4 +100,29 @@ export function songFromUrl(search: string, songs: ShowcaseSong[]): string | nul
 /** "환희의 송가의 2번째 소절" style ordinal for a phrase number (0-based). */
 export function phraseName(index: number): string {
   return index === 0 ? "첫 소절" : `${index + 1}번째 소절`;
+}
+
+/**
+ * A phrase as a score excerpt for the staff under its scene. The phrase starts mid-song and its
+ * rests are closed up, so its meter is unknown: one open measure, no time signature, every note shown.
+ */
+export function barExcerpt(bar: Bar): Excerpt {
+  const end = bar.notes.reduce((e, [, onset, duration]) => Math.max(e, onset + duration), 0);
+  return {
+    measures: [{ start: 0, length: end, pickup: true }],
+    notes: bar.notes.map(([pitch, onset, duration]) => ({ pitch, onset, duration, measure: 0, matched: true })),
+  };
+}
+
+/** Key to write the phrase in (C major when it cannot be guessed). */
+export function barKey(bar: Bar): Key {
+  return estimateKey(bar.notes.map(([midi]) => midi)) ?? { tonic: 0, mode: "major" };
+}
+
+/** Index of the note sounding at `playhead` (0..1 of the phrase, as the scene's playhead), or null. */
+export function barNoteAt(bar: Bar, playhead: number | null): number | null {
+  if (playhead === null) return null;
+  const end = bar.notes.reduce((e, [, onset, duration]) => Math.max(e, onset + duration), 0) || 1;
+  const i = bar.notes.findIndex(([, onset, duration]) => playhead >= onset / end && playhead < (onset + duration) / end);
+  return i < 0 ? null : i;
 }

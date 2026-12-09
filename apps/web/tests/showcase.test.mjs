@@ -1,9 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  compassName, nextViewpoint, parseShowcase, parseSongFinds, phraseName, searchSongs, songFromUrl, songUrl, turnAround,
+  barExcerpt, barKey, barNoteAt, compassName, nextViewpoint, parseShowcase, parseSongFinds, phraseName, searchSongs, songFromUrl, songUrl, turnAround,
 } from "../src/lib/showcase.ts";
 import { angleMapper, ridgeSlots } from "../src/lib/inkScene.ts";
+import { excerptToMei } from "../src/lib/mei.ts";
 
 const scene = (id, viewpoint) => ({ id, viewpoint, song: id, bar: { index: 0, start: 0, length: 1, notes: [], required: true, places: [] } });
 const scenes = [scene("a", "인왕산"), scene("b", "남산"), scene("c", "인왕산"), scene("d", "관악산")];
@@ -64,4 +65,17 @@ test("files are checked before use", () => {
   assert.ok(parseSongFinds({ version: 1, id: "x", ko: "곡", bars: [] }));
   assert.equal(phraseName(0), "첫 소절");
   assert.equal(phraseName(2), "3번째 소절");
+});
+
+test("a phrase becomes one open measure on the staff, its sounding note follows the playhead", () => {
+  const bar = { index: 3, start: 40, length: 4, required: true, places: [],
+    notes: [[67, 0, 1], [69, 1, 0.5], [71, 1.5, 1.5], [72, 3, 1]] };
+  const excerpt = barExcerpt(bar);
+  assert.deepEqual(excerpt.measures, [{ start: 0, length: 4, pickup: true }]);
+  assert.deepEqual(excerpt.notes.map((n) => [n.pitch, n.onset, n.duration, n.measure, n.matched]),
+    [[67, 0, 1, 0, true], [69, 1, 0.5, 0, true], [71, 1.5, 1.5, 0, true], [72, 3, 1, 0, true]]);
+  const { mei, noteIds } = excerptToMei(excerpt, barKey(bar));
+  assert.ok(!mei.includes("meter.count"), "no time signature for a phrase cut from mid-song");
+  assert.equal(new Set(noteIds.values()).size, 4);
+  assert.deepEqual([null, 0, 0.2, 0.3, 0.5, 0.99].map((p) => barNoteAt(bar, p)), [null, 0, 0, 1, 2, 3]);
 });
