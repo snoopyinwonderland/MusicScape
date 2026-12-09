@@ -16,10 +16,12 @@ interface Props {
   caption?: string;
   /** Where the music-box tape goes (see drawScene). */
   tape?: "sky" | "ridge";
+  /** Street scene: roofs drawn as solid ink in front of the land. */
+  buildings?: boolean;
 }
 
 /** One bar's ink-wash scene: the place's ridge with the bar punched on a music-box strip above it. */
-export function ScenePreview({ bar, place, finders, playhead, finderArt, range, caption, tape }: Props) {
+export function ScenePreview({ bar, place, finders, playhead, finderArt, range, caption, tape, buildings }: Props) {
   const canvas = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
     const el = canvas.current;
@@ -32,13 +34,13 @@ export function ScenePreview({ bar, place, finders, playhead, finderArt, range, 
       const ctx = el.getContext("2d");
       if (!ctx) return;
       ctx.scale(ratio, ratio);
-      drawScene(ctx, { x: 0, y: 0, w: width, h: height }, { bar, place, finders, playhead, finderArt, range, caption, tape });
+      drawScene(ctx, { x: 0, y: 0, w: width, h: height }, { bar, place, finders, playhead, finderArt, range, caption, tape, buildings });
     };
     draw();
     const observer = new ResizeObserver(draw);
     observer.observe(el);
     return () => observer.disconnect();
-  }, [bar, place, finders, playhead, finderArt, range, caption, tape]);
+  }, [bar, place, finders, playhead, finderArt, range, caption, tape, buildings]);
   return <canvas className="scene-preview" ref={canvas}
     aria-label={`${bar.index + 1}마디 풍경과 선율`} role="img" />;
 }

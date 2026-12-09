@@ -200,6 +200,9 @@ export default function Home() {
       <ShowcaseSection />
 
       <p className="expedition-banner">
+        <Link href="/walk">2장 도시로 · 다람쥐와 광화문 거리를 걸으며 지붕선의 노래 찾기 →</Link>
+      </p>
+      <p className="expedition-banner">
         <Link href="/expedition">팬 원정대 · 환희의 송가 마디를 함께 모으는 중 →</Link>
       </p>
 

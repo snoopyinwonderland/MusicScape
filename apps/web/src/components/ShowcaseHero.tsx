@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useState } from "react";
 
 import { ScenePreview } from "@/components/ScenePreview";
@@ -75,6 +76,7 @@ export function ShowcaseHero({ showcase, onFindSong }: Props) {
       <button className="button primary" onClick={listen}>{playhead === null ? (shown ? "▶ 다시 듣기" : "▶ 능선 듣기") : "■ 멈춤"}</button>
       {canTurn && <button className="button" onClick={() => go(turnAround(scenes, at))}>↻ 다른 방향 보기</button>}
       <button className="button" onClick={() => go(nextViewpoint(scenes, at))}>다른 산으로 →</button>
+      <Link className="button" href="/walk">2장 도시로 · 광화문 걷기 →</Link>
       {!shown && playhead === null && <button className="link-button" onClick={reveal}>정답 먼저 보기</button>}
       {shown && song && <button className="link-button" onClick={() => onFindSong(song.id)}>이 노래가 숨은 다른 곳 →</button>}
     </div>

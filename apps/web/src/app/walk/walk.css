@@ -1,0 +1,57 @@
+/* City walk (docs/GAME_DESIGN.md §14). */
+.walk-page { max-width: 760px; margin: 0 auto; padding: 0 0 80px; min-height: 100svh; }
+.walk-head { display: flex; gap: 10px; align-items: flex-start; padding: 14px 16px 8px; }
+.walk-head .back { color: var(--muted); text-decoration: none; font-size: 1.3rem; line-height: 1.2; }
+.walk-head h1 { font-size: 1.15rem; margin: 0 0 2px; }
+.walk-head p { margin: 0; color: var(--muted); font-size: .85rem; }
+
+.walk-map-wrap { position: relative; height: 58svh; min-height: 340px; max-height: 620px; overflow: hidden; }
+.walk-map { position: absolute; inset: 0; }
+.walk-map-wrap .map-attribution, .walk-map-wrap .tile-error { position: absolute; z-index: 2; }
+.walk-map-wrap .map-attribution { right: 0; bottom: 0; padding: 3px 7px; background: #fffffff0; color: #223729; font: 11px/1.35 system-ui, sans-serif; }
+.walk-map-wrap .map-attribution a { color: inherit; }
+.walk-map-wrap .tile-error { left: 12px; top: 12px; background: #fff; color: #3a403a; padding: 8px; font-size: .8rem; }
+.walk-progress { position: absolute; left: 0; right: 0; top: 0; height: 4px; background: #0004; z-index: 2; }
+.walk-progress span { display: block; height: 100%; background: #b8372b; transition: width .1s linear; }
+
+/* The walker: the squirrel from the trail friends, bobbing while walking, ears up at a stop. */
+.walker { position: relative; width: 68px; height: 72px; pointer-events: none; }
+.walker-art { position: absolute; inset: 0; background-size: 200% 100%; background-position: 100% 0; background-repeat: no-repeat;
+  filter: drop-shadow(0 4px 5px #0006); transform-origin: 50% 100%; }
+.walker.walking .walker-art { animation: walker-step .42s ease-in-out infinite alternate; }
+.walker.listening .walker-art { animation: walker-ears 1s ease-out 1; }
+@keyframes walker-step { from { transform: translateY(0) rotate(-4deg); } to { transform: translateY(-5px) rotate(4deg); } }
+@keyframes walker-ears { 20% { transform: translateY(-10px) scale(1.06); } 45% { transform: translateY(0) scale(1); } }
+.walker-say { position: absolute; bottom: 100%; left: 50%; transform: translateX(-50%); margin-bottom: 6px; width: max-content; max-width: 220px;
+  padding: 6px 10px; border-radius: 12px; background: #fff8e9; color: #2a2620; font: 600 13px/1.35 system-ui, sans-serif;
+  box-shadow: 0 3px 10px #0005; text-align: center; }
+.walker-say::after { content: ""; position: absolute; top: 100%; left: 50%; margin-left: -6px; border: 6px solid transparent; border-top-color: #fff8e9; }
+
+.walk-stop { width: 26px; height: 26px; border-radius: 50%; border: 2px solid #fff; background: #b8372b; color: #fff;
+  font: 700 13px/22px system-ui, sans-serif; text-align: center; box-shadow: 0 2px 6px #0006; }
+.walk-stop.found { background: #6f6a60; opacity: .8; }
+
+.walk-controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 10px 16px; }
+.walk-fast { display: inline-flex; gap: 4px; align-items: center; font-size: .88rem; }
+.walk-count { margin-left: auto; font-size: .85rem; }
+
+.walk-scene { margin: 4px 16px 12px; }
+.walk-where { margin: 0 0 6px; }
+.walk-tag { display: inline-block; margin-left: 8px; padding: 1px 8px; border-radius: 8px; font-size: .78rem; background: #2a2f3a; color: var(--muted); }
+.walk-tag.on { background: #b8372b; color: #fff; }
+.walk-view { touch-action: pan-y; cursor: grab; user-select: none; }
+.walk-view:active { cursor: grabbing; }
+.walk-view .scene-preview { width: 100%; height: clamp(200px, 42vw, 300px); border-radius: 10px; display: block; background: #efe9dc; }
+.walk-scene .staff { margin-top: 6px; }
+.walk-answer { min-height: 1.6em; margin: 8px 0 4px; }
+.walk-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 8px 0; }
+.walk-actions .button { padding: 9px 14px; }
+.walk-actions .walk-on { margin-left: auto; }
+.walk-links { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 6px 0; font-size: .9rem; }
+.walk-note { font-size: .8rem; margin: 6px 0; }
+
+.walk-box { margin: 8px 16px; padding: 12px 14px; border-radius: 12px; background: var(--surface); }
+.walk-box h2 { margin: 0 0 8px; font-size: 1.05rem; }
+.walk-box ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.walk-box li { display: flex; gap: 8px; justify-content: space-between; align-items: center; }
+.walk-box li .button { flex: 0 0 auto; padding: 6px 12px; }

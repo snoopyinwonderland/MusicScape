@@ -248,11 +248,25 @@ export interface SceneOptions {
   caption?: string;
   /** "sky": the strip floats above (expedition); "ridge": the holes lie over the ridge to compare. */
   tape?: "sky" | "ridge";
+  /** Street scenes: draw the roofs standing above the land as solid ink (see `buildingTops`). */
+  buildings?: boolean;
+}
+
+/**
+ * The skyline where it is a building, not the land (more than `tolerance` degrees above every
+ * terrain layer), else null. Without layers every column counts as a building.
+ */
+export function buildingTops(ridge: (number | null)[], layers: (number | null)[][], tolerance = 1): (number | null)[] {
+  return ridge.map((v, i) => {
+    if (v === null || !Number.isFinite(v)) return null;
+    const land = layers.map((row) => row[i]).filter((a): a is number => a !== null && Number.isFinite(a));
+    return land.length === 0 || v - Math.max(...land) > tolerance ? v : null;
+  });
 }
 
 export function drawScene(ctx: CanvasRenderingContext2D, rect: Rect,
   { bar, place, finders, finderArt, playhead, detail = 1, range = pitchRange([bar]),
-    caption = `${bar.index + 1}마디${bar.required ? "" : " · 이음"}`, tape = "sky" }: SceneOptions) {
+    caption = `${bar.index + 1}마디${bar.required ? "" : " · 이음"}`, tape = "sky", buildings = false }: SceneOptions) {
   ctx.save();
   ctx.beginPath();
   ctx.rect(rect.x, rect.y, rect.w, rect.h);
@@ -270,6 +284,8 @@ export function drawScene(ctx: CanvasRenderingContext2D, rect: Rect,
     fillLayer(ctx, ridge, rect, y, 0.13);
     const far = [...place.layers].reverse();
     far.forEach((layer, k) => fillLayer(ctx, layer, rect, y, 0.16 + (0.5 * (k + 1)) / far.length));
+    // Roofs stand in front of everything: the nearest, darkest wash.
+    if (buildings) fillLayer(ctx, buildingTops(ridge, place.layers), rect, y, 0.6);
     ctx.beginPath();
     trace(ctx, ridge, rect, y);
     ctx.strokeStyle = ink(0.9);
