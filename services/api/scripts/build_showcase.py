@@ -50,6 +50,7 @@ from app.showcase import (  # noqa: E402
     pick_scenes,
     terrain_share,
 )
+from app.walk import same_points  # noqa: E402
 
 PANORAMA_STEP = 0.5
 SAMPLES = 128
@@ -269,9 +270,7 @@ def panoramas(
     latlon = np.round(np.array(points), 5)
     if cache.exists():
         saved = np.load(cache)
-        if saved["latlon"].shape == latlon.shape and np.allclose(saved["latlon"], latlon) and float(
-            saved["eye"]
-        ) == eye:
+        if same_points(saved["latlon"], latlon) and float(saved["eye"]) == eye:
             print(f"panoramas from {cache}")
             return np.asarray(saved["angles"])
     bearings = np.arange(0, 360, PANORAMA_STEP)

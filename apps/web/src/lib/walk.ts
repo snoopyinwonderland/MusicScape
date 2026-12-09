@@ -2,6 +2,7 @@
 // One static file per street: the line to walk and the stops where the skyline plays a phrase.
 import { barEvents, type Bar, type Place } from "./expedition.ts";
 import { contourToMelody, type Key, type NoteEvent } from "./melody.ts";
+import { steadyBar } from "./showcase.ts";
 
 export interface WalkSpot {
   id: string;
@@ -68,7 +69,10 @@ export function parseWalk(value: unknown): Walk | null {
   const w = value as Walk;
   if (!w || w.version !== 1 || !Array.isArray(w.route) || w.route.length < 2 || !Array.isArray(w.spots)
     || !Array.isArray(w.songs)) return null;
-  return { ...w, views: Array.isArray(w.views) ? w.views : [], landmarks: Array.isArray(w.landmarks) ? w.landmarks : [] };
+  return {
+    ...w, spots: w.spots.map((s) => ({ ...s, bar: steadyBar(s.bar) })),
+    views: Array.isArray(w.views) ? w.views : [], landmarks: Array.isArray(w.landmarks) ? w.landmarks : [],
+  };
 }
 
 const M_PER_DEG = 111_000;
@@ -300,6 +304,15 @@ export function loadCollected(walkId: string): string[] {
     const raw = JSON.parse(localStorage.getItem(KEY + walkId) ?? "[]");
     return Array.isArray(raw) ? raw.filter((v): v is string => typeof v === "string") : [];
   } catch { return []; }
+}
+
+/**
+ * Stored ids this walk still has, once each. A rebuilt walk may drop a stop, and walks built
+ * before ids named their phrase ("gwanghwamun-1") meant another song: those are forgotten.
+ */
+export function knownCollected(walk: Walk, ids: string[]): string[] {
+  const here = new Set(walk.spots.map((s) => s.id));
+  return [...new Set(ids)].filter((id) => here.has(id));
 }
 
 export function saveCollected(walkId: string, ids: string[]) {

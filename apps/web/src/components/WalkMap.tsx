@@ -44,15 +44,17 @@ const MOUSE = `<svg class="walker-puppet" viewBox="0 0 100 120" aria-hidden="tru
     <ellipse class="pp-arm pp-arm-l" cx="18" cy="86" rx="7" ry="10"/>
     <ellipse class="pp-arm pp-arm-r" cx="82" cy="86" rx="7" ry="10"/>
     <path class="pp-body" d="M50 58 C72 58 86 76 86 94 C86 109 71 115 50 115 C29 115 14 109 14 94 C14 76 28 58 50 58 Z"/>
-    <circle class="pp-ear" cx="25" cy="33" r="14"/>
-    <circle class="pp-ear" cx="75" cy="33" r="14"/>
+    <circle class="pp-ear" cx="27" cy="31" r="10"/>
+    <circle class="pp-ear" cx="73" cy="31" r="10"/>
     <!-- From behind, the pink inside shows only at the rim. -->
-    <path class="pp-ear-inner" d="M13 28 Q15 20 23 19 Q16 24 16 33 Z M87 28 Q85 20 77 19 Q84 24 84 33 Z"/>
-    <path class="pp-head" d="M50 31 C65 31 75 39 77 50 C79 58 79 64 76 68 C71 74 61 76 50 76 C39 76 29 74 24 68 C21 64 21 58 23 50 C25 39 35 31 50 31 Z"/>
-    <path class="pp-scarf" d="M23 68 Q50 82 77 68 L78 75 Q50 90 22 75 Z"/>
-    <path class="pp-scarf pp-scarf-end" d="M32 77 L25 90 L35 88 Z"/>
+    <path class="pp-ear-inner" d="M18 28 Q20 23 26 22 Q21 26 21 32 Z M82 28 Q80 23 74 22 Q79 26 79 32 Z"/>
+    <!-- A big head, narrow at the crown and full at the cheeks, as from the front. -->
+    <path class="pp-head" d="M50 25 C64 25 73 34 75 45 C80 52 84 60 82 68 C77 76 64 79 50 79 C36 79 23 76 18 68 C16 60 20 52 25 45 C27 34 36 25 50 25 Z"/>
+    <path class="pp-scarf" d="M20 72 Q50 86 80 72 L81 79 Q50 94 19 79 Z"/>
+    <path class="pp-scarf pp-scarf-end" d="M30 81 L23 94 L33 92 Z"/>
+    <!-- Short as a leaf, like the illustration (a real mouse's would be long). -->
     <g class="pp-tail">
-      <path class="pp-tail-fur" d="M50 110 C58 117 70 120 79 114 C82 112 81 109 78 110 C70 114 60 113 53 106 Z"/>
+      <path class="pp-tail-fur" d="M52 107 C58 103 68 105 73 112 C66 117 57 115 52 107 Z"/>
     </g>
   </g>
 </svg>`;

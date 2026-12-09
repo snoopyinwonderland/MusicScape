@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  canStand, collections, distanceM, facesPhrase, FRIENDS, hint, parseFriend, isWall, joinedEvents, landmarkNear, lookRidge, moveBy, nearestView,
+  canStand, collections, distanceM, facesPhrase, FRIENDS, hint, knownCollected, parseFriend, isWall, joinedEvents, landmarkNear, lookRidge, moveBy, nearestView,
   parseWalk, parseWalkIndex, poseAt, projectAlong, skylineBar, skylinePlace, spotInEarshot, stopBetween, turnBetween,
 } from "../src/lib/walk.ts";
 import { LINES, pickLine } from "../src/lib/walkLines.ts";
@@ -27,7 +27,11 @@ const walk = {
 
 test("parseWalk rejects files without a route and fills missing lists", () => {
   assert.equal(parseWalk({ ...walk, route: [[37.57, 126.97]] }), null);
-  assert.deepEqual(parseWalk(walk), walk);
+  const parsed = parseWalk(walk);
+  assert.deepEqual({ ...parsed, spots: [] }, { ...walk, spots: [] });
+  // Phrases are steadied: the middle note becomes an eighth, the rhythm stays.
+  assert.deepEqual(parsed.spots[0].bar.notes, [[60, 0, 0.5], [62, 0.5, 0.5], [64, 1, 1]]);
+  assert.equal(walk.spots[0].bar.notes[0][2], 1, "the file's bar is left alone");
   const old = parseWalk({ ...walk, views: undefined, landmarks: undefined });
   assert.deepEqual([old.views, old.landmarks], [[], []]);
 });
@@ -176,4 +180,10 @@ test("parseFriend keeps a stored friend and falls back to the squirrel", () => {
   assert.equal(parseFriend("squirrel"), "squirrel");
   for (const bad of [null, undefined, "", "cat", 3]) assert.equal(parseFriend(bad), "squirrel");
   assert.deepEqual(Object.keys(FRIENDS), ["squirrel", "mouse"]);
+});
+
+test("knownCollected forgets ids a rebuilt walk no longer has", () => {
+  // "a" twice, "old-3" from a walk built before ids named their phrase.
+  assert.deepEqual(knownCollected(walk, ["a", "old-3", "c", "a"]), ["a", "c"]);
+  assert.deepEqual(knownCollected(walk, []), []);
 });

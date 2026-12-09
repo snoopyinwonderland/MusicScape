@@ -1,7 +1,29 @@
 import numpy as np
 import pytest
 
-from app.walk import corridor_points, pick_spots, repeat_share, route_points
+from app.walk import (
+    corridor_points,
+    pick_spots,
+    repeat_share,
+    route_points,
+    same_points,
+    spot_id,
+)
+
+
+def test_spot_id_names_the_phrase_not_the_order() -> None:
+    assert spot_id("gwanghwamun", "oh-susanna", 0) == "gwanghwamun-oh-susanna-1"
+    assert spot_id("gwanghwamun", "oh-susanna", 4) != spot_id("gwanghwamun", "string-quartet-3", 4)
+
+
+def test_same_points_tells_a_street_moved_a_few_meters() -> None:
+    points = np.round(np.array([[37.57, 126.977], [37.571, 126.977]]), 6)
+    assert same_points(points.copy(), points)
+    # 3 m east at longitude 127: np.allclose would call this the same place.
+    moved = points + [0.0, 3 / 88_000]
+    assert np.allclose(points, np.round(moved, 6))
+    assert not same_points(points, np.round(moved, 6))
+    assert not same_points(points[:1], points)
 
 
 def test_route_points_are_evenly_spaced_and_end_on_the_last_vertex() -> None:

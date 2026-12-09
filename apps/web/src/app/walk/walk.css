@@ -81,12 +81,12 @@
 .friend-mouse .pp-arm, .friend-mouse .pp-foot { fill: #cfa47c; stroke: #86664a; }
 .friend-mouse .pp-scarf { fill: #8f8b3d; stroke: #5d5a22; }
 .friend-mouse .pp-tail-fur { fill: #a87a58; stroke: #74533a; }
-.friend-mouse .pp-tail { transform-origin: 52px 110px; }
+.friend-mouse .pp-tail { transform-origin: 52px 107px; }
 .friend-mouse .pp-arm-l { transform-origin: 22px 78px; }
 .friend-mouse .pp-arm-r { transform-origin: 78px 78px; }
 .friend-mouse .pp-foot-l { transform-origin: 32px 117px; }
 .friend-mouse .pp-foot-r { transform-origin: 68px 117px; }
-.friend-mouse .pp-scarf-end { transform-origin: 32px 77px; }
+.friend-mouse .pp-scarf-end { transform-origin: 30px 81px; }
 .pp-all, .pp-tail, .pp-arm, .pp-foot, .pp-scarf-end { transform-box: view-box; }
 .pp-all { transform-origin: 50px 118px; }
 .pp-tail { transform-origin: 56px 112px; }

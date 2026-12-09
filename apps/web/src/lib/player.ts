@@ -11,7 +11,8 @@ export interface PlayOptions {
   instrument?: Instrument;
   /** Called every animation frame with playback position 0..1 (time-proportional). */
   onProgress?: (position: number) => void;
-  onEnd?: () => void;
+  /** Called once when playback ends: `finished` is false when it was stopped or replaced. */
+  onEnd?: (finished: boolean) => void;
 }
 
 export interface Playback {
@@ -118,7 +119,7 @@ export function play(
     }
     setTimeout(() => master.disconnect(), 400);
     if (current === playback) current = null;
-    onEnd?.();
+    onEnd?.(natural);
   };
   const playback: Playback = { stop: () => finish(false) };
   current = playback;

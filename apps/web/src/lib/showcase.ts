@@ -37,16 +37,37 @@ export interface SongFinds extends ExpeditionEvent {
   composer: string;
 }
 
+/**
+ * Every phrase moves at the same pace: its middle note length becomes this many beats (an eighth).
+ * The file's lengths are the score's, so at one tempo a phrase of sixteenths or thirty-seconds
+ * raced past at a note every 0.1-0.2 s while a phrase of quarters crawled.
+ */
+export const STEADY_BEAT = 0.5;
+
+type Note = [number, number, number];
+const scaled = (notes: Note[], k: number): Note[] => notes.map(([p, o, d]) => [p, o * k, d * k]);
+
+/** The phrase stretched or squeezed so its median note lasts `STEADY_BEAT` (rhythm kept). */
+export function steadyBar<B extends Bar>(bar: B): B {
+  const lengths = bar.notes.map(([, , d]) => d).filter((d) => d > 0).sort((a, b) => a - b);
+  if (lengths.length === 0) return bar;
+  const mid = lengths.length / 2;
+  const median = lengths.length % 2 ? lengths[Math.floor(mid)] : (lengths[mid - 1] + lengths[mid]) / 2;
+  const k = STEADY_BEAT / median;
+  if (Math.abs(k - 1) < 1e-6) return bar;
+  return { ...bar, notes: scaled(bar.notes, k), ...(bar.tail ? { tail: scaled(bar.tail, k) } : {}) };
+}
+
 export function parseShowcase(value: unknown): Showcase | null {
   const s = value as Showcase;
   if (!s || s.version !== 1 || !Array.isArray(s.scenes) || !Array.isArray(s.songs)) return null;
-  return s;
+  return { ...s, scenes: s.scenes.map((scene) => ({ ...scene, bar: steadyBar(scene.bar) })) };
 }
 
 export function parseSongFinds(value: unknown): SongFinds | null {
   const s = value as SongFinds;
   if (!s || s.version !== 1 || !Array.isArray(s.bars) || typeof s.ko !== "string") return null;
-  return s;
+  return { ...s, bars: s.bars.map(steadyBar) };
 }
 
 const COMPASS = ["북", "북동", "동", "남동", "남", "남서", "서", "북서"];

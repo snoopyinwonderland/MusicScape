@@ -35,7 +35,14 @@ from app.music.shape_index import ShapeIndex  # noqa: E402
 from app.pipeline.reference.dem import DemReferenceProvider, get_dem_provider  # noqa: E402
 from app.schemas import CaptureMeta  # noqa: E402
 from app.showcase import Landmark, describe_place, final_score, melody_scorer  # noqa: E402
-from app.walk import corridor_points, pick_spots, repeat_share, route_points  # noqa: E402
+from app.walk import (  # noqa: E402
+    corridor_points,
+    pick_spots,
+    repeat_share,
+    route_points,
+    same_points,
+    spot_id,
+)
 
 # Hand-drawn along the middle of the road (checked against the local building footprints: every
 # point is outside buildings). Landmarks name the stops; coordinates are approximate.
@@ -160,9 +167,7 @@ def route_panoramas(
     latlon = np.round(points, 6)
     if cache.exists():
         saved = np.load(cache)
-        if saved["latlon"].shape == latlon.shape and np.allclose(saved["latlon"], latlon) and float(
-            saved["eye"]
-        ) == eye:
+        if same_points(saved["latlon"], latlon) and float(saved["eye"]) == eye:
             print(f"panoramas from {cache}")
             return np.asarray(saved["angles"]), np.asarray(saved["inside"])
     bearings = np.arange(0, 360, PANORAMA_STEP)
@@ -192,9 +197,7 @@ def land_panoramas(
     latlon = np.round(points, 6)
     if cache.exists():
         saved = np.load(cache)
-        if saved["latlon"].shape == latlon.shape and np.allclose(saved["latlon"], latlon) and float(
-            saved["eye"]
-        ) == eye:
+        if same_points(saved["latlon"], latlon) and float(saved["eye"]) == eye:
             print(f"land from {cache}")
             return np.asarray(saved["angles"])
     bearings = np.arange(0, 360, PANORAMA_STEP)
@@ -330,7 +333,7 @@ def main() -> None:
     for p, h, j in pick_spots(scores, at_m, args.floor, args.stops, args.min_gap_m, shown_ok):
         k, jj = owners[j]
         song = songs[k]
-        sid = f"{args.route}-{len(spots) + 1}"
+        sid = spot_id(args.route, song.id, jj)
         place = dict(place_at(p, h) or {}, id=sid, score=round(final[(p, h, j)], 3))
         spots.append({"id": sid, "at": round(float(at_m[p]), 1), "song": song.id,
                       "bar": bar(song, jj, place), "look": rounded(pano[p][look_idx], 1),

@@ -12,7 +12,7 @@ import type { Key } from "@/lib/melody";
 import { play, stopPlayback } from "@/lib/player";
 import { barKey, compassName, phraseName } from "@/lib/showcase";
 import {
-  canStand, collections, facesPhrase, hint, isWall, joinedEvents, landmarkNear, loadCollected, moveBy, nearestView, parseWalk, parseWalkIndex,
+  canStand, collections, facesPhrase, hint, isWall, joinedEvents, knownCollected, landmarkNear, loadCollected, moveBy, nearestView, parseWalk, parseWalkIndex,
   poseAt, projectAlong, QUIET_BAR, saveCollected, skylineBar, skylinePlace, spotInEarshot, stopBetween, turnBetween,
   FRIENDS, loadFriend, saveFriend, type Friend, type Gait, type Walk, type WalkEntry, type WalkSpot,
 } from "@/lib/walk";
@@ -96,7 +96,7 @@ export default function WalkPage() {
         viewRef.current = first;
         setView(first);
         setWalk(parsed);
-        setCollected(loadCollected(parsed.id));
+        setCollected(knownCollected(parsed, loadCollected(parsed.id)));
         sayKind("start", 5000);
       })
       .catch(() => setError("걷기 길을 불러오지 못했습니다."));
@@ -187,7 +187,8 @@ export default function WalkPage() {
         }
       }
       wasTurning = !!turnInput;
-      spin.current = Math.max(0, spin.current - 120 * dt);
+      // Dizziness builds while turning (110°/s) and wears off only once the turning stops.
+      if (!turnInput) spin.current = Math.max(0, spin.current - 120 * dt);
       if (spin.current > 600) { spin.current = 0; sayKind("dizzy"); }
       // A drag on the view turns the body too: keep its turning pose until the finger lifts.
       if (gait === "idle" && drag.current && cur.gait.startsWith("turn")) gait = cur.gait;
@@ -225,11 +226,12 @@ export default function WalkPage() {
   const land = near?.look ? near.land : spot?.land ?? null;
   const key = useMemo<Key>(() => (spot ? barKey(spot.bar) : C_MAJOR), [spot]);
   const landmark = walk ? landmarkNear(walk, view.lat, view.lon) : null;
+  // Always the skyline where the walker stands, also when facing a sound: the player has turned
+  // to compare that roofline with the notes, so the view must not jump to the stop's own point.
   const frontPlace = useMemo(() => {
     if (!walk || !look) return null;
-    if (spot && facing) return spot.bar.places[0];
     return skylinePlace(look, walk.look_step, view.heading, walk.fov, { lat: view.lat, lon: view.lon, label: landmark ?? undefined }, land);
-  }, [walk, look, land, spot, facing, view.heading, view.lat, view.lon, landmark]);
+  }, [walk, look, land, view.heading, view.lat, view.lon, landmark]);
   const frontBar = spot && facing ? spot.bar : ownBar ?? QUIET_BAR;
 
   // Things the squirrel notices: a sound nearby, finding it, a landmark, a wall, and idle chatter.
@@ -275,7 +277,8 @@ export default function WalkPage() {
       const s = spot;
       play(barEvents(s.bar), {
         bpm: walk.bpm, instrument: "music_box", onProgress: setPlayhead,
-        onEnd: () => { setPlayhead(null); collect(s); sayKind("collected"); },
+        // Only a phrase heard to the end goes in the music box.
+        onEnd: (finished) => { setPlayhead(null); if (finished) { collect(s); sayKind("collected"); } },
       });
       return;
     }

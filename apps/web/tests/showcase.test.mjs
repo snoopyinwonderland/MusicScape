@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  barExcerpt, barKey, barNoteAt, compassName, nextViewpoint, parseShowcase, parseSongFinds, phraseName, searchSongs, songFromUrl, songShelf, songUrl, turnAround,
+  barExcerpt, barKey, barNoteAt, compassName, nextViewpoint, parseShowcase, parseSongFinds, phraseName, searchSongs, songFromUrl, songShelf, songUrl, STEADY_BEAT, steadyBar, turnAround,
 } from "../src/lib/showcase.ts";
 import { angleMapper, ridgeSlots } from "../src/lib/inkScene.ts";
 import { barEvents } from "../src/lib/expedition.ts";
@@ -100,4 +100,19 @@ test("a phrase becomes one open measure on the staff, its sounding note follows 
   assert.ok(!mei.includes("meter.count"), "no time signature for a phrase cut from mid-song");
   assert.equal(new Set(noteIds.values()).size, 4);
   assert.deepEqual([null, 0, 0.2, 0.3, 0.5, 0.99].map((p) => barNoteAt(bar, p)), [null, 0, 0, 1, 2, 3]);
+});
+
+test("steadyBar plays every phrase at one pace, rhythm kept", () => {
+  const fast = { index: 0, start: 0, length: 4, required: true, places: [],
+    notes: [[60, 0, 0.125], [62, 0.125, 0.125], [64, 0.25, 0.25], [65, 0.5, 0.125]], tail: [[67, 0.625, 0.125]] };
+  const s = steadyBar(fast);
+  assert.deepEqual(s.notes, [[60, 0, 0.5], [62, 0.5, 0.5], [64, 1, 1], [65, 2, 0.5]]);
+  assert.deepEqual(s.tail, [[67, 2.5, 0.5]]);
+  assert.equal(fast.notes[0][2], 0.125, "the file's bar is left alone");
+  const slow = { ...fast, notes: [[60, 0, 1], [62, 1, 1], [64, 2, 2]], tail: undefined };
+  assert.deepEqual(steadyBar(slow).notes.map((n) => n[2]), [STEADY_BEAT, STEADY_BEAT, 2 * STEADY_BEAT]);
+  assert.equal(steadyBar({ ...fast, notes: [] }).notes.length, 0);
+  const scene = { id: "a", viewpoint: "v", song: "x", bar: fast };
+  assert.equal(parseShowcase({ version: 1, area: "", bpm: 80, fov: 60, scenes: [scene], songs: [] }).scenes[0].bar.notes[0][2], 0.5);
+  assert.equal(parseSongFinds({ version: 1, id: "x", ko: "곡", bars: [fast] }).bars[0].notes[0][2], 0.5);
 });

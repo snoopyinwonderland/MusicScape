@@ -117,6 +117,21 @@ def pick_spots(
     return sorted(picked, key=lambda s: at_m[s[0]])
 
 
+def spot_id(route: str, song: str, phrase: int) -> str:
+    """A stop's id names its phrase (song and 0-based phrase number), not its order on the walk:
+    the music box stores these ids, and a rebuilt walk must not turn a collected phrase into
+    another song. `pick_spots` uses every phrase at most once, so the id is unique in a walk."""
+    return f"{route}-{song}-{phrase + 1}"
+
+
+def same_points(saved: np.ndarray, points: np.ndarray) -> bool:
+    """Whether cached panoramas were taken at exactly these points (both rounded to 1e-6°).
+
+    `np.allclose`'s relative tolerance is ~1e-3° at longitude 127 (about 100 m): a street slid
+    a few meters sideways would reuse the old skylines."""
+    return saved.shape == points.shape and bool(np.all(np.abs(saved - points) <= 5e-7))
+
+
 def repeat_share(pitches: np.ndarray) -> float:
     """Share of note changes that repeat the note: how much a phrase stands still (flat roofs)."""
     steps = np.diff(np.asarray(pitches, dtype=np.float64))
