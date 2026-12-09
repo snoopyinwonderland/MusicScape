@@ -117,7 +117,7 @@ export const SongFinder = forwardRef<HTMLElement, Props>(function SongFinder({ s
       </div>
       <p className="find-where">
         <b>{place.label}</b>에서 <b>{compassName(place.heading)}쪽({Math.round(place.heading)}°)</b>을 바라보면
-        {" "}{phraseName(bar.index)}이 들립니다. <span className="muted">모양 닮음 {Math.round(place.score * 100)}점</span>
+        {" "}{phraseName(bar.index)}가 들립니다. <span className="muted">모양 닮음 {Math.round(place.score * 100)}점</span>
       </p>
       <ScenePreview bar={bar} place={place} finders={[]} finderArt={null} playhead={playhead} caption="" tape="ridge" />
       <PhraseStaff bar={bar} playhead={playhead} />

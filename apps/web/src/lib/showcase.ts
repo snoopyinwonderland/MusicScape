@@ -126,9 +126,9 @@ export function songFromUrl(search: string, songs: ShowcaseSong[]): string | nul
   return songs.some((s) => s.id === id) ? id : null;
 }
 
-/** "환희의 송가의 2번째 소절" style ordinal for a phrase number (0-based). */
+/** "환희의 송가의 2번째 마디" style ordinal for a phrase number (0-based). */
 export function phraseName(index: number): string {
-  return index === 0 ? "첫 소절" : `${index + 1}번째 소절`;
+  return index === 0 ? "첫 마디" : `${index + 1}번째 마디`;
 }
 
 /**

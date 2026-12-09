@@ -85,8 +85,8 @@ test("files are checked before use", () => {
   assert.ok(parseShowcase({ version: 1, area: "서울", bpm: 80, fov: 60, scenes, songs }));
   assert.equal(parseSongFinds({ version: 1, bars: [] }), null);
   assert.ok(parseSongFinds({ version: 1, id: "x", ko: "곡", bars: [] }));
-  assert.equal(phraseName(0), "첫 소절");
-  assert.equal(phraseName(2), "3번째 소절");
+  assert.equal(phraseName(0), "첫 마디");
+  assert.equal(phraseName(2), "3번째 마디");
 });
 
 test("a phrase becomes one open measure on the staff, its sounding note follows the playhead", () => {

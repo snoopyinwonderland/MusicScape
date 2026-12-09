@@ -51,7 +51,7 @@ export const LINES: Record<LineKind, string[]> = {
   ],
   collected: [
     "뮤직박스에 쏙!",
-    "한 소절 담았다. 도토리보다 소중해.",
+    "한 마디 담았다. 도토리보다 소중해.",
   ],
   end: [
     "도착! 지붕들이 부른 노래를 다 모았을까?",

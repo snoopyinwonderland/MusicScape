@@ -12,14 +12,16 @@ import type { Key } from "@/lib/melody";
 import { play, stopPlayback } from "@/lib/player";
 import { barKey, compassName, phraseName } from "@/lib/showcase";
 import {
-  canStand, collections, facesPhrase, hint, isWall, joinedEvents, knownCollected, landmarkNear, loadCollected, moveBy, nearestView, parseWalk, parseWalkIndex,
-  poseAt, projectAlong, QUIET_BAR, saveCollected, skylineBar, skylinePlace, spotInEarshot, stopBetween, turnBetween,
+  canStand, collections, facesPhrase, hint, isWall, joinedEvents, joinedSpans, knownCollected, landmarkNear, loadCollected, moveBy, nearestView, parseWalk, parseWalkIndex,
+  poseAt, projectAlong, QUIET_BAR, saveCollected, skylineBar, skylinePlace, spanPlayhead, spotInEarshot, stopBetween, turnBetween,
   FRIENDS, loadFriend, saveFriend, type Friend, type Gait, type Walk, type WalkEntry, type WalkSpot,
 } from "@/lib/walk";
 import { LANDMARK_LINES, pickLine, type LineKind } from "@/lib/walkLines";
 import "./walk.css";
 
 const BASE = process.env.NEXT_PUBLIC_BASE_PATH ?? "";
+/** A collected phrase's shape likeness to its roofline, in points. */
+const likeness = (bar: Bar) => Math.round((bar.places[0]?.score ?? 0) * 100);
 const AUTO_SPEED = 16; // m/s on screen along the street (a stroll would take too long)
 const WALK_SPEED = 9; // m/s when moved by hand
 const TURN_SPEED = 110; // degrees per second while a turn key is held
@@ -56,6 +58,9 @@ export default function WalkPage() {
   const [ownBar, setOwnBar] = useState<Bar | null>(null);
   const [collected, setCollected] = useState<string[]>([]);
   const [boxPlaying, setBoxPlaying] = useState<string | null>(null);
+  const [boxPlayhead, setBoxPlayhead] = useState<number | null>(null);
+  // The music-box song whose staff is shown (the last one collected until another is picked).
+  const [boxPick, setBoxPick] = useState<string | null>(null);
   const [friend, setFriend] = useState<Friend>("squirrel");
 
   const viewRef = useRef<View>(view);
@@ -112,6 +117,7 @@ export default function WalkPage() {
     setPlayhead(null);
     setOwnBar(null);
     setBoxPlaying(null);
+    setBoxPlayhead(null);
   }, []);
 
   // One loop for every way of moving: keys and pad held by hand, the automatic walk along the
@@ -298,6 +304,9 @@ export default function WalkPage() {
   const heard = !!spot && found.has(spot.id);
   const song = spot ? walk.songs.find((s) => s.id === spot.song) : undefined;
   const box = collections(walk, collected);
+  // The staff under the music box: the song playing, else the one picked, else the latest collected.
+  const picked = box.find((c) => c.song.id === (boxPlaying ?? boxPick)) ?? box[box.length - 1] ?? null;
+  const pickedSpans = picked ? joinedSpans(picked.bars) : [];
   const bubble = line || (spot && !facing ? hint(view.heading, spot.bar.places[0].heading) : "");
   const progress = Math.round((projectAlong(walk.route, view.lat, view.lon).at / walk.length_m) * 100);
 
@@ -329,7 +338,11 @@ export default function WalkPage() {
     if (!group || !walk) return;
     silence();
     setBoxPlaying(songId);
-    play(joinedEvents(group.bars), { bpm: walk.bpm, instrument: "music_box", onEnd: () => setBoxPlaying(null) });
+    setBoxPick(songId);
+    play(joinedEvents(group.bars), {
+      bpm: walk.bpm, instrument: "music_box", onProgress: setBoxPlayhead,
+      onEnd: () => { setBoxPlaying(null); setBoxPlayhead(null); },
+    });
   }
 
   // The pad: hold to walk or turn (pointer capture keeps it held while the finger slides).
@@ -434,17 +447,25 @@ export default function WalkPage() {
     <section className="walk-box" aria-label="뮤직박스">
       <h2>뮤직박스</h2>
       {box.length === 0
-        ? <p className="muted">아직 비어 있어요. 소리 나는 곳에서 끝까지 들으면 그 소절이 담겨요.</p>
+        ? <p className="muted">아직 비어 있어요. 소리 나는 곳에서 끝까지 들으면 그 마디가 담겨요.</p>
         : <ul>
-            {box.map((c) => <li key={c.song.id}>
-              <span><b>♪ {c.song.ko}</b> <span className="muted">{c.song.composer} · 소절 {c.bars.length}/{c.total}
-                ({c.bars.map((b) => phraseName(b.index)).join(", ")})</span></span>
+            {box.map((c) => <li key={c.song.id} className={picked?.song.id === c.song.id ? "on" : undefined}>
+              <button className="walk-box-pick" aria-pressed={picked?.song.id === c.song.id}
+                onClick={() => { if (boxPlaying && boxPlaying !== c.song.id) silence(); setBoxPick(c.song.id); }}>
+                <b>♪ {c.song.ko}</b> <span className="muted">{c.song.composer} · 마디 {c.bars.length}/{c.total}
+                ({c.bars.map((b) => `${phraseName(b.index)} ${likeness(b)}점`).join(", ")})</span></button>
               <button className="button" onClick={() => playBox(c.song.id)}>
                 {boxPlaying === c.song.id ? "■ 멈춤" : c.bars.length > 1 ? "▶ 이어 듣기" : "▶ 듣기"}</button>
             </li>)}
           </ul>}
-      <p className="muted walk-note">같은 곡의 소절을 여러 개 모으면 곡 순서대로 이어서 들을 수 있어요.
-        모은 소절은 이 브라우저에만 저장돼요.</p>
+      {picked && <div className="walk-box-staff" aria-label={`${picked.song.ko} 악보`}>
+        {picked.bars.map((b, i) => <div key={b.index}>
+          <small className="muted">♪ {picked.song.ko} · {phraseName(b.index)} · 모양 닮음 {likeness(b)}점</small>
+          <PhraseStaff bar={b} playhead={boxPlaying === picked.song.id ? spanPlayhead(pickedSpans[i], boxPlayhead) : null} />
+        </div>)}
+      </div>}
+      <p className="muted walk-note">같은 곡의 마디를 여러 개 모으면 곡 순서대로 이어서 들을 수 있어요.
+        모은 마디는 이 브라우저에만 저장돼요.</p>
     </section>
     <p className="walk-note muted walk-foot">
       눈앞 풍경은 지도 데이터(지형과 건물 높이)로 계산한 윤곽이에요. 가로수·간판·가로등은 없어서 실제와 다를 수 있어요.

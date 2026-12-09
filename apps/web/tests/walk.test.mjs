@@ -1,8 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  canStand, collections, distanceM, facesPhrase, FRIENDS, hint, knownCollected, parseFriend, isWall, joinedEvents, landmarkNear, lookRidge, moveBy, nearestView,
-  parseWalk, parseWalkIndex, poseAt, projectAlong, skylineBar, skylinePlace, spotInEarshot, stopBetween, turnBetween,
+  canStand, collections, distanceM, facesPhrase, FRIENDS, hint, knownCollected, parseFriend, isWall, joinedEvents, joinedSpans, landmarkNear, lookRidge, moveBy, nearestView,
+  parseWalk, parseWalkIndex, poseAt, projectAlong, skylineBar, skylinePlace, spanPlayhead, spotInEarshot, stopBetween, turnBetween,
 } from "../src/lib/walk.ts";
 import { LINES, pickLine } from "../src/lib/walkLines.ts";
 import { buildingBlocks, buildingTops } from "../src/lib/inkScene.ts";
@@ -144,6 +144,17 @@ test("collections group a song's phrases in song order and joinedEvents plays th
   const events = joinedEvents(box[0].bars, 1);
   assert.deepEqual(events.map((e) => e.start), [0, 1, 2, 5, 6, 7]);
   assert.ok(events.every((e) => e.x > 0 && e.x < 1));
+});
+
+test("joinedSpans tells which phrase the joined playhead is in, and spanPlayhead its own position", () => {
+  const box = collections(walk, ["a", "c"]);
+  const spans = joinedSpans(box[0].bars, 1);
+  assert.deepEqual(spans, [[0, 4 / 9], [5 / 9, 1]]);
+  assert.equal(spanPlayhead(spans[0], 2 / 9), 0.5);
+  assert.equal(spanPlayhead(spans[1], 2 / 9), null);
+  assert.equal(spanPlayhead(spans[0], 4.5 / 9), null); // the breath between phrases
+  assert.ok(Math.abs(spanPlayhead(spans[1], 7 / 9) - 0.5) < 1e-9);
+  assert.equal(spanPlayhead(spans[0], null), null);
 });
 
 test("buildingTops keeps only roofs that stand above the land", () => {

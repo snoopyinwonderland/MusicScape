@@ -357,3 +357,21 @@ export function joinedEvents(bars: Bar[], breath = 1): NoteEvent[] {
   const total = Math.max(offset - breath, 1);
   return events.map((e) => ({ ...e, x: (e.start + e.duration / 2) / total }));
 }
+
+/** Where each phrase of `joinedEvents(bars, breath)` sits, as [from, to] fractions of the whole. */
+export function joinedSpans(bars: Bar[], breath = 1): [number, number][] {
+  const ends = bars.map((bar) => bar.notes.reduce((e, [, onset, duration]) => Math.max(e, onset + duration), 0));
+  const total = Math.max(ends.reduce((s, e) => s + e, 0) + breath * (bars.length - 1), 1);
+  let at = 0;
+  return ends.map((end) => {
+    const span: [number, number] = [at / total, (at + end) / total];
+    at += end + breath;
+    return span;
+  });
+}
+
+/** The joined playhead as one phrase's own 0..1 playhead, or null while another phrase (or a breath) plays. */
+export function spanPlayhead(span: [number, number], playhead: number | null): number | null {
+  if (playhead === null || playhead < span[0] || playhead >= span[1]) return null;
+  return (playhead - span[0]) / (span[1] - span[0] || 1);
+}
