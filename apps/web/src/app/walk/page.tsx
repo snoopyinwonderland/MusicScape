@@ -6,21 +6,30 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { PhraseStaff } from "@/components/PhraseStaff";
 import { ScenePreview } from "@/components/ScenePreview";
 import { WalkMap } from "@/components/WalkMap";
-import { barEvents } from "@/lib/expedition";
+import { barEvents, type Bar } from "@/lib/expedition";
 import { saveMapStart } from "@/lib/mapStart";
+import type { Key } from "@/lib/melody";
 import { play, stopPlayback } from "@/lib/player";
 import { barKey, compassName, phraseName } from "@/lib/showcase";
 import {
-  collections, facesPhrase, joinedEvents, loadCollected, lookBar, lookPlace, parseWalk, poseAt, saveCollected,
-  stopBetween, turnBetween, type Walk, type WalkSpot,
+  canStand, collections, facesPhrase, hint, isWall, joinedEvents, landmarkNear, loadCollected, moveBy, nearestView, parseWalk,
+  poseAt, projectAlong, QUIET_BAR, saveCollected, skylineBar, skylinePlace, spotInEarshot, stopBetween, turnBetween,
+  type Walk, type WalkSpot,
 } from "@/lib/walk";
+import { LANDMARK_LINES, pickLine, type LineKind } from "@/lib/walkLines";
 import "./walk.css";
 
 const BASE = process.env.NEXT_PUBLIC_BASE_PATH ?? "";
-const SPEED = 16; // meters per second on screen (a stroll would take too long)
-const TURN = 15; // degrees per turn button
+const AUTO_SPEED = 16; // m/s on screen along the street (a stroll would take too long)
+const WALK_SPEED = 9; // m/s when moved by hand
+const TURN_SPEED = 110; // degrees per second while a turn key is held
+const C_MAJOR: Key = { tonic: 0, mode: "major" };
 
-type Phase = "start" | "walk" | "stop" | "end";
+type Input = "fwd" | "back" | "left" | "right";
+const KEYS: Record<string, Input> = {
+  ArrowUp: "fwd", KeyW: "fwd", ArrowDown: "back", KeyS: "back",
+  ArrowLeft: "left", KeyA: "left", ArrowRight: "right", KeyD: "right",
+};
 
 function walkId(): string {
   const id = new URLSearchParams(window.location.search).get("route") ?? "gwanghwamun";
@@ -29,22 +38,45 @@ function walkId(): string {
 
 const norm = (deg: number) => ((deg % 360) + 360) % 360;
 
+/** Keep receiving a finger's moves and release after it slides off; harmless if the browser refuses. */
+function capture(e: React.PointerEvent<HTMLElement>) {
+  try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* not an active pointer */ }
+}
+
+interface View { lat: number; lon: number; heading: number; moving: boolean }
+
 export default function WalkPage() {
   const [walk, setWalk] = useState<Walk | null>(null);
   const [error, setError] = useState("");
-  const [phase, setPhase] = useState<Phase>("start");
-  const [at, setAt] = useState(0);
-  const [bearing, setBearing] = useState(0);
-  const [stop, setStop] = useState<WalkSpot | null>(null);
-  const [say, setSay] = useState("");
+  const [view, setView] = useState<View>({ lat: 0, lon: 0, heading: 0, moving: false });
+  const [auto, setAuto] = useState(false);
+  const [line, setLine] = useState("");
   const [playhead, setPlayhead] = useState<number | null>(null);
+  const [ownBar, setOwnBar] = useState<Bar | null>(null);
   const [collected, setCollected] = useState<string[]>([]);
-  const [fast, setFast] = useState(false);
   const [boxPlaying, setBoxPlaying] = useState<string | null>(null);
-  const atRef = useRef(0);
-  const bearingRef = useRef(0);
+
+  const viewRef = useRef<View>(view);
+  const held = useRef(new Set<Input>());
+  const autoRef = useRef(false);
+  const autoAt = useRef(0);
+  const autoOffset = useRef({ lat: 0, lon: 0 });
   const visited = useRef(new Set<string>());
-  const drag = useRef<{ x: number; bearing: number; width: number } | null>(null);
+  const turnAnim = useRef<{ from: number; turn: number; start: number } | null>(null);
+  const lastLine = useRef({ text: "", at: 0 });
+  const lineTimer = useRef(0);
+  const spin = useRef(0);
+  const blockedAt = useRef(0);
+  const drag = useRef<{ x: number; heading: number; width: number } | null>(null);
+  const spokenLandmarks = useRef(new Set<string>());
+
+  const say = useCallback((text: string, ms = 3800) => {
+    window.clearTimeout(lineTimer.current);
+    lastLine.current = { text, at: performance.now() };
+    setLine(text);
+    lineTimer.current = window.setTimeout(() => setLine(""), ms);
+  }, []);
+  const sayKind = useCallback((kind: LineKind, ms?: number) => say(pickLine(kind, lastLine.current.text), ms), [say]);
 
   useEffect(() => {
     const id = walkId();
@@ -54,250 +86,320 @@ export default function WalkPage() {
         const parsed = parseWalk(data);
         if (!parsed) throw new Error("format");
         const start = poseAt(parsed.route, 0);
-        bearingRef.current = start.bearing;
-        setBearing(start.bearing);
+        const first = { lat: start.lat, lon: start.lon, heading: start.bearing, moving: false };
+        viewRef.current = first;
+        setView(first);
         setWalk(parsed);
         setCollected(loadCollected(parsed.id));
-        setSay("산에서는 능선이 노래했는데, 여기서는 지붕이 노래한대!");
+        sayKind("start", 5000);
       })
       .catch(() => setError("걷기 길을 불러오지 못했습니다."));
-    return () => stopPlayback();
+    return () => { stopPlayback(); window.clearTimeout(lineTimer.current); };
+  }, [sayKind]);
+
+  const silence = useCallback(() => {
+    stopPlayback();
+    setPlayhead(null);
+    setOwnBar(null);
+    setBoxPlaying(null);
   }, []);
 
-  const pose = useMemo(() => (walk ? poseAt(walk.route, at) : null), [walk, at]);
-
-  const arrive = useCallback((spot: WalkSpot) => {
-    setStop(spot);
-    setPhase("stop");
-    setSay("어? 무슨 소리지?");
-  }, []);
-
-  // Walking: advance along the street, the camera easing round the bends, until a stop or the end.
+  // One loop for every way of moving: keys and pad held by hand, the automatic walk along the
+  // street, and the turn towards a sound when the automatic walk reaches a stop.
   useEffect(() => {
-    if (phase !== "walk" || !walk) return;
+    if (!walk) return;
     let last = performance.now();
     let frame = 0;
+    let wasTurning = false;
     const tick = (now: number) => {
       const dt = Math.min(0.1, (now - last) / 1000);
       last = now;
-      const from = atRef.current;
-      const to = Math.min(walk.length_m, from + (fast ? SPEED * 3 : SPEED) * dt);
-      const spot = stopBetween(walk.spots, from, to, visited.current);
-      const next = spot ? spot.at : to;
-      atRef.current = next;
-      const target = poseAt(walk.route, next).bearing;
-      bearingRef.current = norm(bearingRef.current + turnBetween(bearingRef.current, target) * Math.min(1, dt * 2.5));
-      setAt(next);
-      setBearing(bearingRef.current);
-      if (spot) { arrive(spot); return; }
-      if (next >= walk.length_m) {
-        setPhase("end");
-        setSay("도착! 지붕들이 부른 노래를 다 모았을까?");
-        return;
+      const cur = viewRef.current;
+      let { lat, lon, heading } = cur;
+      let moving = false;
+      const keys = held.current;
+      const turnInput = (keys.has("right") ? 1 : 0) - (keys.has("left") ? 1 : 0);
+      const moveInput = (keys.has("fwd") ? 1 : 0) - (keys.has("back") ? 1 : 0);
+      if ((turnInput || moveInput) && (autoRef.current || turnAnim.current)) {
+        autoRef.current = false;
+        setAuto(false);
+        turnAnim.current = null;
+      }
+      const anim = turnAnim.current;
+      if (anim) {
+        const t = Math.min(1, (now - anim.start) / 1400);
+        if (t > 0) {
+          const eased = t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2;
+          heading = norm(anim.from + anim.turn * eased);
+        }
+        if (t >= 1) turnAnim.current = null;
+      } else if (autoRef.current) {
+        const from = autoAt.current;
+        const to = Math.min(walk.length_m, from + AUTO_SPEED * dt);
+        const spot = stopBetween(walk.spots, from, to, visited.current);
+        autoAt.current = spot ? spot.at : to;
+        const pose = poseAt(walk.route, autoAt.current);
+        const fade = Math.max(0, 1 - dt * 2.5);
+        autoOffset.current = { lat: autoOffset.current.lat * fade, lon: autoOffset.current.lon * fade };
+        lat = pose.lat + autoOffset.current.lat;
+        lon = pose.lon + autoOffset.current.lon;
+        heading = norm(heading + turnBetween(heading, pose.bearing) * Math.min(1, dt * 2.5));
+        moving = true;
+        if (spot) {
+          visited.current.add(spot.id);
+          autoRef.current = false;
+          setAuto(false);
+          moving = false;
+          // Ears up, a breath, then turn to where the sound comes from.
+          turnAnim.current = { from: heading, turn: turnBetween(heading, spot.bar.places[0].heading), start: now + 700 };
+        } else if (autoAt.current >= walk.length_m) {
+          autoRef.current = false;
+          setAuto(false);
+          sayKind("end", 5000);
+        }
+      } else {
+        if (turnInput) {
+          const step = turnInput * TURN_SPEED * dt;
+          heading = norm(heading + step);
+          spin.current += Math.abs(step);
+        }
+        // Letting go of a turn close to a sound settles exactly on it.
+        if (!turnInput && wasTurning) {
+          const spot = spotInEarshot(walk, lat, lon);
+          if (spot && facesPhrase(spot, heading)) heading = spot.bar.places[0].heading;
+        }
+        if (moveInput) {
+          const next = moveBy(lat, lon, heading, moveInput * WALK_SPEED * dt);
+          if (canStand(walk, next.lat, next.lon)) { lat = next.lat; lon = next.lon; moving = true; }
+          else if (now - blockedAt.current > 4000) { blockedAt.current = now; sayKind("blocked"); }
+        }
+      }
+      wasTurning = !!turnInput;
+      spin.current = Math.max(0, spin.current - 120 * dt);
+      if (spin.current > 600) { spin.current = 0; sayKind("dizzy"); }
+      if (lat !== cur.lat || lon !== cur.lon || heading !== cur.heading || moving !== cur.moving) {
+        viewRef.current = { lat, lon, heading, moving };
+        setView(viewRef.current);
       }
       frame = requestAnimationFrame(tick);
     };
     frame = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(frame);
-  }, [phase, walk, fast, arrive]);
+  }, [walk, sayKind]);
 
-  // At a stop: ears up, then turn to where the sound comes from.
+  // Keyboard: arrows or WASD to walk and turn, space to listen.
+  const listenRef = useRef<() => void>(() => {});
   useEffect(() => {
-    if (phase !== "stop" || !stop) return;
-    const target = stop.bar.places[0].heading;
-    const from = bearingRef.current;
-    const turn = turnBetween(from, target);
-    let frame = 0;
-    let begun = 0;
-    const timer = window.setTimeout(() => {
-      const tick = (now: number) => {
-        begun ||= now;
-        const t = Math.min(1, (now - begun) / 1400);
-        const eased = t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2;
-        bearingRef.current = norm(from + turn * eased);
-        setBearing(bearingRef.current);
-        if (t < 1) frame = requestAnimationFrame(tick);
-        else setSay("저쪽 지붕선이 노래해!");
-      };
-      frame = requestAnimationFrame(tick);
-    }, 700);
-    return () => { window.clearTimeout(timer); cancelAnimationFrame(frame); };
-  }, [phase, stop]);
+    const down = (e: KeyboardEvent) => {
+      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
+      const input = KEYS[e.code];
+      if (input) { e.preventDefault(); held.current.add(input); return; }
+      if (e.code === "Space" && !e.repeat && !(e.target instanceof HTMLButtonElement)) { e.preventDefault(); listenRef.current(); }
+    };
+    const up = (e: KeyboardEvent) => { const input = KEYS[e.code]; if (input) held.current.delete(input); };
+    const clear = () => held.current.clear();
+    window.addEventListener("keydown", down);
+    window.addEventListener("keyup", up);
+    window.addEventListener("blur", clear);
+    return () => { window.removeEventListener("keydown", down); window.removeEventListener("keyup", up); window.removeEventListener("blur", clear); };
+  }, []);
 
-  const key = useMemo(() => (stop ? barKey(stop.bar) : null), [stop]);
-  const facing = !!stop && facesPhrase(stop, bearing);
-  const shownBar = useMemo(() => {
-    if (!walk || !stop || !key) return null;
-    return facing ? stop.bar : lookBar(stop, bearing, walk.fov, walk.look_step, key);
-  }, [walk, stop, key, facing, bearing]);
-  const shownPlace = useMemo(() => {
-    if (!walk || !stop) return null;
-    return facing ? stop.bar.places[0] : lookPlace(stop, bearing, walk.fov, walk.look_step);
-  }, [walk, stop, facing, bearing]);
+  const spot = useMemo(() => (walk ? spotInEarshot(walk, view.lat, view.lon) : null), [walk, view.lat, view.lon]);
+  const facing = !!spot && facesPhrase(spot, view.heading);
+  const near = useMemo(() => (walk ? nearestView(walk, view.lat, view.lon) : null), [walk, view.lat, view.lon]);
+  const look = near?.look ?? spot?.look ?? null;
+  const key = useMemo<Key>(() => (spot ? barKey(spot.bar) : C_MAJOR), [spot]);
+  const landmark = walk ? landmarkNear(walk, view.lat, view.lon) : null;
+  const frontPlace = useMemo(() => {
+    if (!walk || !look) return null;
+    if (spot && facing) return spot.bar.places[0];
+    return skylinePlace(look, walk.look_step, view.heading, walk.fov, { lat: view.lat, lon: view.lon, label: landmark ?? undefined });
+  }, [walk, look, spot, facing, view.heading, view.lat, view.lon, landmark]);
+  const frontBar = spot && facing ? spot.bar : ownBar ?? QUIET_BAR;
 
-  if (error) return <main className="walk-page"><p className="error">{error}</p><Link href="/">← 처음으로</Link></main>;
-  if (!walk || !pose) return <main className="walk-page"><p className="muted">거리로 나가는 중…</p></main>;
+  // Things the squirrel notices: a sound nearby, finding it, a landmark, a wall, and idle chatter.
+  const spotId = spot?.id ?? null;
+  useEffect(() => { if (spotId) say("어? 무슨 소리지?", 2200); }, [spotId, say]);
+  useEffect(() => { if (facing) sayKind("found", 2600); }, [facing, sayKind]);
+  useEffect(() => {
+    if (!landmark || spokenLandmarks.current.has(landmark) || !LANDMARK_LINES[landmark]) return;
+    spokenLandmarks.current.add(landmark);
+    say(LANDMARK_LINES[landmark], 5000);
+  }, [landmark, say]);
+  const wall = !!frontPlace && !facing && isWall(frontPlace.ridge);
+  useEffect(() => { if (wall) sayKind("wall"); }, [wall, sayKind]);
+  useEffect(() => {
+    if (!walk) return;
+    const timer = window.setInterval(() => {
+      if (performance.now() - lastLine.current.at < 11_000) return;
+      if (spotInEarshot(walk, viewRef.current.lat, viewRef.current.lon)) return;
+      sayKind(viewRef.current.moving ? "walking" : "idle");
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [walk, sayKind]);
 
-  const found = new Set(collected);
-  const heard = !!stop && found.has(stop.id);
-  const song = stop ? walk.songs.find((s) => s.id === stop.song) : undefined;
-  const box = collections(walk, collected);
+  // Turning or walking away while a direction's own melody plays stops it: the tape would lie.
+  const ownPlaying = ownBar !== null;
+  useEffect(() => { if (ownPlaying) silence(); }, [view.heading, view.lat, view.lon]);
 
-  function silence() {
-    stopPlayback();
-    setPlayhead(null);
-    setBoxPlaying(null);
-  }
-
-  function collect(spot: WalkSpot) {
+  const collect = useCallback((s: WalkSpot) => {
     setCollected((ids) => {
-      if (ids.includes(spot.id) || !walk) return ids;
-      const next = [...ids, spot.id];
+      if (ids.includes(s.id) || !walk) return ids;
+      const next = [...ids, s.id];
       saveCollected(walk.id, next);
       return next;
     });
-  }
+  }, [walk]);
 
-  /** Play what this direction sings: the stop's phrase when facing it, else the skyline's own line. */
-  function listen(at = bearing) {
-    if (!walk || !stop || !key) return;
-    if (playhead !== null && at === bearing) { silence(); return; }
-    const onPhrase = facesPhrase(stop, at);
-    const bar = onPhrase ? stop.bar : lookBar(stop, at, walk.fov, walk.look_step, key);
+  /** Space or ▶: the stop's phrase when facing it, else what this direction's skyline sings. */
+  const listen = useCallback(() => {
+    if (!walk || !look) return;
+    if (playhead !== null) { silence(); return; }
     setBoxPlaying(null);
+    if (spot && facing) {
+      const s = spot;
+      play(barEvents(s.bar), {
+        bpm: walk.bpm, instrument: "music_box", onProgress: setPlayhead,
+        onEnd: () => { setPlayhead(null); collect(s); sayKind("collected"); },
+      });
+      return;
+    }
+    const bar = skylineBar(look, walk.look_step, viewRef.current.heading, walk.fov, key);
+    setOwnBar(bar);
     play(barEvents(bar), {
-      bpm: walk.bpm, instrument: "music_box",
-      onProgress: (p) => setPlayhead(p),
-      onEnd: () => {
-        setPlayhead(null);
-        if (onPhrase) { collect(stop); setSay("뮤직박스에 담았어!"); }
-      },
+      bpm: walk.bpm, instrument: "music_box", onProgress: setPlayhead,
+      onEnd: () => { setPlayhead(null); setOwnBar(null); },
     });
-  }
+  }, [walk, look, playhead, spot, facing, key, collect, silence, sayKind]);
+  useEffect(() => { listenRef.current = listen; }, [listen]);
 
-  function face(next: number, sound = true) {
-    if (!stop) return;
-    let heading = norm(next);
-    if (facesPhrase(stop, heading)) heading = stop.bar.places[0].heading;
-    bearingRef.current = heading;
-    setBearing(heading);
-    setSay(facesPhrase(stop, heading) ? "여기! 이 방향이야." : "");
-    if (sound) listen(heading);
-  }
+  if (error) return <main className="walk-page"><p className="error">{error}</p><Link href="/">← 처음으로</Link></main>;
+  if (!walk) return <main className="walk-page"><p className="muted">거리로 나가는 중…</p></main>;
 
-  function walkOn() {
+  const found = new Set(collected);
+  const heard = !!spot && found.has(spot.id);
+  const song = spot ? walk.songs.find((s) => s.id === spot.song) : undefined;
+  const box = collections(walk, collected);
+  const bubble = line || (spot && !facing ? hint(view.heading, spot.bar.places[0].heading) : "");
+  const progress = Math.round((projectAlong(walk.route, view.lat, view.lon).at / walk.length_m) * 100);
+
+  function startAuto() {
+    if (!walk) return;
     silence();
-    if (stop) visited.current.add(stop.id);
-    setStop(null);
-    setSay("");
-    setPhase("walk");
+    const { lat, lon } = viewRef.current;
+    autoAt.current = projectAlong(walk.route, lat, lon).at;
+    const pose = poseAt(walk.route, autoAt.current);
+    autoOffset.current = { lat: lat - pose.lat, lon: lon - pose.lon };
+    // Do not stop again for a sound already being heard.
+    walk.spots.forEach((s) => { if (s.at <= autoAt.current + 1) visited.current.add(s.id); });
+    if (autoAt.current >= walk.length_m - 1) { autoAt.current = 0; visited.current.clear(); autoOffset.current = { lat: 0, lon: 0 }; }
+    turnAnim.current = null;
+    autoRef.current = true;
+    setAuto(true);
   }
 
-  function restart() {
-    silence();
-    visited.current.clear();
-    atRef.current = 0;
-    setAt(0);
-    setStop(null);
-    setSay("");
-    setPhase("walk");
+  function stopAuto() { autoRef.current = false; setAuto(false); }
+
+  function faceSound() {
+    if (!spot) return;
+    turnAnim.current = { from: viewRef.current.heading, turn: turnBetween(viewRef.current.heading, spot.bar.places[0].heading), start: performance.now() };
   }
 
   function playBox(songId: string) {
     if (boxPlaying === songId) { silence(); return; }
     const group = box.find((c) => c.song.id === songId);
     if (!group || !walk) return;
-    setPlayhead(null);
+    silence();
     setBoxPlaying(songId);
     play(joinedEvents(group.bars), { bpm: walk.bpm, instrument: "music_box", onEnd: () => setBoxPlaying(null) });
   }
 
+  // The pad: hold to walk or turn (pointer capture keeps it held while the finger slides).
+  const pad = (input: Input) => ({
+    onPointerDown: (e: React.PointerEvent<HTMLButtonElement>) => { held.current.add(input); capture(e); },
+    onPointerUp: () => held.current.delete(input),
+    onPointerCancel: () => held.current.delete(input),
+    onContextMenu: (e: React.MouseEvent) => e.preventDefault(),
+  });
+
   const onPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    e.currentTarget.setPointerCapture(e.pointerId);
-    drag.current = { x: e.clientX, bearing, width: e.currentTarget.clientWidth || 1 };
-    if (playhead !== null) silence();
+    capture(e);
+    drag.current = { x: e.clientX, heading: viewRef.current.heading, width: e.currentTarget.clientWidth || 1 };
+    stopAuto();
+    turnAnim.current = null;
   };
   const onPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
     const d = drag.current;
-    if (!d || !walk) return;
+    if (!d) return;
     // Dragging the view right turns the body left, as when panning a panorama.
-    const heading = norm(d.bearing - ((e.clientX - d.x) / d.width) * walk.fov);
-    bearingRef.current = heading;
-    setBearing(heading);
+    const heading = norm(d.heading - ((e.clientX - d.x) / d.width) * walk.fov);
+    viewRef.current = { ...viewRef.current, heading };
+    setView(viewRef.current);
   };
-  const onPointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
-    const d = drag.current;
+  const onPointerUp = () => {
     drag.current = null;
-    if (d && Math.abs(e.clientX - d.x) > 4) face(bearingRef.current);
+    if (spot && facesPhrase(spot, viewRef.current.heading)) {
+      viewRef.current = { ...viewRef.current, heading: spot.bar.places[0].heading };
+      setView(viewRef.current);
+    }
   };
-
-  const stopPlace = stop?.bar.places[0];
-  const progress = Math.round((at / walk.length_m) * 100);
 
   return <main className="walk-page">
     <header className="walk-head">
       <Link href="/" className="back" aria-label="처음으로">←</Link>
       <div>
         <h1>도시 걷기 · {walk.name}</h1>
-        <p>2장 도시: 산에서 내려온 다람쥐가 광화문 거리를 걸어요. 지붕선이 노래하는 곳에서 멈춰 귀를 기울여요.</p>
+        <p>2장 도시: 산에서 내려온 다람쥐를 직접 걷게 해 보세요. 바라보는 쪽 풍경이 눈앞에 펼쳐지고, 지붕선이 노래하는 곳이 숨어 있어요.</p>
       </div>
     </header>
 
-    <div className="walk-map-wrap">
-      <WalkMap walk={walk} lat={pose.lat} lon={pose.lon} bearing={bearing}
-        mode={phase === "walk" ? "walk" : phase === "stop" ? "listen" : "idle"} say={say} found={found} />
-      <div className="walk-progress" aria-label={`길의 ${progress}%`}><span style={{ width: `${progress}%` }} /></div>
+    <div className="walk-stage">
+      <div className="walk-front" onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp}
+        onPointerCancel={() => { drag.current = null; }} aria-label="눈앞 풍경">
+        {frontPlace
+          ? <ScenePreview bar={frontBar} place={frontPlace} finders={[]} finderArt={null} playhead={playhead} caption="" tape="ridge" buildings />
+          : <div className="scene-preview walk-blank" />}
+        <span className="walk-compass">{compassName(view.heading)} {Math.round(view.heading)}°{landmark ? ` · ${landmark}` : ""}</span>
+        {spot && <span className={`walk-ear${facing ? " on" : ""}`}>{facing ? "♪ 소리 나는 쪽" : "♪ 근처에서 소리가 나요"}</span>}
+      </div>
+      <div className="walk-map-wrap">
+        <WalkMap walk={walk} lat={view.lat} lon={view.lon} bearing={view.heading}
+          mode={view.moving ? "walk" : spot ? "listen" : "idle"} say={bubble} found={found} />
+        <div className="walk-progress" aria-label={`길의 ${progress}%`}><span style={{ width: `${progress}%` }} /></div>
+      </div>
     </div>
 
     <div className="walk-controls">
-      {phase === "start" && <button className="button primary" onClick={() => setPhase("walk")}>▶ 걷기 시작</button>}
-      {phase === "walk" && <>
-        <button className="button" onClick={() => setPhase("start")}>■ 잠깐 서기</button>
-        <label className="walk-fast"><input type="checkbox" checked={fast} onChange={(e) => setFast(e.target.checked)} /> 빨리 걷기</label>
-      </>}
-      {phase === "end" && <button className="button primary" onClick={restart}>↻ 처음부터 다시 걷기</button>}
-      <span className="muted walk-count">소리 나는 곳 {walk.spots.length}곳 · 뮤직박스 {collected.length}/{walk.spots.length}</span>
+      <div className="walk-pad" role="group" aria-label="걷기와 돌기 (방향키나 WASD도 돼요)">
+        <button className="pad-left" aria-label="왼쪽으로 돌기" {...pad("left")}>⟲</button>
+        <button className="pad-fwd" aria-label="앞으로 걷기" {...pad("fwd")}>▲</button>
+        <button className="pad-right" aria-label="오른쪽으로 돌기" {...pad("right")}>⟳</button>
+        <button className="pad-back" aria-label="뒤로 걷기" {...pad("back")}>▼</button>
+      </div>
+      <div className="walk-side">
+        <button className="button primary" onClick={listen} disabled={!look}>
+          {playhead !== null ? "■ 멈춤" : facing ? "▶ 지붕선 노래 듣기" : "▶ 이 방향 듣기"}</button>
+        {auto
+          ? <button className="button" onClick={stopAuto}>■ 자동 걷기 멈추기</button>
+          : <button className="button" onClick={startAuto}>{spot ? "계속 걷기 →" : "길 따라 자동 걷기 →"}</button>}
+        {spot && !facing && <button className="button" onClick={faceSound}>소리 나는 쪽 보기</button>}
+        <span className="muted walk-count">뮤직박스 {collected.length}/{walk.spots.length} · 방향키·WASD로 걷고, 스페이스로 들어요</span>
+      </div>
     </div>
 
-    {phase === "stop" && stop && stopPlace && shownBar && shownPlace && <section className="walk-scene" aria-label="들리는 풍경">
-      <p className="walk-where">
-        <b>{stopPlace.label}</b>에서 {compassName(bearing)}쪽({Math.round(bearing)}°)을 보면
-        {facing ? <span className="walk-tag on">소리 나는 쪽</span> : <span className="walk-tag">이 방향의 윤곽 선율</span>}
-      </p>
-      <div className="walk-view" onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp}
-        onPointerCancel={() => { drag.current = null; }}>
-        <ScenePreview bar={shownBar} place={shownPlace} finders={[]} finderArt={null} playhead={playhead}
-          caption={facing ? "" : "끌어서 몸 돌리기"} tape="ridge" buildings />
-      </div>
-      <PhraseStaff bar={shownBar} playhead={playhead} />
+    {spot && facing && <section className="walk-scene" aria-label="들리는 풍경">
+      <PhraseStaff bar={spot.bar} playhead={playhead} />
       <div className="walk-answer" aria-live="polite">
-        {facing && heard && song
+        {heard && song
           ? <><span className="hero-song">♪ {song.ko}</span>
-              <span className="muted"> · {song.composer} · {phraseName(stop.bar.index)} · 모양 닮음 {Math.round(stopPlace.score * 100)}점</span></>
-          : <span className="muted">{facing
-              ? (playhead === null ? "지붕선을 따라 연주해 볼까요? 다 들으면 곡 이름이 보여요." : "지붕선을 따라 연주하는 중…")
-              : "다른 방향은 그 방향 윤곽이 그대로 선율이 돼요. 소리 나는 쪽으로 돌아가 보세요."}</span>}
-      </div>
-      <div className="walk-actions">
-        <button className="button" onClick={() => face(bearing - TURN)} aria-label="왼쪽으로 돌기">↶</button>
-        <button className="button primary" onClick={() => listen()}>{playhead === null ? "▶ 들어 보기" : "■ 멈춤"}</button>
-        <button className="button" onClick={() => face(bearing + TURN)} aria-label="오른쪽으로 돌기">↷</button>
-        {!facing && <button className="button" onClick={() => face(stopPlace.heading)}>소리 나는 쪽 보기</button>}
-        <button className="button walk-on" onClick={walkOn}>계속 걷기 →</button>
+              <span className="muted"> · {song.composer} · {phraseName(spot.bar.index)} · 모양 닮음 {Math.round(spot.bar.places[0].score * 100)}점</span></>
+          : <span className="muted">{playhead === null ? "지붕선을 따라 연주해 볼까요? 다 들으면 곡 이름이 보여요." : "지붕선을 따라 연주하는 중…"}</span>}
       </div>
       <p className="walk-links">
         <Link href="/">여기서 직접 찍어 보기 →</Link>
-        <Link href="/map" onClick={() => saveMapStart({ lat: stopPlace.lat, lon: stopPlace.lon, heading: bearing })}>
+        <Link href="/map" onClick={() => saveMapStart({ lat: spot.bar.places[0].lat, lon: spot.bar.places[0].lon, heading: view.heading })}>
           지도 탐색에서 이 자리 계산하기 ↗</Link>
       </p>
-      <p className="walk-note muted">
-        지도 데이터(지형과 건물 높이)로 계산한 윤곽이에요. 가로수·간판·가로등은 없어서 실제로 보이는 모습과 다를 수 있어요.
-        현장에서 찍어 보면 실제 윤곽으로 다시 들을 수 있어요. 광장은 사람이 많으니 주변을 살피며 찍어 주세요.
-      </p>
-    </section>}
-
-    {phase === "end" && <section className="walk-scene">
-      <p>서울광장에 도착했어요. 지붕선 {walk.spots.length}곳 중 {collected.length}곳의 소절을 모았어요.</p>
     </section>}
 
     <section className="walk-box" aria-label="뮤직박스">
@@ -315,5 +417,9 @@ export default function WalkPage() {
       <p className="muted walk-note">같은 곡의 소절을 여러 개 모으면 곡 순서대로 이어서 들을 수 있어요.
         모은 소절은 이 브라우저에만 저장돼요.</p>
     </section>
+    <p className="walk-note muted walk-foot">
+      눈앞 풍경은 지도 데이터(지형과 건물 높이)로 계산한 윤곽이에요. 가로수·간판·가로등은 없어서 실제와 다를 수 있어요.
+      지도의 3D 건물은 분위기용이라 모양이 조금 다를 수 있어요. 현장에서 찍을 때는 주변을 살펴 주세요.
+    </p>
   </main>;
 }

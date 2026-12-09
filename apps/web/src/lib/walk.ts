@@ -34,6 +34,12 @@ export interface Walk {
   /** [lat, lon] vertices along the street. */
   route: [number, number][];
   spots: WalkSpot[];
+  /**
+   * Where the player may stand: [lat, lon, all-around skyline] across the street's width.
+   * A null skyline is a wall (the point is inside a building).
+   */
+  views: [number, number, (number | null)[] | null][];
+  landmarks: { name: string; lat: number; lon: number }[];
   songs: WalkSong[];
 }
 
@@ -41,7 +47,7 @@ export function parseWalk(value: unknown): Walk | null {
   const w = value as Walk;
   if (!w || w.version !== 1 || !Array.isArray(w.route) || w.route.length < 2 || !Array.isArray(w.spots)
     || !Array.isArray(w.songs)) return null;
-  return w;
+  return { ...w, views: Array.isArray(w.views) ? w.views : [], landmarks: Array.isArray(w.landmarks) ? w.landmarks : [] };
 }
 
 const M_PER_DEG = 111_000;
@@ -80,6 +86,23 @@ export function poseAt(route: [number, number][], at: number): RoutePose {
   };
 }
 
+/** Meters along the route of the point on it nearest to (lat, lon), and how far off the route that is. */
+export function projectAlong(route: [number, number][], lat: number, lon: number): { at: number; off: number } {
+  let start = 0;
+  let best = { at: 0, off: Infinity };
+  route.slice(1).forEach((b, i) => {
+    const a = route[i];
+    const [ex, ny] = legMeters(a, b);
+    const [px, py] = legMeters(a, [lat, lon]);
+    const len2 = ex * ex + ny * ny;
+    const t = len2 > 0 ? Math.min(1, Math.max(0, (px * ex + py * ny) / len2)) : 0;
+    const off = Math.hypot(px - ex * t, py - ny * t);
+    if (off < best.off) best = { at: start + t * Math.sqrt(len2), off };
+    start += Math.sqrt(len2);
+  });
+  return best;
+}
+
 /** Signed smallest turn from `from` to `to`, degrees in (-180, 180]. */
 export function turnBetween(from: number, to: number): number {
   const d = (((to - from) % 360) + 540) % 360 - 180;
@@ -108,23 +131,102 @@ export function lookRidge(look: (number | null)[], step: number, heading: number
   });
 }
 
-/** A place for the scene drawing while turning: the skyline only, no distance layers. */
-export function lookPlace(spot: WalkSpot, heading: number, fov: number, step: number): Place {
-  const stop = spot.bar.places[0];
-  return { ...stop, id: `${spot.id}@${Math.round(heading)}`, heading, score: 0, layers: [],
-    ridge: lookRidge(spot.look, step, heading, 128, fov).map((v) => (v === null ? null : Math.round(v * 100) / 100)) };
+/** A place for the scene drawing anywhere on the street: the skyline in front, no distance layers. */
+export function skylinePlace(look: (number | null)[], step: number, heading: number, fov: number,
+  at: { lat: number; lon: number; label?: string }): Place {
+  return { id: `view@${Math.round(heading)}`, lat: at.lat, lon: at.lon, label: at.label, heading, score: 0, layers: [],
+    ridge: lookRidge(look, step, heading, 128, fov).map((v) => (v === null ? null : Math.round(v * 100) / 100)) };
 }
 
 /**
- * What another direction sounds like: its own skyline read as a melody (the expedition's tuning,
- * §8.6), in the key of the stop's phrase so turning back to it sounds like arriving.
+ * What a direction sounds like: its own skyline read as a melody (the expedition's tuning, §8.6),
+ * in `key` (a stop's phrase key nearby, so turning to it sounds like arriving).
  */
-export function lookBar(spot: WalkSpot, heading: number, fov: number, step: number, key: Key, notes = 16): Bar {
-  const melody = contourToMelody(lookRidge(spot.look, step, heading, 128, fov), key, { notes, octaves: 1.5, beat: 0.5 });
+export function skylineBar(look: (number | null)[], step: number, heading: number, fov: number, key: Key, notes = 16): Bar {
+  const melody = contourToMelody(lookRidge(look, step, heading, 128, fov), key, { notes, octaves: 1.5, beat: 0.5 });
   return {
-    index: spot.bar.index, start: 0, length: melody.length, required: false, places: [],
+    index: 0, start: 0, length: melody.length, required: false, places: [],
     notes: melody.map((e) => [e.midi, e.start, e.duration] as [number, number, number]),
   };
+}
+
+/** A bar with no notes: the scene draws the skyline without a tape. */
+export const QUIET_BAR: Bar = { index: 0, start: 0, length: 0, notes: [], required: false, places: [] };
+
+// --- Moving by hand. ---
+
+export function distanceM(a: { lat: number; lon: number }, b: { lat: number; lon: number }): number {
+  return Math.hypot(...legMeters([a.lat, a.lon], [b.lat, b.lon]));
+}
+
+/** `meters` from (lat, lon) towards `bearing` (negative = backwards). */
+export function moveBy(lat: number, lon: number, bearing: number, meters: number): { lat: number; lon: number } {
+  const rad = (bearing * Math.PI) / 180;
+  return {
+    lat: lat + (Math.cos(rad) * meters) / M_PER_DEG,
+    lon: lon + (Math.sin(rad) * meters) / (M_PER_DEG * Math.cos((lat * Math.PI) / 180)),
+  };
+}
+
+/** The view grid point nearest to (lat, lon), with its distance; null without a grid. */
+export function nearestView(walk: Walk, lat: number, lon: number): { index: number; distance: number; look: (number | null)[] | null } | null {
+  let best: { index: number; distance: number; look: (number | null)[] | null } | null = null;
+  walk.views.forEach(([vlat, vlon, look], index) => {
+    const distance = distanceM({ lat, lon }, { lat: vlat, lon: vlon });
+    if (!best || distance < best.distance) best = { index, distance, look };
+  });
+  return best;
+}
+
+/** Grid points are ~15 m apart along and 12 m across: farther than this from all of them is off the street. */
+export const REACH_M = 10;
+
+/** Whether the walker may stand here: near a grid point that is not inside a building. */
+export function canStand(walk: Walk, lat: number, lon: number): boolean {
+  const near = nearestView(walk, lat, lon);
+  return !!near && near.distance <= REACH_M && near.look !== null;
+}
+
+/** Hearing distance of a stop: inside it, the walker hears something and can turn to find it. */
+export const HEAR_M = 20;
+
+/** The closest stop within hearing distance, or null. */
+export function spotInEarshot(walk: Walk, lat: number, lon: number, radius = HEAR_M): WalkSpot | null {
+  let best: WalkSpot | null = null;
+  let bestD = Infinity;
+  for (const spot of walk.spots) {
+    const d = distanceM({ lat, lon }, spot.bar.places[0]);
+    if (d <= radius && d < bestD) { best = spot; bestD = d; }
+  }
+  return best;
+}
+
+/** The landmark within `within` meters, nearest first, or null. */
+export function landmarkNear(walk: Walk, lat: number, lon: number, within = 60): string | null {
+  let best: string | null = null;
+  let bestD = Infinity;
+  for (const lm of walk.landmarks) {
+    const d = distanceM({ lat, lon }, lm);
+    if (d <= within && d < bestD) { best = lm.name; bestD = d; }
+  }
+  return best;
+}
+
+/** Where to turn to hear the stop, from the walker's point of view. */
+export function hint(heading: number, target: number): string {
+  const d = turnBetween(heading, target);
+  const a = Math.abs(d);
+  if (a <= FOUND_TOLERANCE) return "여기! 이 방향이야.";
+  const side = d > 0 ? "오른쪽" : "왼쪽";
+  if (a <= 30) return `조금만 더 ${side}으로…`;
+  if (a <= 120) return `${side}에서 소리가 나!`;
+  return `뒤쪽에서 소리가 나. ${side}으로 돌아볼까?`;
+}
+
+/** A near wall fills the whole view: no bends to sing. */
+export function isWall(ridge: (number | null)[], minDeg = 25): boolean {
+  const values = ridge.filter((v): v is number => v !== null);
+  return values.length > 0 && Math.min(...values) >= minDeg;
 }
 
 /** Facing close enough to the stop's heading to hear its phrase (degrees either side). */

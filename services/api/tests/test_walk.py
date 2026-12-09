@@ -1,7 +1,7 @@
 import numpy as np
 import pytest
 
-from app.walk import pick_spots, repeat_share, route_points
+from app.walk import corridor_points, pick_spots, repeat_share, route_points
 
 
 def test_route_points_are_evenly_spaced_and_end_on_the_last_vertex() -> None:
@@ -16,6 +16,20 @@ def test_route_points_are_evenly_spaced_and_end_on_the_last_vertex() -> None:
     assert at[-1] == pytest.approx(222 + 88, abs=2)
     # The corner is on the route: no point cuts across it.
     assert np.all((points[:, 0] <= 37.572 + 1e-9) & (points[:, 1] >= 126.977 - 1e-9))
+
+
+def test_corridor_points_spread_across_the_street_to_the_right_of_walking() -> None:
+    vertices = [(37.570, 126.977), (37.572, 126.977)]  # walking north: right is east
+    points, along, side = corridor_points(vertices, 50.0, [-12.0, 0.0, 12.0])
+    centers, at = route_points(vertices, 50.0)
+    assert points.shape == (3 * len(centers), 2)
+    assert np.allclose(along, np.repeat(at, 3))
+    assert list(side[:3]) == [-12.0, 0.0, 12.0]
+    assert np.allclose(points[1::3], centers)
+    east_m = (points[2::3, 1] - centers[:, 1]) * 111_000 * np.cos(np.radians(37.571))
+    assert np.allclose(east_m, 12.0, atol=0.05)
+    assert np.allclose(points[0::3, 1] < centers[:, 1], True)
+    assert np.allclose(points[2::3, 0], centers[:, 0])
 
 
 def test_route_points_reject_a_single_vertex() -> None:

@@ -6,8 +6,10 @@ import "maplibre-gl/dist/maplibre-gl.css";
 import type { Walk } from "@/lib/walk";
 
 const BASE = process.env.NEXT_PUBLIC_BASE_PATH ?? "";
-const ZOOM = 17.6;
-const PITCH = 62;
+const ZOOM = 17.8;
+// Steep enough that the street runs up to the horizon, where the view in front (drawn above the
+// map) takes over.
+const PITCH = 74;
 
 interface Props {
   walk: Walk;
@@ -43,7 +45,7 @@ export function WalkMap({ walk, lat, lon, bearing, mode, say, found }: Props) {
       const created = new Map({
         container: host.current, style: "https://tiles.openfreemap.org/styles/liberty",
         center: [start.current.lon, start.current.lat], zoom: ZOOM, pitch: PITCH, bearing: start.current.bearing,
-        interactive: false, attributionControl: false, renderWorldCopies: false,
+        maxPitch: 85, interactive: false, attributionControl: false, renderWorldCopies: false,
       });
       map.current = created;
       created.on("error", () => {
@@ -51,6 +53,9 @@ export function WalkMap({ walk, lat, lon, bearing, mode, say, found }: Props) {
       });
       created.on("load", () => {
         if (disposed) return;
+        // The same paper as the ink view above, so the map's horizon fades into it.
+        created.setSky({ "sky-color": "#f4f0e6", "horizon-color": "#efe9dc", "sky-horizon-blend": 0.8,
+          "fog-color": "#efe9dc", "fog-ground-blend": 0.6, "horizon-fog-blend": 0.8 });
         created.addSource("walk-route", {
           type: "geojson",
           data: { type: "Feature", properties: {}, geometry: { type: "LineString", coordinates: walk.route.map(([a, b]) => [b, a]) } },
@@ -92,7 +97,7 @@ export function WalkMap({ walk, lat, lon, bearing, mode, say, found }: Props) {
     // Keep the walker in the lower part of the view so the street ahead fills the screen.
     const m = map.current;
     if (!m) return;
-    m.jumpTo({ center: [lon, lat], bearing, padding: { top: m.getContainer().clientHeight * 0.3, bottom: 0, left: 0, right: 0 } });
+    m.jumpTo({ center: [lon, lat], bearing, padding: { top: m.getContainer().clientHeight * 0.45, bottom: 0, left: 0, right: 0 } });
   }, [lat, lon, bearing, ready]);
 
   useEffect(() => {

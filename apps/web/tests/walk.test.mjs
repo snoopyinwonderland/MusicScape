@@ -1,8 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  collections, facesPhrase, joinedEvents, lookBar, lookPlace, lookRidge, parseWalk, poseAt, stopBetween, turnBetween,
+  canStand, collections, distanceM, facesPhrase, hint, isWall, joinedEvents, landmarkNear, lookRidge, moveBy, nearestView,
+  parseWalk, poseAt, projectAlong, skylineBar, skylinePlace, spotInEarshot, stopBetween, turnBetween,
 } from "../src/lib/walk.ts";
+import { LINES, pickLine } from "../src/lib/walkLines.ts";
 import { buildingTops } from "../src/lib/inkScene.ts";
 
 const place = (heading) => ({ id: "p", lat: 37.57, lon: 126.977, heading, score: 0.8, ridge: [1, 2, 3], layers: [[1, 1, 1]], label: "광장" });
@@ -16,13 +18,68 @@ const walk = {
   version: 1, id: "test", name: "시험 길", bpm: 80, fov: 60, eye_height: 1.6, floor: 0.8, look_step: 2, length_m: 300,
   route: [[37.570, 126.977], [37.572, 126.977]],
   spots: [spot("a", 50, "ode", 3), spot("b", 120, "danny", 1), spot("c", 200, "ode", 0)],
+  // Two open points on the line and one wall 12 m east of the first.
+  views: [[37.570, 126.977, look], [37.57015, 126.977, look], [37.570, 126.97714, null]],
+  landmarks: [{ name: "광장", lat: 37.5701, lon: 126.977 }],
   songs: [{ id: "ode", ko: "환희의 송가", title: "Ode to Joy", composer: "베토벤" },
     { id: "danny", ko: "대니 보이", title: "Londonderry Air", composer: "아일랜드 민요" }],
 };
 
-test("parseWalk rejects files without a route", () => {
+test("parseWalk rejects files without a route and fills missing lists", () => {
   assert.equal(parseWalk({ ...walk, route: [[37.57, 126.97]] }), null);
-  assert.equal(parseWalk(walk), walk);
+  assert.deepEqual(parseWalk(walk), walk);
+  const old = parseWalk({ ...walk, views: undefined, landmarks: undefined });
+  assert.deepEqual([old.views, old.landmarks], [[], []]);
+});
+
+test("moveBy walks the given meters towards the heading", () => {
+  const start = { lat: 37.57, lon: 126.977 };
+  const north = moveBy(start.lat, start.lon, 0, 10);
+  assert.ok(Math.abs(distanceM(start, north) - 10) < 0.01 && north.lat > start.lat);
+  const back = moveBy(start.lat, start.lon, 90, -10);
+  assert.ok(back.lon < start.lon && Math.abs(back.lat - start.lat) < 1e-12);
+});
+
+test("the walker stands only near an open grid point", () => {
+  assert.ok(canStand(walk, 37.57005, 126.977));
+  assert.ok(!canStand(walk, 37.570, 126.97712), "inside the building");
+  assert.ok(!canStand(walk, 37.5705, 126.977), "off the grid");
+  assert.equal(nearestView(walk, 37.57013, 126.977).index, 1);
+});
+
+test("a stop is heard within earshot, a landmark named when close", () => {
+  // Stop places sit at 37.57, 126.977 in this fixture.
+  assert.equal(spotInEarshot(walk, 37.57010, 126.977)?.id, "a");
+  assert.equal(spotInEarshot(walk, 37.5705, 126.977), null);
+  assert.equal(landmarkNear(walk, 37.5701, 126.9771), "광장");
+  assert.equal(landmarkNear(walk, 37.575, 126.977), null);
+});
+
+test("projectAlong finds how far along the street a point is", () => {
+  const p = projectAlong(walk.route, 37.571, 126.9771);
+  assert.ok(Math.abs(p.at - 111) < 0.5);
+  assert.ok(Math.abs(p.off - 8.8) < 0.5);
+});
+
+test("hints say which way to turn", () => {
+  assert.equal(hint(90, 95), "여기! 이 방향이야.");
+  assert.match(hint(90, 110), /오른쪽/);
+  assert.match(hint(90, 10), /왼쪽에서/);
+  assert.match(hint(0, 200), /뒤쪽/);
+});
+
+test("a view filled by a near wall has nothing to sing", () => {
+  assert.ok(isWall([40, 41, null, 39]));
+  assert.ok(!isWall([5, 40, 12]));
+});
+
+test("pickLine never repeats the last line", () => {
+  for (const kind of Object.keys(LINES)) {
+    const pool = LINES[kind];
+    if (pool.length < 2) continue;
+    assert.notEqual(pickLine(kind, pool[0], () => 0), pool[0]);
+  }
+  assert.equal(pickLine("end", LINES.end[0]), LINES.end[0], "a single line may repeat");
 });
 
 test("poseAt follows the street and faces along it", () => {
@@ -61,11 +118,11 @@ test("facing the stop's heading hears its phrase; other headings play their own 
   const s = walk.spots[0];
   assert.ok(facesPhrase(s, 95));
   assert.ok(!facesPhrase(s, 110));
-  const other = lookBar(s, 180, 60, 2, { tonic: 0, mode: "major" });
+  const other = skylineBar(s.look, 2, 180, 60, { tonic: 0, mode: "major" });
   assert.ok(other.notes.length > 1);
   const pitches = other.notes.map(([m]) => m);
   assert.ok(pitches.every((m, i) => i === 0 || m >= pitches[i - 1]), "a rising skyline rises");
-  const p = lookPlace(s, 180, 60, 2);
+  const p = skylinePlace(s.look, 2, 180, 60, { lat: 37.57, lon: 126.977 });
   assert.equal(p.heading, 180);
   assert.equal(p.ridge.length, 128);
   assert.deepEqual(p.layers, []);

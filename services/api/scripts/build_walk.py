@@ -35,7 +35,7 @@ from app.music.shape_index import ShapeIndex  # noqa: E402
 from app.pipeline.reference.dem import DemReferenceProvider, get_dem_provider  # noqa: E402
 from app.schemas import CaptureMeta  # noqa: E402
 from app.showcase import Landmark, describe_place, final_score, melody_scorer  # noqa: E402
-from app.walk import pick_spots, repeat_share, route_points  # noqa: E402
+from app.walk import corridor_points, pick_spots, repeat_share, route_points  # noqa: E402
 
 # Hand-drawn along the middle of the road (checked against the local building footprints: every
 # point is outside buildings). Landmarks name the stops; coordinates are approximate.
@@ -126,6 +126,8 @@ def main() -> None:
     ap.add_argument("--stops", type=int, default=8)
     ap.add_argument("--min-gap-m", type=float, default=100.0)
     ap.add_argument("--bpm", type=float, default=80)
+    ap.add_argument("--corridor", nargs="+", type=float, default=[-24, -12, 0, 12, 24],
+                    help="sideways offsets (m) of the roaming grid; stops stay on the line (0)")
     ap.add_argument("--cache-dir", type=Path,
                     default=Path(__file__).resolve().parents[1] / "data" / "expeditions")
     ap.add_argument("--out", type=Path, required=True)
@@ -213,6 +215,22 @@ def main() -> None:
               f"{place['score']:.3f} (search {scores[p, h, j]:.3f}, "
               f"repeats {repeat_share(timed_phrase(song, jj).pitches):.0%})")
 
+    # Where the player may roam: the street's width, each point with its own skyline so turning
+    # anywhere shows (and plays) what is in front. A point inside a footprint is a wall: null.
+    side_offsets = [o for o in args.corridor if o != 0]
+    side, _, _ = corridor_points(route["vertices"], args.step_m, side_offsets)
+    side_pano, side_inside = route_panoramas(
+        provider, side, args.eye_height, args.cache_dir / f"walk-{args.route}-sides.npz")
+    grid = np.concatenate([points, side])
+    grid_pano = np.concatenate([pano, side_pano])
+    blocked = np.concatenate([inside, side_inside]) | np.isnan(grid_pano).all(axis=1)
+    views = [
+        [round(float(lat), 6), round(float(lon), 6),
+         None if blocked[i] else rounded(grid_pano[i][look_idx], 1)]
+        for i, (lat, lon) in enumerate(grid)
+    ]
+    print(f"{len(views)} views across the street, {int(blocked.sum())} walls")
+
     args.out.mkdir(parents=True, exist_ok=True)
     walk = {
         "version": 1, "id": args.route, "name": route["name"], "bpm": args.bpm, "fov": args.fov,
@@ -220,6 +238,8 @@ def main() -> None:
         "length_m": round(float(at_m[-1]), 1),
         "route": [[round(a, 6), round(b, 6)] for a, b in route["vertices"]],
         "spots": spots,
+        "views": views,
+        "landmarks": [{"name": lm.name, "lat": lm.lat, "lon": lm.lon} for lm in route["landmarks"]],
         "songs": [{"id": s.id, "ko": s.ko, "title": s.title, "composer": s.composer}
                   for s in songs if s.id in used],
     }

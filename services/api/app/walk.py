@@ -23,13 +23,10 @@ def _local_m(a: tuple[float, float], b: tuple[float, float]) -> tuple[float, flo
     return east, north
 
 
-def route_points(
+def _sample(
     vertices: list[tuple[float, float]], step_m: float
-) -> tuple[np.ndarray, np.ndarray]:
-    """Points every `step_m` along the polyline (both ends included) and their distance along it.
-
-    Returns ((N, 2) lat/lon, (N,) meters from the start).
-    """
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Points every `step_m` along the polyline, their distance along it and their leg index."""
     if len(vertices) < 2:
         raise ValueError("a route needs at least two vertices")
     if step_m <= 0:
@@ -40,12 +37,50 @@ def route_points(
     targets = np.linspace(0.0, total, count + 1)
     starts = np.concatenate([[0.0], np.cumsum(lengths)])
     out = np.zeros((targets.size, 2))
+    legs = np.zeros(targets.size, dtype=int)
     for i, d in enumerate(targets):
         k = int(np.clip(np.searchsorted(starts, d, side="right") - 1, 0, len(lengths) - 1))
         t = 0.0 if lengths[k] == 0 else (d - starts[k]) / lengths[k]
         a, b = vertices[k], vertices[k + 1]
         out[i] = (a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t)
-    return out, targets
+        legs[i] = k
+    return out, targets, legs
+
+
+def route_points(
+    vertices: list[tuple[float, float]], step_m: float
+) -> tuple[np.ndarray, np.ndarray]:
+    """Points every `step_m` along the polyline (both ends included) and their distance along it.
+
+    Returns ((N, 2) lat/lon, (N,) meters from the start).
+    """
+    points, at, _ = _sample(vertices, step_m)
+    return points, at
+
+
+def corridor_points(
+    vertices: list[tuple[float, float]], step_m: float, offsets_m: list[float]
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """A grid across the street: every route point shifted sideways by each offset.
+
+    Positive offsets are to the right of the walking direction. Where the player may roam, each
+    grid point carries its own skyline. Returns ((N, 2) lat/lon, (N,) meters along, (N,) offset),
+    route point by route point, offsets in the given order.
+    """
+    centers, at, legs = _sample(vertices, step_m)
+    points, along, side = [], [], []
+    for (lat, lon), d, k in zip(centers, at, legs, strict=True):
+        east, north = _local_m(vertices[k], vertices[k + 1])
+        norm = math.hypot(east, north) or 1.0
+        right_e, right_n = north / norm, -east / norm
+        for off in offsets_m:
+            points.append((
+                lat + right_n * off / EARTH_M_PER_DEG,
+                lon + right_e * off / (EARTH_M_PER_DEG * math.cos(math.radians(lat))),
+            ))
+            along.append(d)
+            side.append(off)
+    return np.array(points), np.array(along), np.array(side, dtype=float)
 
 
 def pick_spots(
