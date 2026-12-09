@@ -69,7 +69,7 @@
   수묵화 엔딩(거리별 능선 `compute_horizon_bands`, 아바타, 하늘의 뮤직박스 종이 띠, 전체 파노라마와 크레디트). 진행은 브라우저에만.
   프레이즈 사이·뒤에 남는 음은 앞 마디의 `tail`로 연주해 엔딩이 곡 전체를 들려준다(`played_spans`).
 - [x] 메인 화면 시제품(GAME_DESIGN 13장): 들어오자마자 들리는 명소 풍경, 곡 → 숨은 장소("이 노래는 어디에", `?song=`).
-  `app/showcase.py`, `scripts/build_showcase.py` → `public/showcase/`(퍼블릭 도메인 35곡 중 29곡, 서울 일대,
+  `app/showcase.py`, `scripts/build_showcase.py` → `public/showcase/`(퍼블릭 도메인 49곡 중 38곡, 서울 일대,
   시간 축 모양·굴곡·한 음씩 방향 중 가장 낮은 점수 80점 이상을 공개할 능선으로 다시 채점, 테이프를 능선 위에 겹쳐 비교,
   그림 아래 오선 악보).
 - [x] 쉬어 가는 음(GAME_DESIGN 13장): 능선과 양쪽으로 어긋나는 음을 점선으로 두고 연주하지 않음

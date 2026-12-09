@@ -104,6 +104,25 @@ SONGS = [
     ("work-44675eb1db2919b5", "oh-susanna", "오 수재너", "Oh! Susanna", "포스터"),
     ("work-46ea13f84c643dfc", "mary-lamb", "떴다 떴다 비행기",
      "Mary Had a Little Lamb", "미국 동요"),
+    # v0.13: the stream carrying the well-known tune, checked by its opening notes.
+    ("work-7bf2d875c5b6b64b", "swan-lake", "백조의 호수", "Swan Lake: Scene", "차이콥스키"),
+    ("work-51e76952a8736f4d", "blue-danube", "아름답고 푸른 도나우",
+     "An der schönen blauen Donau", "요한 슈트라우스 2세"),
+    ("work-4f7a0be11249a579", "hungarian-dance", "헝가리 무곡 5번", "Hungarian Dance No.5",
+     "브람스"),
+    ("work-257505e6cc80f632", "can-can", "천국과 지옥 (캉캉)", "Orphée aux enfers: Galop",
+     "오펜바흐"),
+    ("work-1e994b8a5cba3e53", "air-on-g", "G선상의 아리아", "Air on the G String", "바흐"),
+    ("work-eb8e5d47349296d6", "nocturne", "녹턴 Op.9 2번", "Nocturne Op.9 No.2", "쇼팽"),
+    ("work-7237c0f363f12995", "donna-mobile", "여자의 마음", "La donna è mobile", "베르디"),
+    ("work-20cc79ff9158b4d0", "pomp", "위풍당당 행진곡 1번", "Pomp and Circumstance No.1", "엘가"),
+    ("work-c1581395522829ff", "csardas", "차르다시", "Csárdás", "몬티"),
+    ("work-c7da486cf10abfcf", "ave-maria", "아베 마리아", "Ave Maria D.839", "슈베르트"),
+    ("work-b9066ebcf1b967a3", "barcarolle", "뱃노래", "Barcarolle (Hoffmann)", "오펜바흐"),
+    ("work-43e15560437979cf", "marseillaise", "라 마르세예즈", "La Marseillaise", "루제 드 릴"),
+    ("work-0c252d90388fab72", "rule-britannia", "룰 브리타니아", "Rule, Britannia!", "안"),
+    ("work-c3f6eb738657e1eb", "home-on-the-range", "언덕 위의 집", "Home on the Range",
+     "미국 민요"),
 ]
 
 # Public landmarks. `view=True`: an opening-screen viewpoint; all of them name nearby places.
