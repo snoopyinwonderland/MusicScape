@@ -60,18 +60,19 @@
 .pp-body, .pp-head { fill: #b8743f; stroke: #6e3f22; stroke-width: 1.5; }
 .pp-head { fill: #bf7c47; }
 .pp-ear { fill: #9a5a31; stroke: #6e3f22; stroke-width: 1.5; stroke-linejoin: round; }
+.pp-ear-tuft { fill: none; stroke: #6e3f22; stroke-width: 1.5; stroke-linecap: round; }
 .pp-arm, .pp-foot { fill: #8f5430; stroke: #6e3f22; stroke-width: 1.5; }
 .pp-scarf { fill: #e2b13c; stroke: #9c7420; stroke-width: 1; }
 .pp-tail-fur { fill: #a4623a; stroke: #6e3f22; stroke-width: 1.5; }
 .pp-tail-light { fill: #c98d5a; opacity: .7; }
 .pp-all, .pp-tail, .pp-arm, .pp-foot, .pp-scarf-end { transform-box: view-box; }
 .pp-all { transform-origin: 50px 118px; }
-.pp-tail { transform-origin: 52px 108px; }
-.pp-arm-l { transform-origin: 30px 75px; }
-.pp-arm-r { transform-origin: 70px 75px; }
-.pp-foot-l { transform-origin: 39px 116px; }
-.pp-foot-r { transform-origin: 61px 116px; }
-.pp-scarf-end { transform-origin: 36px 71px; }
+.pp-tail { transform-origin: 56px 112px; }
+.pp-arm-l { transform-origin: 24px 78px; }
+.pp-arm-r { transform-origin: 76px 78px; }
+.pp-foot-l { transform-origin: 33px 117px; }
+.pp-foot-r { transform-origin: 67px 117px; }
+.pp-scarf-end { transform-origin: 35px 74px; }
 
 /* One stride: the body rises over each paw (twice), paws lift in turn, arms swing against them,
    the tail follows a little late, and the whole body waddles once. */

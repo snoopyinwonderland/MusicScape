@@ -16,19 +16,20 @@ const CYCLE: Record<Gait, number> = { idle: 0.4, walk: 0.38, run: 0.26, back: 0.
  */
 const PUPPET = `<svg class="walker-puppet" viewBox="0 0 100 120" aria-hidden="true">
   <g class="pp-all">
-    <ellipse class="pp-foot pp-foot-l" cx="39" cy="112" rx="8" ry="5"/>
-    <ellipse class="pp-foot pp-foot-r" cx="61" cy="112" rx="8" ry="5"/>
-    <ellipse class="pp-arm pp-arm-l" cx="28" cy="84" rx="6" ry="11"/>
-    <ellipse class="pp-arm pp-arm-r" cx="72" cy="84" rx="6" ry="11"/>
-    <ellipse class="pp-body" cx="50" cy="88" rx="24" ry="24"/>
-    <path class="pp-ear" d="M34 40 L36 20 Q42 22 46 34 Z"/>
-    <path class="pp-ear" d="M66 40 L64 20 Q58 22 54 34 Z"/>
-    <circle class="pp-head" cx="50" cy="50" r="19"/>
-    <path class="pp-scarf" d="M31 66 Q50 76 69 66 L69 72 Q50 82 31 72 Z"/>
-    <path class="pp-scarf pp-scarf-end" d="M36 71 L30 84 L38 82 Z"/>
+    <ellipse class="pp-foot pp-foot-l" cx="33" cy="113" rx="10" ry="5.5"/>
+    <ellipse class="pp-foot pp-foot-r" cx="67" cy="113" rx="10" ry="5.5"/>
+    <ellipse class="pp-arm pp-arm-l" cx="20" cy="86" rx="7" ry="10"/>
+    <ellipse class="pp-arm pp-arm-r" cx="80" cy="86" rx="7" ry="10"/>
+    <path class="pp-body" d="M50 62 C70 62 82 78 82 94 C82 108 68 115 50 115 C32 115 18 108 18 94 C18 78 30 62 50 62 Z"/>
+    <path class="pp-ear" d="M32 42 Q27 22 37 19 Q46 23 45 36 Z"/>
+    <path class="pp-ear" d="M68 42 Q73 22 63 19 Q54 23 55 36 Z"/>
+    <path class="pp-ear-tuft" d="M33 23 Q35 14 39 20 M67 23 Q65 14 61 20"/>
+    <ellipse class="pp-head" cx="50" cy="51" rx="23" ry="20"/>
+    <path class="pp-scarf" d="M28 66 Q50 79 72 66 L72 73 Q50 86 28 73 Z"/>
+    <path class="pp-scarf pp-scarf-end" d="M35 74 L28 87 L38 85 Z"/>
     <g class="pp-tail">
-      <path class="pp-tail-fur" d="M52 110 C80 106 96 82 89 58 C84 40 68 30 60 40 C71 45 75 59 69 71 C63 83 51 90 45 98 Z"/>
-      <path class="pp-tail-light" d="M56 102 C78 96 88 80 83 61 C80 50 72 43 66 45 C73 52 75 63 70 74 C65 85 57 92 53 97 Z"/>
+      <path class="pp-tail-fur" d="M46 114 C64 117 82 110 88 94 C94 78 88 66 88 54 C88 42 94 34 98 32 C90 20 70 24 66 40 C63 52 68 64 64 76 C60 90 54 104 46 114 Z"/>
+      <path class="pp-tail-light" d="M54 108 C66 108 78 102 82 90 C86 78 81 66 81 55 C81 45 85 37 90 33 C80 32 72 38 71 48 C70 60 74 70 70 82 C67 94 62 102 54 108 Z"/>
     </g>
   </g>
 </svg>`;
