@@ -29,6 +29,8 @@ interface Props {
   label?: string;
   /** Excerpt note indices shown but not played: ringed with a dotted line. */
   skipped?: number[];
+  /** Bar number printed above the start of the staff, as on a score's first system. */
+  number?: number | null;
 }
 
 const SVG_NS = "http://www.w3.org/2000/svg";
@@ -45,7 +47,7 @@ interface Overlay {
 const COLORS = { matched: "#6d28d9", context: "#a1a1aa", active: "#e11d48" };
 
 /** The measures around a match, real rhythm, matched notes coloured. Engraved by Verovio. */
-export function StaffSnippet({ excerpt, keyGuess, activeNote, terrain, showTerrain = false, playIndex = null, legend = true, label, skipped }: Props) {
+export function StaffSnippet({ excerpt, keyGuess, activeNote, terrain, showTerrain = false, playIndex = null, legend = true, label, skipped, number = null }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const [svg, setSvg] = useState("");
   const [error, setError] = useState("");
@@ -190,6 +192,7 @@ export function StaffSnippet({ excerpt, keyGuess, activeNote, terrain, showTerra
           <p className="staff-error">{error}</p>
         ) : (
           <div className="staff-canvas">
+            {number !== null && <span className="staff-number" aria-hidden="true">{number}</span>}
             {overlay && (
               <svg
                 className={`staff-terrain${showTerrain ? " visible" : ""}`}

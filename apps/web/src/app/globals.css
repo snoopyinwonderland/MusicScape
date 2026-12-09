@@ -128,6 +128,11 @@ h2 { margin: 32px 0 12px; font-size: 1.15rem; }
 /* The skyline laid behind the notes while the passage plays. */
 .staff-canvas { position: relative; }
 .staff-engraving { position: relative; }
+/* Bar number over the clef, as printed at the start of a score's line. */
+.staff-number {
+  position: absolute; left: 12px; top: 4px; z-index: 1;
+  font: italic 0.78rem/1 Georgia, "Times New Roman", serif; color: #27272a;
+}
 .staff-terrain {
   position: absolute; left: 0; top: 0; pointer-events: none;
   opacity: 0; transition: opacity 0.4s ease;

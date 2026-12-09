@@ -12,7 +12,7 @@ export function PhraseStaff({ bar, playhead }: { bar: Bar; playhead: number | nu
   const skipped = bar.skip?.length ?? 0;
   return <>
     <StaffSnippet excerpt={excerpt} keyGuess={key} activeNote={barNoteAt(bar, playhead)} legend={false}
-      skipped={bar.skip} label={`이 마디의 악보: 음 ${bar.notes.length}개${skipped ? `, 쉬는 음 ${skipped}개` : ""}`} />
+      skipped={bar.skip} number={bar.index + 1} label={`${bar.index + 1}마디 악보: 음 ${bar.notes.length}개${skipped ? `, 쉬는 음 ${skipped}개` : ""}`} />
     {skipped > 0 && <p className="staff-skip-note">
       <span className="skip-ring" aria-hidden="true" /> 점선 속 음은 이 경관과 방향이 달라서 쉬어 가요
     </p>}

@@ -345,6 +345,13 @@ export function collections(walk: Walk, collected: string[]): Collection[] {
   return out;
 }
 
+/** For a song hidden in several places on this walk: "●○ 같은 곡이 1곳 더 숨어 있어요"; "" when only one. */
+export function moreHidden(found: number, total: number): string {
+  if (total <= 1) return "";
+  const dots = "●".repeat(Math.min(found, total)) + "○".repeat(Math.max(0, total - found));
+  return found >= total ? `${dots} 다 모았어요` : `${dots} 같은 곡이 ${total - found}곳 더 숨어 있어요`;
+}
+
 /** Phrases played one after another with a short breath between them. */
 export function joinedEvents(bars: Bar[], breath = 1): NoteEvent[] {
   const events: NoteEvent[] = [];

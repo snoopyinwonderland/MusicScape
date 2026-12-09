@@ -10,9 +10,9 @@ import { barEvents, type Bar } from "@/lib/expedition";
 import { saveMapStart } from "@/lib/mapStart";
 import type { Key } from "@/lib/melody";
 import { play, stopPlayback } from "@/lib/player";
-import { barKey, compassName, phraseName } from "@/lib/showcase";
+import { barKey, compassName } from "@/lib/showcase";
 import {
-  canStand, collections, facesPhrase, hint, isWall, joinedEvents, joinedSpans, knownCollected, landmarkNear, loadCollected, moveBy, nearestView, parseWalk, parseWalkIndex,
+  canStand, collections, moreHidden,facesPhrase, hint, isWall, joinedEvents, joinedSpans, knownCollected, landmarkNear, loadCollected, moveBy, nearestView, parseWalk, parseWalkIndex,
   poseAt, projectAlong, QUIET_BAR, saveCollected, skylineBar, skylinePlace, spanPlayhead, spotInEarshot, stopBetween, turnBetween,
   FRIENDS, loadFriend, saveFriend, type Friend, type Gait, type Walk, type WalkEntry, type WalkSpot,
 } from "@/lib/walk";
@@ -434,7 +434,7 @@ export default function WalkPage() {
       <div className="walk-answer" aria-live="polite">
         {heard && song
           ? <><span className="hero-song">♪ {song.ko}</span>
-              <span className="muted"> · {song.composer} · {phraseName(spot.bar.index)} · 모양 닮음 {Math.round(spot.bar.places[0].score * 100)}점</span></>
+              <span className="muted"> · {song.composer} · 모양 닮음 {Math.round(spot.bar.places[0].score * 100)}점</span></>
           : <span className="muted">{playhead === null ? "지붕선을 따라 연주해 볼까요? 다 들으면 곡 이름이 보여요." : "지붕선을 따라 연주하는 중…"}</span>}
       </div>
       <p className="walk-links">
@@ -452,15 +452,15 @@ export default function WalkPage() {
             {box.map((c) => <li key={c.song.id} className={picked?.song.id === c.song.id ? "on" : undefined}>
               <button className="walk-box-pick" aria-pressed={picked?.song.id === c.song.id}
                 onClick={() => { if (boxPlaying && boxPlaying !== c.song.id) silence(); setBoxPick(c.song.id); }}>
-                <b>♪ {c.song.ko}</b> <span className="muted">{c.song.composer} · 마디 {c.bars.length}/{c.total}
-                ({c.bars.map((b) => `${phraseName(b.index)} ${likeness(b)}점`).join(", ")})</span></button>
+                <b>♪ {c.song.ko}</b> <span className="muted">{c.song.composer} · 닮음 {Math.max(...c.bars.map(likeness))}점</span>
+                {c.total > 1 && <span className="walk-box-more">{moreHidden(c.bars.length, c.total)}</span>}</button>
               <button className="button" onClick={() => playBox(c.song.id)}>
                 {boxPlaying === c.song.id ? "■ 멈춤" : c.bars.length > 1 ? "▶ 이어 듣기" : "▶ 듣기"}</button>
             </li>)}
           </ul>}
       {picked && <div className="walk-box-staff" aria-label={`${picked.song.ko} 악보`}>
         {picked.bars.map((b, i) => <div key={b.index}>
-          <small className="muted">♪ {picked.song.ko} · {phraseName(b.index)} · 모양 닮음 {likeness(b)}점</small>
+          <small className="muted">♪ {picked.song.ko} · 모양 닮음 {likeness(b)}점</small>
           <PhraseStaff bar={b} playhead={boxPlaying === picked.song.id ? spanPlayhead(pickedSpans[i], boxPlayhead) : null} />
         </div>)}
       </div>}

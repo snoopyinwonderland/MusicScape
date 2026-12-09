@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  canStand, collections, distanceM, facesPhrase, FRIENDS, hint, knownCollected, parseFriend, isWall, joinedEvents, joinedSpans, landmarkNear, lookRidge, moveBy, nearestView,
+  canStand, collections, distanceM, facesPhrase, FRIENDS, hint, knownCollected, parseFriend, isWall, joinedEvents, joinedSpans, landmarkNear, lookRidge, moreHidden, moveBy, nearestView,
   parseWalk, parseWalkIndex, poseAt, projectAlong, skylineBar, skylinePlace, spanPlayhead, spotInEarshot, stopBetween, turnBetween,
 } from "../src/lib/walk.ts";
 import { LINES, pickLine } from "../src/lib/walkLines.ts";
@@ -144,6 +144,12 @@ test("collections group a song's phrases in song order and joinedEvents plays th
   const events = joinedEvents(box[0].bars, 1);
   assert.deepEqual(events.map((e) => e.start), [0, 1, 2, 5, 6, 7]);
   assert.ok(events.every((e) => e.x > 0 && e.x < 1));
+});
+
+test("moreHidden marks a song hidden in several places, and says nothing for one", () => {
+  assert.equal(moreHidden(1, 1), "");
+  assert.equal(moreHidden(1, 3), "●○○ 같은 곡이 2곳 더 숨어 있어요");
+  assert.equal(moreHidden(2, 2), "●● 다 모았어요");
 });
 
 test("joinedSpans tells which phrase the joined playhead is in, and spanPlayhead its own position", () => {

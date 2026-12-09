@@ -7,7 +7,7 @@ import { ScenePreview } from "@/components/ScenePreview";
 import { PhraseStaff } from "@/components/PhraseStaff";
 import { barEvents } from "@/lib/expedition";
 import { play, stopPlayback } from "@/lib/player";
-import { compassName, nextViewpoint, phraseName, turnAround, type Showcase } from "@/lib/showcase";
+import { compassName, nextViewpoint, turnAround, type Showcase } from "@/lib/showcase";
 
 interface Props {
   showcase: Showcase;
@@ -68,7 +68,7 @@ export function ShowcaseHero({ showcase, onFindSong }: Props) {
       {shown && song
         ? <>
             <span className="hero-song">♪ {song.ko}</span>
-            <span className="muted"> · {song.composer} · {phraseName(scene.bar.index)} · 모양 닮음 {Math.round(place.score * 100)}점</span>
+            <span className="muted"> · {song.composer} · 모양 닮음 {Math.round(place.score * 100)}점</span>
           </>
         : <span className="muted">{playhead === null ? "이 능선이 부르는 노래는 무엇일까요?" : "능선을 따라 연주하는 중…"}</span>}
     </div>
