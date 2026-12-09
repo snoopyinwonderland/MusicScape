@@ -22,6 +22,11 @@
 .walk-map-wrap .map-attribution { right: 0; bottom: 0; padding: 3px 7px; background: #fffffff0; color: #223729; font: 11px/1.35 system-ui, sans-serif; }
 .walk-map-wrap .map-attribution a { color: inherit; }
 .walk-map-wrap .tile-error { left: 12px; top: 12px; background: #fff; color: #3a403a; padding: 8px; font-size: .8rem; }
+.walk-cities { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 10px; }
+.walk-cities a, .walk-cities span { padding: 4px 12px; border-radius: 999px; font-size: .85rem; text-decoration: none;
+  border: 1px solid #ffffff33; color: inherit; }
+.walk-cities a:hover { border-color: #ffffff88; }
+.walk-cities .on { background: #b8372b; border-color: #b8372b; color: #fff; font-weight: 600; }
 .walk-progress { position: absolute; left: 0; right: 0; top: 0; height: 4px; background: #0004; z-index: 2; }
 .walk-progress span { display: block; height: 100%; background: #b8372b; transition: width .1s linear; }
 

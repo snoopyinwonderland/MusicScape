@@ -291,6 +291,92 @@ export function buildingTops(ridge: (number | null)[], layers: (number | null)[]
   });
 }
 
+export interface Block { x0: number; x1: number; top: number }
+
+/**
+ * Building columns (`buildingTops`) as blocks with flat roofs: neighbours whose roofs sit within
+ * `merge` pixels of each other share one roof at the higher of them. Each column covers half a
+ * step either side, so a block's walls fall between columns.
+ */
+export function buildingBlocks(tops: (number | null)[], rect: Rect, y: (angle: number) => number,
+  merge = Math.max(2, rect.h * 0.012)): Block[] {
+  const n = tops.length;
+  if (n < 2) return [];
+  const dx = rect.w / (n - 1);
+  const blocks: Block[] = [];
+  let open = false;
+  tops.forEach((v, i) => {
+    if (v === null || !Number.isFinite(v)) { open = false; return; }
+    const top = y(v);
+    const x0 = Math.max(rect.x, rect.x + dx * (i - 0.5));
+    const x1 = Math.min(rect.x + rect.w, rect.x + dx * (i + 0.5));
+    const last = blocks[blocks.length - 1];
+    if (open && last && Math.abs(last.top - top) <= merge) {
+      last.x1 = x1;
+      last.top = Math.min(last.top, top);
+    } else {
+      blocks.push({ x0, x1, top });
+    }
+    open = true;
+  });
+  return blocks;
+}
+
+const BUILDING = [52, 60, 74] as const;
+
+function steel(alpha: number) {
+  return `rgba(${BUILDING[0]},${BUILDING[1]},${BUILDING[2]},${alpha})`;
+}
+
+/**
+ * Buildings drawn unlike the hills: flat cool-grey faces with straight walls and roofs, and rows
+ * of windows (some lit, the same ones every time) instead of the hills' soft warm wash.
+ */
+function drawBuildings(ctx: CanvasRenderingContext2D, blocks: Block[], rect: Rect) {
+  const floor = rect.y + rect.h;
+  const cell = Math.max(1.6, rect.h * 0.016);
+  ctx.save();
+  blocks.forEach((b, k) => {
+    const face = ctx.createLinearGradient(0, b.top, 0, floor);
+    face.addColorStop(0, steel(0.88));
+    face.addColorStop(1, steel(0.62));
+    ctx.fillStyle = face;
+    // Half a pixel over each wall so neighbouring faces leave no seam.
+    ctx.fillRect(b.x0 - 0.5, b.top, b.x1 - b.x0 + 1, floor - b.top);
+    // Windows: a grid set in from the walls, stopping above the street.
+    const width = b.x1 - b.x0;
+    const stepX = cell * 2.2;
+    const stepY = cell * 2.6;
+    const columns = Math.floor((width - cell) / stepX);
+    const bottom = floor - rect.h * 0.1;
+    if (columns >= 1 && bottom - b.top > stepY * 1.5) {
+      const left = b.x0 + (width - (columns - 1) * stepX - cell) / 2;
+      for (let row = 0, wy = b.top + stepY * 0.6; wy + cell * 1.3 < bottom; row++, wy += stepY) {
+        for (let col = 0; col < columns; col++) {
+          const lit = (k * 7 + row * 13 + col * 29) % 5;
+          if (lit === 0) continue;
+          ctx.fillStyle = lit === 1 ? "rgba(250,226,160,0.75)" : "rgba(240,236,224,0.32)";
+          ctx.fillRect(left + col * stepX, wy, cell, cell * 1.3);
+        }
+      }
+    }
+  });
+  // Straight roofs and walls in a darker line.
+  ctx.strokeStyle = "rgba(28,32,40,0.85)";
+  ctx.lineWidth = Math.max(1, rect.h * 0.004);
+  ctx.beginPath();
+  blocks.forEach((b, k) => {
+    const prev = blocks[k - 1];
+    const next = blocks[k + 1];
+    ctx.moveTo(b.x0, prev && Math.abs(prev.x1 - b.x0) < 0.5 ? Math.max(prev.top, b.top) : floor);
+    ctx.lineTo(b.x0, b.top);
+    ctx.lineTo(b.x1, b.top);
+    ctx.lineTo(b.x1, next && Math.abs(next.x0 - b.x1) < 0.5 ? Math.max(next.top, b.top) : floor);
+  });
+  ctx.stroke();
+  ctx.restore();
+}
+
 export function drawScene(ctx: CanvasRenderingContext2D, rect: Rect,
   { bar, place, finders, finderArt, playhead, detail = 1, range = pitchRange([bar]),
     caption = `${bar.index + 1}마디${bar.required ? "" : " · 이음"}`, tape = "sky", buildings = false }: SceneOptions) {
@@ -311,10 +397,12 @@ export function drawScene(ctx: CanvasRenderingContext2D, rect: Rect,
     fillLayer(ctx, ridge, rect, y, 0.13);
     const far = [...place.layers].reverse();
     far.forEach((layer, k) => fillLayer(ctx, layer, rect, y, 0.16 + (0.5 * (k + 1)) / far.length));
-    // Roofs stand in front of everything: the nearest, darkest wash.
-    if (buildings) fillLayer(ctx, buildingTops(ridge, place.layers), rect, y, 0.6);
+    // Buildings stand in front of everything, drawn as buildings (not one more ink hill); the
+    // brush line then follows only the land between them.
+    const tops = buildings ? buildingTops(ridge, place.layers) : null;
+    if (tops) drawBuildings(ctx, buildingBlocks(tops, rect, y), rect);
     ctx.beginPath();
-    trace(ctx, ridge, rect, y);
+    trace(ctx, tops ? ridge.map((v, i) => (tops[i] === null ? v : null)) : ridge, rect, y);
     ctx.strokeStyle = ink(0.9);
     ctx.lineWidth = Math.max(1.2, rect.h * 0.005);
     ctx.stroke();

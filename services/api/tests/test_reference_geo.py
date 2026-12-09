@@ -105,6 +105,36 @@ def test_download_tile_names_cover_intersecting_degrees_only():
         "Copernicus_DSM_COG_10_S01_00_W001_00_DEM",
     ]
 
+def test_overpass_query_asks_for_measured_buildings_in_the_box():
+    from scripts.fetch_buildings import overpass_query
+
+    q = overpass_query((-0.2, 51.45, 0.05, 51.55))
+    # Overpass boxes are south, west, north, east.
+    assert q.count("(51.45,-0.2,51.55,0.05)") == 4
+    assert 'way["building"]["height"]' in q and 'relation["building"]["building:levels"]' in q
+    assert "(._;>;)" in q and "[out:xml]" in q
+    with pytest.raises(ValueError):
+        overpass_query((0.05, 51.45, -0.2, 51.55))
+
+
+def test_keep_carries_earlier_buildings_into_a_new_snapshot(tmp_path):
+    from shapely.geometry import box
+
+    from scripts.fetch_buildings import build, existing, feature
+
+    db = tmp_path / "footprints.sqlite"
+    seoul = feature("osm", box(126.97, 37.57, 126.971, 37.571), "30", None)
+    london = feature("osm", box(-0.128, 51.50, -0.127, 51.501), None, 4)
+    build(db, [seoul])
+    kept = list(existing(db))
+    assert [row[:3] for row in kept] == [seoul[:3]]
+    # The R-tree keeps bounds in single precision.
+    assert kept[0][3] == pytest.approx(seoul[3], abs=1e-4)
+    build(db, [*kept, london, seoul])  # the same building twice is stored once
+    assert sorted(row[1] for row in existing(db)) == [12.8, 30.0]
+    assert list(existing(tmp_path / "missing.sqlite")) == []
+
+
 def test_osm_closed_way_with_levels(tmp_path):
     from scripts.fetch_buildings import osm
 

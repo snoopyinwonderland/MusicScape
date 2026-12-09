@@ -101,6 +101,8 @@ uv run --extra geo python scripts/fetch_buildings.py --osm https://download.geof
 
 건물 도구의 `--molit`에 국토교통부에서 받은 SHP/ZIP/GeoJSON 파일 또는 직접 다운로드 HTTPS 주소를 전달한다. `--height-field`와 `--levels-field`에는 배포본의 데이터 명세에서 확인한 필드명을 넣는다. `--osm`과 한 명령에 함께 주면 두 출처를 담은 SQLite R-tree 색인을 만든다. 두 옵션 모두 여러 번 쓸 수 있다. 높이(m)를 우선하고 없으면 지상층수 × 3.2m를 쓴다. 두 값이 모두 없는 건물은 제외한다. 같은 건물의 외곽선이 겹치면(겹친 면적이 작은 쪽의 절반 초과) 국토교통부 자료를 우선한다. 원본과 완성 DB는 로컬에서 관리한다.
 
+해외 도시처럼 좁은 범위만 필요하면 `--overpass 서 남 동 북`(도, 여러 번 가능)으로 공개 Overpass API에서 그 상자 안의 높이·층수가 있는 OSM 건물만 받는다. 서버가 바쁘면(429·502·503·504) 기다렸다 다시 묻는다. `--keep`을 함께 주면 이미 있는 DB의 건물(예: 서울)을 새 스냅숏에 그대로 옮긴다. 이 옵션이 없으면 DB는 이번 입력만으로 새로 만들어진다. 도시 걷기의 런던·파리·상하이·뉴욕·도쿄는 각 길 양쪽 2.5km 상자로 받았다. OSM은 도시마다 높이 정보 채움 정도가 달라서, 높이가 없는 건물은 윤곽에서 빠진다.
+
 ### 출처, 이용 조건과 해석
 
 - **Copernicus DEM GLO-30**은 약 30m 격자의 표면고도 모델(DSM)이다. 공개 GLO-30의 사용·가공·재배포 시 제품 라이선스의 출처·면책 표기를 따른다. 이 문서의 전망점 그림에도 아래 표기가 적용된다. [Copernicus 제품 설명](https://dataspace.copernicus.eu/explore-data/data-collections/copernicus-contributing-missions/collections-description/COP-DEM) · [라이선스](https://documentation.dataspace.copernicus.eu/APIs/SentinelHub/Data/DEM/resources/license/License-COPDEM-30.pdf) · [공개 타일과 배포 범위](https://copernicus-dem-30m.s3.amazonaws.com/readme.html)

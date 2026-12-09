@@ -2,10 +2,10 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   canStand, collections, distanceM, facesPhrase, hint, isWall, joinedEvents, landmarkNear, lookRidge, moveBy, nearestView,
-  parseWalk, poseAt, projectAlong, skylineBar, skylinePlace, spotInEarshot, stopBetween, turnBetween,
+  parseWalk, parseWalkIndex, poseAt, projectAlong, skylineBar, skylinePlace, spotInEarshot, stopBetween, turnBetween,
 } from "../src/lib/walk.ts";
 import { LINES, pickLine } from "../src/lib/walkLines.ts";
-import { buildingTops } from "../src/lib/inkScene.ts";
+import { buildingBlocks, buildingTops } from "../src/lib/inkScene.ts";
 
 const place = (heading) => ({ id: "p", lat: 37.57, lon: 126.977, heading, score: 0.8, ridge: [1, 2, 3], layers: [[1, 1, 1]], label: "광장" });
 const bar = (index, notes) => ({ index, start: index * 10, length: notes.length, notes, required: true, places: [place(90)] });
@@ -125,7 +125,13 @@ test("facing the stop's heading hears its phrase; other headings play their own 
   const p = skylinePlace(s.look, 2, 180, 60, { lat: 37.57, lon: 126.977 });
   assert.equal(p.heading, 180);
   assert.equal(p.ridge.length, 128);
-  assert.deepEqual(p.layers, []);
+  // Without the land, the skyline is its own layer: nothing counts as a building.
+  assert.deepEqual(p.layers, [p.ridge]);
+  assert.ok(buildingTops(p.ridge, p.layers).every((v) => v === null));
+  // With the land 5° lower everywhere, every column is a building standing on it.
+  const land = s.look.map((v) => v - 5);
+  const city = skylinePlace(s.look, 2, 180, 60, { lat: 37.57, lon: 126.977 }, land);
+  assert.ok(buildingTops(city.ridge, city.layers).every((v) => v !== null));
 });
 
 test("collections group a song's phrases in song order and joinedEvents plays them in a row", () => {
@@ -139,4 +145,28 @@ test("collections group a song's phrases in song order and joinedEvents plays th
 test("buildingTops keeps only roofs that stand above the land", () => {
   assert.deepEqual(buildingTops([5, 10, null, 3], [[4, 4, 4, 2.5], [5, 6, 1, null]]), [null, 10, null, null]);
   assert.deepEqual(buildingTops([5, 6], []), [5, 6]);
+});
+
+test("the walk list keeps only well-formed entries", () => {
+  const walks = parseWalkIndex({ version: 1, walks: [
+    { id: "gwanghwamun", city: "서울", name: "광화문", length_m: 1119, stops: 7 },
+    { id: "../evil", city: "x", name: "x" },
+    { id: "tokyo", city: "도쿄" },
+  ] });
+  assert.deepEqual(walks.map((w) => w.id), ["gwanghwamun"]);
+  assert.deepEqual(parseWalkIndex({ version: 2, walks: [] }), []);
+  assert.deepEqual(parseWalkIndex(null), []);
+});
+
+test("buildings become blocks: flat roofs, walls between columns, a gap ends a block", () => {
+  const rect = { x: 0, y: 0, w: 40, h: 100 };
+  const y = (a) => 100 - a; // one pixel per degree
+  // Columns 10 px apart: two roofs within a pixel share one block; a jump, a gap, a lone column.
+  const blocks = buildingBlocks([30, 30.5, 50, null, 20], rect, y, 1);
+  assert.deepEqual(blocks, [
+    { x0: 0, x1: 15, top: 69.5 }, // clipped at the left edge, the higher roof wins
+    { x0: 15, x1: 25, top: 50 },
+    { x0: 35, x1: 40, top: 80 },
+  ]);
+  assert.deepEqual(buildingBlocks([null, null], rect, y), []);
 });

@@ -12,9 +12,9 @@ import type { Key } from "@/lib/melody";
 import { play, stopPlayback } from "@/lib/player";
 import { barKey, compassName, phraseName } from "@/lib/showcase";
 import {
-  canStand, collections, facesPhrase, hint, isWall, joinedEvents, landmarkNear, loadCollected, moveBy, nearestView, parseWalk,
+  canStand, collections, facesPhrase, hint, isWall, joinedEvents, landmarkNear, loadCollected, moveBy, nearestView, parseWalk, parseWalkIndex,
   poseAt, projectAlong, QUIET_BAR, saveCollected, skylineBar, skylinePlace, spotInEarshot, stopBetween, turnBetween,
-  type Gait, type Walk, type WalkSpot,
+  type Gait, type Walk, type WalkEntry, type WalkSpot,
 } from "@/lib/walk";
 import { LANDMARK_LINES, pickLine, type LineKind } from "@/lib/walkLines";
 import "./walk.css";
@@ -47,6 +47,7 @@ interface View { lat: number; lon: number; heading: number; gait: Gait }
 
 export default function WalkPage() {
   const [walk, setWalk] = useState<Walk | null>(null);
+  const [walks, setWalks] = useState<WalkEntry[]>([]);
   const [error, setError] = useState("");
   const [view, setView] = useState<View>({ lat: 0, lon: 0, heading: 0, gait: "idle" });
   const [auto, setAuto] = useState(false);
@@ -94,6 +95,10 @@ export default function WalkPage() {
         sayKind("start", 5000);
       })
       .catch(() => setError("걷기 길을 불러오지 못했습니다."));
+    fetch(`${BASE}/walk/index.json`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => setWalks(parseWalkIndex(data)))
+      .catch(() => setWalks([]));
     return () => { stopPlayback(); window.clearTimeout(lineTimer.current); };
   }, [sayKind]);
 
@@ -212,13 +217,14 @@ export default function WalkPage() {
   const facing = !!spot && facesPhrase(spot, view.heading);
   const near = useMemo(() => (walk ? nearestView(walk, view.lat, view.lon) : null), [walk, view.lat, view.lon]);
   const look = near?.look ?? spot?.look ?? null;
+  const land = near?.look ? near.land : spot?.land ?? null;
   const key = useMemo<Key>(() => (spot ? barKey(spot.bar) : C_MAJOR), [spot]);
   const landmark = walk ? landmarkNear(walk, view.lat, view.lon) : null;
   const frontPlace = useMemo(() => {
     if (!walk || !look) return null;
     if (spot && facing) return spot.bar.places[0];
-    return skylinePlace(look, walk.look_step, view.heading, walk.fov, { lat: view.lat, lon: view.lon, label: landmark ?? undefined });
-  }, [walk, look, spot, facing, view.heading, view.lat, view.lon, landmark]);
+    return skylinePlace(look, walk.look_step, view.heading, walk.fov, { lat: view.lat, lon: view.lon, label: landmark ?? undefined }, land);
+  }, [walk, look, land, spot, facing, view.heading, view.lat, view.lon, landmark]);
   const frontBar = spot && facing ? spot.bar : ownBar ?? QUIET_BAR;
 
   // Things the squirrel notices: a sound nearby, finding it, a landmark, a wall, and idle chatter.
@@ -353,10 +359,16 @@ export default function WalkPage() {
     <header className="walk-head">
       <Link href="/" className="back" aria-label="처음으로">←</Link>
       <div>
-        <h1>도시 걷기 · {walk.name}</h1>
+        <h1>도시 걷기 · {walk.city ? `${walk.city} ` : ""}{walk.name}</h1>
         <p>2장 도시: 산에서 내려온 다람쥐를 직접 걷게 해 보세요. 바라보는 쪽 풍경이 눈앞에 펼쳐지고, 지붕선이 노래하는 곳이 숨어 있어요.</p>
       </div>
     </header>
+    {walks.length > 1 && <nav className="walk-cities" aria-label="다른 도시 걷기">
+      {walks.map((w) => w.id === walk.id
+        ? <span key={w.id} className="on" aria-current="page">{w.city}</span>
+        // A full page load: every walk starts fresh (its own route, stops and music box).
+        : <a key={w.id} href={`${BASE}/walk/?route=${w.id}`} title={w.name}>{w.city}</a>)}
+    </nav>}
 
     <div className="walk-stage">
       <div className="walk-front" onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp}

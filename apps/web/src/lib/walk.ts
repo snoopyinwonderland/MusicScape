@@ -12,6 +12,8 @@ export interface WalkSpot {
   bar: Bar;
   /** The whole skyline around the stop (deg), every `look_step` degrees from north, for turning. */
   look: (number | null)[];
+  /** The land alone around the stop, same steps (see `Walk.views`). */
+  land?: (number | null)[];
 }
 
 export interface WalkSong {
@@ -24,6 +26,8 @@ export interface WalkSong {
 export interface Walk {
   version: 1;
   id: string;
+  /** City shown with the route name (older files have none). */
+  city?: string;
   name: string;
   bpm: number;
   fov: number;
@@ -35,12 +39,29 @@ export interface Walk {
   route: [number, number][];
   spots: WalkSpot[];
   /**
-   * Where the player may stand: [lat, lon, all-around skyline] across the street's width.
-   * A null skyline is a wall (the point is inside a building).
+   * Where the player may stand: [lat, lon, all-around skyline, the land alone from 500 m out]
+   * across the street's width. A null skyline is a wall (the point is inside a building). Where
+   * the skyline rises above the land it is a building, drawn as one (older files have no land).
    */
-  views: [number, number, (number | null)[] | null][];
+  views: [number, number, (number | null)[] | null, ((number | null)[] | null)?][];
   landmarks: { name: string; lat: number; lon: number }[];
   songs: WalkSong[];
+}
+
+/** One walk on offer (public/walk/index.json, written by build_walk.py). */
+export interface WalkEntry {
+  id: string;
+  city: string;
+  name: string;
+  length_m: number;
+  stops: number;
+}
+
+export function parseWalkIndex(value: unknown): WalkEntry[] {
+  const v = value as { version?: number; walks?: unknown };
+  if (!v || v.version !== 1 || !Array.isArray(v.walks)) return [];
+  return v.walks.filter((w): w is WalkEntry => !!w && typeof w.id === "string" && /^[a-z0-9-]{1,64}$/.test(w.id)
+    && typeof w.city === "string" && typeof w.name === "string");
 }
 
 export function parseWalk(value: unknown): Walk | null {
@@ -131,11 +152,17 @@ export function lookRidge(look: (number | null)[], step: number, heading: number
   });
 }
 
-/** A place for the scene drawing anywhere on the street: the skyline in front, no distance layers. */
+/**
+ * A place for the scene drawing anywhere on the street: the skyline in front, and the land alone
+ * as its one layer so buildings (what rises above it) are drawn as buildings. Without land the
+ * skyline is its own layer: all of it is drawn as land.
+ */
 export function skylinePlace(look: (number | null)[], step: number, heading: number, fov: number,
-  at: { lat: number; lon: number; label?: string }): Place {
-  return { id: `view@${Math.round(heading)}`, lat: at.lat, lon: at.lon, label: at.label, heading, score: 0, layers: [],
-    ridge: lookRidge(look, step, heading, 128, fov).map((v) => (v === null ? null : Math.round(v * 100) / 100)) };
+  at: { lat: number; lon: number; label?: string }, land?: (number | null)[] | null): Place {
+  const round = (v: number | null) => (v === null ? null : Math.round(v * 100) / 100);
+  const ridge = lookRidge(look, step, heading, 128, fov).map(round);
+  const layers = [land ? lookRidge(land, step, heading, 128, fov).map(round) : ridge];
+  return { id: `view@${Math.round(heading)}`, lat: at.lat, lon: at.lon, label: at.label, heading, score: 0, layers, ridge };
 }
 
 /**
@@ -169,11 +196,18 @@ export function moveBy(lat: number, lon: number, bearing: number, meters: number
 }
 
 /** The view grid point nearest to (lat, lon), with its distance; null without a grid. */
-export function nearestView(walk: Walk, lat: number, lon: number): { index: number; distance: number; look: (number | null)[] | null } | null {
-  let best: { index: number; distance: number; look: (number | null)[] | null } | null = null;
-  walk.views.forEach(([vlat, vlon, look], index) => {
+export interface NearView {
+  index: number;
+  distance: number;
+  look: (number | null)[] | null;
+  land: (number | null)[] | null;
+}
+
+export function nearestView(walk: Walk, lat: number, lon: number): NearView | null {
+  let best: NearView | null = null;
+  walk.views.forEach(([vlat, vlon, look, land], index) => {
     const distance = distanceM({ lat, lon }, { lat: vlat, lon: vlon });
-    if (!best || distance < best.distance) best = { index, distance, look };
+    if (!best || distance < best.distance) best = { index, distance, look, land: land ?? null };
   });
   return best;
 }

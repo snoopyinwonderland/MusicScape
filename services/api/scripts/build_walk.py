@@ -41,6 +41,7 @@ from app.walk import corridor_points, pick_spots, repeat_share, route_points  # 
 # point is outside buildings). Landmarks name the stops; coordinates are approximate.
 ROUTES = {
     "gwanghwamun": {
+        "city": "서울",
         "name": "광화문에서 서울광장까지",
         "vertices": [
             (37.5755, 126.9769),  # in front of Gwanghwamun gate
@@ -57,6 +58,95 @@ ROUTES = {
             Landmark("이순신 장군상", 37.5710, 126.9769),
             Landmark("청계광장", 37.5690, 126.9780),
             Landmark("서울광장", 37.5657, 126.9779),
+        ],
+    },
+    # Other cities: buildings from OSM through Overpass (fetch_buildings.py --overpass), DEM from
+    # Copernicus. Vertices checked against those footprints like the Seoul route.
+    "london": {
+        "city": "런던",
+        "name": "트래펄가 광장에서 국회의사당까지",
+        "vertices": [
+            (51.50795, -0.12830),  # Trafalgar Square, by the fountains
+            (51.50725, -0.12760),  # Charing Cross
+            (51.50580, -0.12690),  # Whitehall
+            (51.50440, -0.12650),
+            (51.50270, -0.12610),  # the Cenotaph
+            (51.50110, -0.12590),  # Parliament Square corner
+            (51.50094, -0.12420),  # Bridge Street, under the clock tower
+            (51.50086, -0.12280),  # onto Westminster Bridge
+        ],
+        "landmarks": [
+            Landmark("트래펄가 광장", 51.5080, -0.1281),
+            Landmark("호스 가즈", 51.5047, -0.1272),
+            Landmark("다우닝가 입구", 51.5033, -0.1268),
+            Landmark("빅벤", 51.5007, -0.1246),
+            Landmark("웨스트민스터 다리", 51.5008, -0.1225),
+        ],
+    },
+    "paris": {
+        "city": "파리",
+        "name": "샹젤리제, 롱푸앵에서 개선문까지",
+        "vertices": [
+            (48.86920, 2.31010),  # Rond-Point des Champs-Élysées
+            (48.87050, 2.30560),
+            (48.87180, 2.30120),  # George V
+            (48.87290, 2.29720),  # where the avenue meets the Étoile
+        ],
+        "landmarks": [
+            Landmark("롱푸앵", 48.8692, 2.3101),
+            Landmark("조르주 생크", 48.8720, 2.3004),
+            Landmark("개선문", 48.8738, 2.2950),
+        ],
+    },
+    "shanghai": {
+        "city": "상하이",
+        "name": "와이탄 강변",
+        # WGS84 (OSM, Copernicus), not the offset coordinates of Chinese web maps: the promenade
+        # runs along the west bank, found where the DSM drops to the river's level.
+        "vertices": [
+            (31.24250, 121.48585),  # Huangpu Park end
+            (31.24050, 121.48555),
+            (31.23850, 121.48575),  # across from the Customs House
+            (31.23650, 121.48660),
+            (31.23450, 121.48895),
+            (31.23345, 121.48898),  # before the building at the promenade's south end
+        ],
+        "landmarks": [
+            Landmark("황푸 공원", 31.2427, 121.4860),
+            Landmark("난징둥루 끝", 31.2405, 121.4850),
+            Landmark("세관 시계탑", 31.2385, 121.4850),
+            Landmark("와이탄 남쪽", 31.2340, 121.4888),
+        ],
+    },
+    "newyork": {
+        "city": "뉴욕",
+        "name": "5번가, 센트럴파크에서 록펠러 센터까지",
+        "vertices": [
+            # Centred between the building fronts (a few meters west of a first guess).
+            (40.76385, -73.97332),  # 59th Street, Grand Army Plaza
+            (40.76015, -73.97603),
+            (40.75648, -73.97869),  # 47th Street
+        ],
+        "landmarks": [
+            Landmark("그랜드 아미 플라자", 40.7644, -73.9737),
+            Landmark("세인트 패트릭 대성당", 40.7585, -73.9760),
+            Landmark("록펠러 센터", 40.7587, -73.9787),
+        ],
+    },
+    "tokyo": {
+        "city": "도쿄",
+        "name": "긴자 주오도리",
+        "vertices": [
+            # Centred in the gap between the building fronts.
+            (35.67380, 139.76788),  # Ginza 1-chome
+            (35.67150, 139.76528),  # Ginza 4-chome crossing
+            (35.66900, 139.76268),
+            (35.66660, 139.76008),  # Ginza 8-chome
+        ],
+        "landmarks": [
+            Landmark("긴자 잇초메", 35.6740, 139.7676),
+            Landmark("긴자 욘초메 교차로", 35.6717, 139.7650),
+            Landmark("긴자 핫초메", 35.6668, 139.7598),
         ],
     },
 }
@@ -89,6 +179,38 @@ def route_panoramas(
     cache.parent.mkdir(parents=True, exist_ok=True)
     np.savez_compressed(cache, latlon=latlon, eye=eye, angles=out, inside=inside)
     return out, inside
+
+
+LAND_FROM_M = 500.0  # the DEM is a surface model: nearer than this it is mostly smeared buildings
+
+
+def land_panoramas(
+    provider: DemReferenceProvider, points: np.ndarray, eye: float, cache: Path
+) -> np.ndarray:
+    """360° terrain-only skylines from LAND_FROM_M out, so the street view can tell a building
+    (rising above the land) from the hills behind it and draw each its own way."""
+    latlon = np.round(points, 6)
+    if cache.exists():
+        saved = np.load(cache)
+        if saved["latlon"].shape == latlon.shape and np.allclose(saved["latlon"], latlon) and float(
+            saved["eye"]
+        ) == eye:
+            print(f"land from {cache}")
+            return np.asarray(saved["angles"])
+    bearings = np.arange(0, 360, PANORAMA_STEP)
+    out = np.full((len(points), bearings.size), np.nan)
+    t0 = time.time()
+    for i, (lat, lon) in enumerate(points):
+        meta = CaptureMeta(lat=float(lat), lon=float(lon), eye_height_m=eye)
+        limit = meta.distance_limit(provider.max_distance_m)
+        bands = provider.horizon_bands(meta, bearings, [LAND_FROM_M, limit])
+        if bands is not None and len(bands):
+            finite = np.where(np.isfinite(bands), bands, -np.inf).max(axis=0)
+            out[i] = np.where(np.isfinite(finite), finite, np.nan)
+    print(f"  {len(points)} land skylines, {time.time() - t0:.0f}s")
+    cache.parent.mkdir(parents=True, exist_ok=True)
+    np.savez_compressed(cache, latlon=latlon, eye=eye, angles=out)
+    return out
 
 
 def report_repeats(
@@ -200,6 +322,8 @@ def main() -> None:
         final[(p, h, j)] = score
         return True
 
+    land = land_panoramas(provider, points, args.eye_height,
+                          args.cache_dir / f"walk-{args.route}-land.npz")
     spots = []
     used: set[str] = set()
     look_idx = np.round(np.arange(0, 360, LOOK_STEP) / PANORAMA_STEP).astype(int)
@@ -209,7 +333,8 @@ def main() -> None:
         sid = f"{args.route}-{len(spots) + 1}"
         place = dict(place_at(p, h) or {}, id=sid, score=round(final[(p, h, j)], 3))
         spots.append({"id": sid, "at": round(float(at_m[p]), 1), "song": song.id,
-                      "bar": bar(song, jj, place), "look": rounded(pano[p][look_idx], 1)})
+                      "bar": bar(song, jj, place), "look": rounded(pano[p][look_idx], 1),
+                      "land": rounded(land[p][look_idx], 1)})
         used.add(song.id)
         print(f"{at_m[p]:5.0f} m {place['label']} {headings[h]:.0f}°: {song.ko} phrase {jj + 1} "
               f"{place['score']:.3f} (search {scores[p, h, j]:.3f}, "
@@ -221,19 +346,25 @@ def main() -> None:
     side, _, _ = corridor_points(route["vertices"], args.step_m, side_offsets)
     side_pano, side_inside = route_panoramas(
         provider, side, args.eye_height, args.cache_dir / f"walk-{args.route}-sides.npz")
+    side_land = land_panoramas(provider, side, args.eye_height,
+                               args.cache_dir / f"walk-{args.route}-sides-land.npz")
     grid = np.concatenate([points, side])
     grid_pano = np.concatenate([pano, side_pano])
+    grid_land = np.concatenate([land, side_land])
     blocked = np.concatenate([inside, side_inside]) | np.isnan(grid_pano).all(axis=1)
+    # [lat, lon, skyline, land-only skyline]; a wall has neither.
     views = [
         [round(float(lat), 6), round(float(lon), 6),
-         None if blocked[i] else rounded(grid_pano[i][look_idx], 1)]
+         None if blocked[i] else rounded(grid_pano[i][look_idx], 1),
+         None if blocked[i] else rounded(grid_land[i][look_idx], 1)]
         for i, (lat, lon) in enumerate(grid)
     ]
     print(f"{len(views)} views across the street, {int(blocked.sum())} walls")
 
     args.out.mkdir(parents=True, exist_ok=True)
     walk = {
-        "version": 1, "id": args.route, "name": route["name"], "bpm": args.bpm, "fov": args.fov,
+        "version": 1, "id": args.route, "city": route["city"], "name": route["name"],
+        "bpm": args.bpm, "fov": args.fov,
         "eye_height": args.eye_height, "floor": args.floor, "look_step": LOOK_STEP,
         "length_m": round(float(at_m[-1]), 1),
         "route": [[round(a, 6), round(b, 6)] for a, b in route["vertices"]],
@@ -246,6 +377,19 @@ def main() -> None:
     path = args.out / f"{args.route}.json"
     path.write_text(json.dumps(walk, ensure_ascii=False), encoding="utf-8")
     print(f"wrote {path}: {len(spots)} stops, {len(used)} songs")
+    write_index(args.out, {"id": args.route, "city": route["city"], "name": route["name"],
+                           "length_m": walk["length_m"], "stops": len(spots)})
+
+
+def write_index(out: Path, entry: dict) -> None:
+    """The walks the page offers: this route updated in place, the others kept, in ROUTES order."""
+    path = out / "index.json"
+    walks = json.loads(path.read_text(encoding="utf-8"))["walks"] if path.exists() else []
+    walks = [w for w in walks if w["id"] != entry["id"] and w["id"] in ROUTES] + [entry]
+    order = list(ROUTES)
+    walks.sort(key=lambda w: order.index(w["id"]))
+    path.write_text(json.dumps({"version": 1, "walks": walks}, ensure_ascii=False),
+                    encoding="utf-8")
 
 
 if __name__ == "__main__":
