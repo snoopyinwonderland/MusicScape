@@ -20,13 +20,14 @@ const PUPPET = `<svg class="walker-puppet" viewBox="0 0 100 120" aria-hidden="tr
     <ellipse class="pp-foot pp-foot-r" cx="67" cy="113" rx="10" ry="5.5"/>
     <ellipse class="pp-arm pp-arm-l" cx="20" cy="86" rx="7" ry="10"/>
     <ellipse class="pp-arm pp-arm-r" cx="80" cy="86" rx="7" ry="10"/>
-    <path class="pp-body" d="M50 62 C70 62 82 78 82 94 C82 108 68 115 50 115 C32 115 18 108 18 94 C18 78 30 62 50 62 Z"/>
-    <path class="pp-ear" d="M32 42 Q27 22 37 19 Q46 23 45 36 Z"/>
-    <path class="pp-ear" d="M68 42 Q73 22 63 19 Q54 23 55 36 Z"/>
-    <path class="pp-ear-tuft" d="M33 23 Q35 14 39 20 M67 23 Q65 14 61 20"/>
-    <ellipse class="pp-head" cx="50" cy="51" rx="23" ry="20"/>
-    <path class="pp-scarf" d="M28 66 Q50 79 72 66 L72 73 Q50 86 28 73 Z"/>
-    <path class="pp-scarf pp-scarf-end" d="M35 74 L28 87 L38 85 Z"/>
+    <path class="pp-body" d="M50 60 C70 60 84 76 84 94 C84 108 70 115 50 115 C30 115 16 108 16 94 C16 76 30 60 50 60 Z"/>
+    <path class="pp-ear" d="M31 45 Q27 23 36 15 Q45 22 46 34 Z"/>
+    <path class="pp-ear" d="M69 45 Q73 23 64 15 Q55 22 54 34 Z"/>
+    <path class="pp-ear-tuft" d="M35 17 Q36 12 39 14 M65 17 Q64 12 61 14"/>
+    <!-- Like the illustration: a narrow crown widening into full cheeks, straight into the body. -->
+    <path class="pp-head" d="M50 29 C62 29 70 37 72 47 C76 53 79 60 77 66 C73 72 62 75 50 75 C38 75 27 72 23 66 C21 60 24 53 28 47 C30 37 38 29 50 29 Z"/>
+    <path class="pp-scarf" d="M25 68 Q50 81 75 68 L76 75 Q50 89 24 75 Z"/>
+    <path class="pp-scarf pp-scarf-end" d="M33 76 L26 89 L36 87 Z"/>
     <g class="pp-tail">
       <path class="pp-tail-fur" d="M46 114 C64 117 82 110 88 94 C94 78 88 66 88 54 C88 42 94 34 98 32 C90 20 70 24 66 40 C63 52 68 64 64 76 C60 90 54 104 46 114 Z"/>
       <path class="pp-tail-light" d="M54 108 C66 108 78 102 82 90 C86 78 81 66 81 55 C81 45 85 37 90 33 C80 32 72 38 71 48 C70 60 74 70 70 82 C67 94 62 102 54 108 Z"/>
