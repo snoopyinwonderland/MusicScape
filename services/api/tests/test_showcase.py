@@ -5,12 +5,16 @@ from app.pipeline.features import resample, znorm
 from app.showcase import (
     Landmark,
     TimedPhrase,
+    _Steps,
     compass,
     describe_place,
+    final_fit,
     final_score,
     melody_scorer,
     pick_finds,
     pick_scenes,
+    skip_allowance,
+    stray_notes,
     terrain_share,
     timed_curve,
 )
@@ -69,6 +73,33 @@ def test_step_score_counts_repeated_notes_against_a_moving_ridge():
     scores = melody_scorer([up_down, repeats])(ridge, 3)
     assert scores[0] > 0.8
     assert scores[1] < 0.6  # half its steps hold a note while the ridge moves
+
+
+def test_a_note_against_the_ridge_on_both_sides_sits_out():
+    x = np.linspace(0, 1, 64)
+    ridge = znorm(-np.cos(2 * np.pi * 2 * (x - 1 / 16)))  # peaks under notes 2 and 6
+    up_down = TimedPhrase(np.array([60, 62, 64, 62, 60, 62, 64, 62.0]), np.arange(8.0), np.ones(8))
+    # Note 6 dips where the ridge peaks: wrong on both sides, while 62 → 62 around it is as level
+    # as the ridge across the peak.
+    dip = TimedPhrase(np.array([60, 62, 64, 62, 60, 62, 58, 62.0]), np.arange(8.0), np.ones(8))
+    assert stray_notes(up_down, ridge) == []
+    assert stray_notes(dip, ridge) == [6]
+    # Its two wrong steps count as one right one: 6 of 7 steps, not 5 of 7 and not 6 of 6.
+    steps = _Steps.of([dip]).fit(ridge, 0.12)[0][0]
+    assert steps == 6 / 7
+    # Fewer than eight notes: nothing may sit out.
+    short = TimedPhrase(dip.pitches[:7], dip.onsets[:7], dip.durations[:7])
+    assert stray_notes(short, ridge) == []
+    # At most two a phrase, never two side by side.
+    assert skip_allowance(8) == 1 and skip_allowance(16) == 2 and skip_allowance(40) == 2
+    zigzag = TimedPhrase(np.array([60, 67] * 12, dtype=float), np.arange(24.0), np.ones(24))
+    level = np.zeros(64)
+    skipped = stray_notes(zigzag, level)
+    assert len(skipped) == 2 and skipped[1] - skipped[0] > 1
+    # The published scene keeps the choice with its score.
+    degrees = 10 - np.cos(2 * np.pi * 2 * (np.linspace(0, 1, 128) - 1 / 16))
+    fit = final_fit(dip, degrees, min_span=0.05, min_turns=1)
+    assert fit is not None and fit[1] == [6]
 
 
 def test_terrain_share_spots_a_wall_in_front_of_the_mountains():

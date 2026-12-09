@@ -25,14 +25,82 @@
 .walk-progress { position: absolute; left: 0; right: 0; top: 0; height: 4px; background: #0004; z-index: 2; }
 .walk-progress span { display: block; height: 100%; background: #b8372b; transition: width .1s linear; }
 
-/* The walker: the squirrel from the trail friends, bobbing while walking, ears up at a stop. */
-.walker { position: relative; width: 68px; height: 72px; pointer-events: none; }
-.walker-art { position: absolute; inset: 0; background-size: 200% 100%; background-position: 100% 0; background-repeat: no-repeat;
-  filter: drop-shadow(0 4px 5px #0006); transform-origin: 50% 100%; }
-.walker.walking .walker-art { animation: walker-step .42s ease-in-out infinite alternate; }
+/* The walker. Moving: the squirrel from behind (the camera follows it), a puppet whose paws step,
+   arms swing, tail sways and body bobs, one stride per --cycle (set per gait). Standing: it turns
+   round to face the player (the trail friends illustration), ears up near a sound. */
+.walker { --cycle: .38s; position: relative; width: 68px; height: 78px; pointer-events: none; }
+.walker-art, .walker-puppet { position: absolute; left: 0; right: 0; bottom: 0; height: 72px; width: 100%; }
+.walker-art { background-size: 200% 100%; background-position: 100% 0; background-repeat: no-repeat;
+  filter: drop-shadow(0 4px 5px #0006); transform-origin: 50% 100%; transition: opacity .2s .45s; }
+.walker-puppet { overflow: visible; opacity: 0; transition: opacity .2s .45s; transform-origin: 50% 100%;
+  filter: drop-shadow(0 3px 3px #0005); }
+.walker.moving .walker-art { opacity: 0; transition-delay: 0s; }
+.walker.moving .walker-puppet { opacity: 1; transition-delay: 0s; }
 .walker.listening .walker-art { animation: walker-ears 1s ease-out 1; }
-@keyframes walker-step { from { transform: translateY(0) rotate(-4deg); } to { transform: translateY(-5px) rotate(4deg); } }
 @keyframes walker-ears { 20% { transform: translateY(-10px) scale(1.06); } 45% { transform: translateY(0) scale(1); } }
+
+/* A puff of dust behind each paw as it pushes off. */
+.walker-dust { position: absolute; bottom: 0; width: 10px; height: 6px; border-radius: 50%; background: #d8cbb2; opacity: 0; }
+.walker-dust-l { left: 22px; }
+.walker-dust-r { right: 22px; }
+.walker.moving .walker-dust { animation: pp-dust var(--cycle) ease-out infinite; }
+.walker.moving .walker-dust-r { animation-delay: calc(var(--cycle) / -2); }
+.walker.gait-back .walker-dust, .walker.gait-turn-left .walker-dust, .walker.gait-turn-right .walker-dust { animation: none; }
+@keyframes pp-dust { 0% { opacity: .8; transform: translateY(0) scale(.6); } 60%, 100% { opacity: 0; transform: translateY(4px) scale(1.8); } }
+.walker-shadow { position: absolute; left: 50%; bottom: -3px; width: 44px; height: 10px; margin-left: -22px; border-radius: 50%;
+  background: radial-gradient(#0007, #0000 70%); }
+.walker.moving .walker-shadow { animation: pp-shadow calc(var(--cycle) / 2) ease-in-out infinite; }
+@keyframes pp-shadow { 50% { transform: scale(.8); opacity: .7; } }
+
+.pp-body, .pp-head { fill: #b8743f; stroke: #6e3f22; stroke-width: 1.5; }
+.pp-head { fill: #bf7c47; }
+.pp-ear { fill: #9a5a31; stroke: #6e3f22; stroke-width: 1.5; stroke-linejoin: round; }
+.pp-arm, .pp-foot { fill: #8f5430; stroke: #6e3f22; stroke-width: 1.5; }
+.pp-scarf { fill: #e2b13c; stroke: #9c7420; stroke-width: 1; }
+.pp-tail-fur { fill: #a4623a; stroke: #6e3f22; stroke-width: 1.5; }
+.pp-tail-light { fill: #c98d5a; opacity: .7; }
+.pp-all, .pp-tail, .pp-arm, .pp-foot, .pp-scarf-end { transform-box: view-box; }
+.pp-all { transform-origin: 50px 118px; }
+.pp-tail { transform-origin: 52px 108px; }
+.pp-arm-l { transform-origin: 30px 75px; }
+.pp-arm-r { transform-origin: 70px 75px; }
+.pp-foot-l { transform-origin: 39px 116px; }
+.pp-foot-r { transform-origin: 61px 116px; }
+.pp-scarf-end { transform-origin: 36px 71px; }
+
+/* One stride: the body rises over each paw (twice), paws lift in turn, arms swing against them,
+   the tail follows a little late, and the whole body waddles once. */
+.walker.moving .walker-puppet { animation: pp-waddle var(--cycle) ease-in-out infinite; }
+.walker.moving .pp-all { animation: pp-bob calc(var(--cycle) / 2) ease-in-out infinite; }
+.walker.moving .pp-foot-l { animation: pp-step var(--cycle) ease-in-out infinite; }
+.walker.moving .pp-foot-r { animation: pp-step var(--cycle) ease-in-out infinite; animation-delay: calc(var(--cycle) / -2); }
+.walker.moving .pp-arm-l { animation: pp-arm var(--cycle) ease-in-out infinite; }
+.walker.moving .pp-arm-r { animation: pp-arm var(--cycle) ease-in-out infinite reverse; }
+.walker.moving .pp-tail { animation: pp-tail var(--cycle) ease-in-out infinite; animation-delay: calc(var(--cycle) * -.8); }
+.walker.moving .pp-scarf-end { animation: pp-flap calc(var(--cycle) / 2) ease-in-out infinite; }
+@keyframes pp-waddle { 0%, 100% { rotate: -3deg; } 50% { rotate: 3deg; } }
+@keyframes pp-bob { 0%, 100% { transform: translateY(0) scale(1.03, .96); } 50% { transform: translateY(-5px) scale(.98, 1.03); } }
+@keyframes pp-step { 0% { transform: translateY(0); } 25% { transform: translateY(-7px) scaleY(.85); } 50%, 100% { transform: translateY(0); } }
+@keyframes pp-arm { 0%, 100% { rotate: 16deg; } 50% { rotate: -16deg; } }
+@keyframes pp-tail { 0%, 100% { rotate: -6deg; } 50% { rotate: 7deg; } }
+@keyframes pp-flap { 50% { rotate: 18deg; } }
+
+/* Running (the automatic walk): higher bounce, tail streaming. Stepping back: slow and careful.
+   Turning on the spot: short shuffling steps, leaning into the turn. */
+.walker.gait-run .pp-all { animation-name: pp-bob-run; }
+.walker.gait-run .pp-tail { animation-name: pp-tail-run; }
+@keyframes pp-bob-run { 0%, 100% { transform: translateY(0) scale(1.05, .93); } 50% { transform: translateY(-10px) scale(.96, 1.05); } }
+@keyframes pp-tail-run { 0%, 100% { rotate: -12deg; } 50% { rotate: 4deg; } }
+.walker.gait-back .pp-all { animation-name: pp-bob-back; }
+@keyframes pp-bob-back { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-2px); } }
+.walker.gait-turn-left .walker-puppet, .walker.gait-turn-right .walker-puppet { animation: none; }
+.walker.gait-turn-left .walker-puppet { rotate: -9deg; }
+.walker.gait-turn-right .walker-puppet { rotate: 9deg; }
+.walker.gait-turn-left .pp-all, .walker.gait-turn-right .pp-all { animation-name: pp-bob-back; }
+
+@media (prefers-reduced-motion: reduce) {
+  .walker *, .walker .walker-puppet { animation: none !important; }
+}
 .walker-say { position: absolute; bottom: 100%; left: 50%; transform: translateX(-50%); margin-bottom: 6px; width: max-content; max-width: 220px;
   padding: 6px 10px; border-radius: 12px; background: #fff8e9; color: #2a2620; font: 600 13px/1.35 system-ui, sans-serif;
   box-shadow: 0 3px 10px #0005; text-align: center; }

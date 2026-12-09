@@ -4,6 +4,7 @@ import {
   barExcerpt, barKey, barNoteAt, compassName, nextViewpoint, parseShowcase, parseSongFinds, phraseName, searchSongs, songFromUrl, songUrl, turnAround,
 } from "../src/lib/showcase.ts";
 import { angleMapper, ridgeSlots } from "../src/lib/inkScene.ts";
+import { barEvents } from "../src/lib/expedition.ts";
 import { excerptToMei } from "../src/lib/mei.ts";
 
 const scene = (id, viewpoint) => ({ id, viewpoint, song: id, bar: { index: 0, start: 0, length: 1, notes: [], required: true, places: [] } });
@@ -56,6 +57,22 @@ test("tape over the ridge: higher notes sit higher, centred on the ridge", () =>
   const mean = slots.reduce((a, s) => a + centre(s), 0) / 3;
   const ridgeMean = [1 / 8, 1 / 2, 7 / 8].reduce((a, c) => a + y(c * 4 <= 2 ? c * 4 : 4 - c * 4), 0) / 3;
   assert.ok(Math.abs(mean - ridgeMean) < 0.5);
+});
+
+test("a stray note stays on the tape and staff but sits out", () => {
+  const rect = { x: 0, y: 0, w: 400, h: 200 };
+  const ridge = [0, 1, 2, 1, 0];
+  const y = angleMapper(ridge, rect);
+  const bar = { index: 0, start: 0, length: 3, required: true, places: [], skip: [1],
+    notes: [[60, 0, 1], [67, 1, 2], [60, 3, 1]] };
+  const slots = ridgeSlots(bar, rect, ridge, y, 1.5 / 4);
+  assert.deepEqual(slots.map((s) => s.skipped), [false, true, false]);
+  assert.deepEqual(slots.map((s) => s.active), [false, false, false]); // its time is a rest
+  assert.equal(barNoteAt(bar, 1.5 / 4), null);
+  assert.equal(barNoteAt(bar, 0.1), 0);
+  // Played: the other notes at their own times, so the rest falls where it was.
+  assert.deepEqual(barEvents(bar).map((e) => [e.midi, e.start]), [[60, 0], [60, 3]]);
+  assert.equal(barEvents({ ...bar, skip: undefined }).length, 3);
 });
 
 test("files are checked before use", () => {

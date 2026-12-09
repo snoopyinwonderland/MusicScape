@@ -178,6 +178,9 @@ export function nearestView(walk: Walk, lat: number, lon: number): { index: numb
   return best;
 }
 
+/** How the walker moves this moment; the puppet's pace and pose follow it. */
+export type Gait = "idle" | "walk" | "run" | "back" | "turn-left" | "turn-right";
+
 /** Grid points are ~15 m apart along and 12 m across: farther than this from all of them is off the street. */
 export const REACH_M = 10;
 

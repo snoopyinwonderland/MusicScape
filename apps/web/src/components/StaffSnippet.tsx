@@ -27,7 +27,11 @@ interface Props {
   legend?: boolean;
   /** Accessible name (default: the matched passage's measures and notes). */
   label?: string;
+  /** Excerpt note indices shown but not played: ringed with a dotted line. */
+  skipped?: number[];
 }
+
+const SVG_NS = "http://www.w3.org/2000/svg";
 
 interface Overlay {
   width: number;
@@ -41,7 +45,7 @@ interface Overlay {
 const COLORS = { matched: "#6d28d9", context: "#a1a1aa", active: "#e11d48" };
 
 /** The measures around a match, real rhythm, matched notes coloured. Engraved by Verovio. */
-export function StaffSnippet({ excerpt, keyGuess, activeNote, terrain, showTerrain = false, playIndex = null, legend = true, label }: Props) {
+export function StaffSnippet({ excerpt, keyGuess, activeNote, terrain, showTerrain = false, playIndex = null, legend = true, label, skipped }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const [svg, setSvg] = useState("");
   const [error, setError] = useState("");
@@ -90,13 +94,45 @@ export function StaffSnippet({ excerpt, keyGuess, activeNote, terrain, showTerra
       if (!el) continue;
       const color =
         index === activeNote ? COLORS.active : excerpt.notes[index]?.matched ? COLORS.matched : COLORS.context;
-      // The note group holds head, stem, accidental, dots; colour them all.
+      // The note group holds head, stem, accidental, dots; colour them all (not the ring).
       for (const part of [el, ...el.querySelectorAll<SVGElement>("*")]) {
+        if (part.classList.contains("skip-ring")) continue;
         part.style.fill = color;
         part.style.stroke = color;
       }
     }
   }, [svg, noteIds, activeNote, excerpt]);
+
+  // A dotted ring round each note that sits out, sized to its head in the engraving's own units.
+  useEffect(() => {
+    const root = host.current;
+    if (!root || !svg) return;
+    root.querySelectorAll(".skip-ring").forEach((ring) => ring.remove());
+    const rest = new Set(skipped ?? []);
+    if (!rest.size) return;
+    const ringed = new Set<number>();
+    for (const [id, index] of noteIds) {
+      if (!rest.has(index) || ringed.has(index)) continue;
+      const el = root.querySelector<SVGGElement>(`[id="${id}"]`);
+      const head = el?.querySelector<SVGGraphicsElement>(".notehead");
+      if (!el || !head) continue;
+      const box = head.getBBox();
+      if (!box.width) continue;
+      const ring = document.createElementNS(SVG_NS, "ellipse");
+      ring.setAttribute("class", "skip-ring");
+      ring.setAttribute("cx", String(box.x + box.width / 2));
+      ring.setAttribute("cy", String(box.y + box.height / 2));
+      ring.setAttribute("rx", String(box.width * 1.05));
+      ring.setAttribute("ry", String(box.height * 1.25));
+      ring.setAttribute("fill", "none");
+      ring.setAttribute("stroke", "#52525b");
+      ring.setAttribute("stroke-width", String(box.height * 0.12));
+      ring.setAttribute("stroke-dasharray", `${box.height * 0.25} ${box.height * 0.2}`);
+      // Inside the head's own group, so the box and the ring share one coordinate system.
+      (head.tagName === "g" ? head : head.parentNode)?.appendChild(ring);
+      ringed.add(index);
+    }
+  }, [svg, noteIds, skipped]);
 
   // Measure the engraved noteheads of the matched notes and lay the skyline along them.
   useLayoutEffect(() => {

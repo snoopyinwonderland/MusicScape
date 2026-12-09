@@ -28,6 +28,11 @@ export interface Bar {
    * in a row are the whole song. Played and drawn in the ending; not part of the collected phrase.
    */
   tail?: [number, number, number][];
+  /**
+   * Indices into `notes` that go against the place's ridge on both sides (stray notes). They stay
+   * on the staff and the tape in a dotted ring but are not played: their time is a rest.
+   */
+  skip?: number[];
   /** A bridge bar (no place passed the floor) is played but not collected. */
   required: boolean;
   places: Place[];
@@ -123,9 +128,10 @@ export function barBeats(bar: Bar): number {
 
 export function barEvents(bar: Bar, offset = 0): NoteEvent[] {
   const beats = barBeats(bar) || 1;
-  return bar.notes.map(([midi, onset, duration]) => ({
+  const skip = new Set(bar.skip ?? []);
+  return bar.notes.flatMap(([midi, onset, duration], k) => skip.has(k) ? [] : [{
     midi, start: offset + onset, duration, x: (onset + duration / 2) / beats,
-  }));
+  }]);
 }
 
 /** A bar as the ending plays it: its phrase followed by its tail. */

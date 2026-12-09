@@ -69,9 +69,11 @@
   수묵화 엔딩(거리별 능선 `compute_horizon_bands`, 아바타, 하늘의 뮤직박스 종이 띠, 전체 파노라마와 크레디트). 진행은 브라우저에만.
   프레이즈 사이·뒤에 남는 음은 앞 마디의 `tail`로 연주해 엔딩이 곡 전체를 들려준다(`played_spans`).
 - [x] 메인 화면 시제품(GAME_DESIGN 13장): 들어오자마자 들리는 명소 풍경, 곡 → 숨은 장소("이 노래는 어디에", `?song=`).
-  `app/showcase.py`, `scripts/build_showcase.py` → `public/showcase/`(퍼블릭 도메인 35곡 중 27곡, 서울 일대,
+  `app/showcase.py`, `scripts/build_showcase.py` → `public/showcase/`(퍼블릭 도메인 35곡 중 29곡, 서울 일대,
   시간 축 모양·굴곡·한 음씩 방향 중 가장 낮은 점수 80점 이상을 공개할 능선으로 다시 채점, 테이프를 능선 위에 겹쳐 비교,
   그림 아래 오선 악보).
+- [x] 쉬어 가는 음(GAME_DESIGN 13장): 능선과 양쪽으로 어긋나는 음을 점선으로 두고 연주하지 않음
+  (8음마다 하나, 최대 2개, `stray_notes`). 92소절 중 28소절에 34음.
 - [x] 도시 걷기 시제품(GAME_DESIGN 14장): `app/walk.py`, `scripts/build_walk.py` → `public/walk/gwanghwamun.json`
   (광화문 → 세종대로 → 청계광장 → 서울광장 1.1km, 15m 간격 76지점, 건물 포함 360° 윤곽, 2° 방향, 소리 나는 곳 7곳
   80~87점, 6곡). 웹 `/walk`: 기울인 지도(3D 건물)에서 다람쥐가 걷다 멈춰 돌아보고, 지붕선 장면·테이프·오선 악보,

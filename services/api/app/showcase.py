@@ -75,6 +75,9 @@ def timed_curve(
 
 
 FLAT_STEP = 0.12  # ridge change (z units of the 64-point query) below which a step counts as level
+# Stray notes (`stray_notes`): one may sit out per this many notes, at most MAX_SKIPS a phrase.
+NOTES_PER_SKIP = 8
+MAX_SKIPS = 2
 
 
 @dataclass(frozen=True)
@@ -82,6 +85,73 @@ class TimedPhrase:
     pitches: np.ndarray
     onsets: np.ndarray  # from 0, rests closed up
     durations: np.ndarray
+
+
+def skip_allowance(notes: int) -> int:
+    return min(MAX_SKIPS, notes // NOTES_PER_SKIP)
+
+
+@dataclass(frozen=True)
+class _Steps:
+    """Note-by-note directions of phrases, padded to the longest (rows = phrases)."""
+
+    centers: np.ndarray  # note centers in time, 0..1
+    moves: np.ndarray  # sign of each note change
+    used: np.ndarray
+    leaps: np.ndarray  # sign from note k to k+2, as if note k+1 sat out
+    leap_used: np.ndarray
+    allow: np.ndarray  # stray notes each phrase may leave out
+
+    @staticmethod
+    def of(phrases: list[TimedPhrase]) -> "_Steps":
+        longest = max(len(p.pitches) for p in phrases)
+        rows = len(phrases)
+        centers = np.zeros((rows, longest))
+        moves = np.zeros((rows, max(longest - 1, 0)))
+        leaps = np.zeros((rows, max(longest - 2, 0)))
+        allow = np.zeros(rows, dtype=int)
+        used = np.zeros_like(moves, dtype=bool)
+        leap_used = np.zeros_like(leaps, dtype=bool)
+        for i, p in enumerate(phrases):
+            onsets = np.asarray(p.onsets, dtype=np.float64)
+            durations = np.asarray(p.durations, dtype=np.float64)
+            pitches = np.asarray(p.pitches, dtype=np.float64)
+            n = len(onsets)
+            centers[i, :n] = (onsets + durations / 2) / float(np.max(onsets + durations))
+            moves[i, : n - 1] = np.sign(np.diff(pitches))
+            used[i, : n - 1] = True
+            if n >= 3:
+                leaps[i, : n - 2] = np.sign(pitches[2:] - pitches[:-2])
+                leap_used[i, : n - 2] = True
+            allow[i] = skip_allowance(n)
+        return _Steps(centers, moves, used, leaps, leap_used, allow)
+
+    def fit(self, q: np.ndarray, flat_step: float) -> tuple[np.ndarray, np.ndarray]:
+        """(step score per phrase, stray mask: column j = note j + 1 sits out) for one query."""
+        grid = np.linspace(0, 1, q.size)
+        ridge = np.interp(self.centers, grid, q)
+
+        def directions(change: np.ndarray) -> np.ndarray:
+            return np.where(np.abs(change) < flat_step, 0.0, np.sign(change))
+
+        agree = (directions(np.diff(ridge, axis=1)) == self.moves) & self.used
+        leap_ok = directions(ridge[:, 2:] - ridge[:, :-2]) == self.leaps
+        # A stray note: the ridge goes against it on both sides, and the line from the note
+        # before to the note after goes the ridge's way. Taken left to right, never two in a row
+        # (they would share a step), up to the phrase's allowance.
+        candidates = self.leap_used & leap_ok & ~agree[:, :-1] & ~agree[:, 1:]
+        stray = np.zeros_like(candidates)
+        taken = np.zeros(candidates.shape[0], dtype=int)
+        for j in range(candidates.shape[1]):
+            ok = candidates[:, j] & (taken < self.allow)
+            if j > 0:
+                ok &= ~stray[:, j - 1]
+            stray[:, j] = ok
+            taken += ok
+        # Leaving a note out turns its two wrong steps into one right step; the count of steps
+        # stays the phrase's own, so a skipped note still costs a step.
+        counts = np.maximum(self.used.sum(axis=1), 1)
+        return (agree.sum(axis=1) + stray.sum(axis=1)) / counts, stray
 
 
 def melody_scorer(phrases: list[TimedPhrase], flat_step: float = FLAT_STEP) -> Scorer:
@@ -92,34 +162,29 @@ def melody_scorer(phrases: list[TimedPhrase], flat_step: float = FLAT_STEP) -> S
       otherwise matches any falling phrase);
     - steps: share of note changes where the ridge goes the same way between the two notes'
       centers — up, down, or level for a repeated note. Mountains rarely hold still, many melodies
-      repeat notes; this is the score that notices.
+      repeat notes; this is the score that notices. A stray note or two may sit out
+      (`stray_notes`): a tune is still recognized with one note off.
     """
     shape = curve_scorer(
         [timed_curve(p.pitches, p.onsets, p.durations) for p in phrases], detail=True
     )
-    longest = max(len(p.pitches) for p in phrases)
-    centers = np.zeros((len(phrases), longest))
-    moves = np.zeros((len(phrases), longest - 1))
-    used = np.zeros_like(moves, dtype=bool)
-    for i, p in enumerate(phrases):
-        onsets = np.asarray(p.onsets, dtype=np.float64)
-        durations = np.asarray(p.durations, dtype=np.float64)
-        n = len(onsets)
-        centers[i, :n] = (onsets + durations / 2) / float(np.max(onsets + durations))
-        moves[i, : n - 1] = np.sign(np.diff(np.asarray(p.pitches, dtype=np.float64)))
-        used[i, : n - 1] = True
-    grid = np.linspace(0, 1, QUERY_LENGTH)
-    counts = used.sum(axis=1)
+    steps = _Steps.of(phrases)
 
     def score(query: np.ndarray, turns: int) -> np.ndarray:
         q = znorm(resample(np.asarray(query, dtype=np.float64), QUERY_LENGTH))
-        ridge = np.interp(centers, grid, q)
-        change = np.diff(ridge, axis=1)
-        ridge_moves = np.where(np.abs(change) < flat_step, 0.0, np.sign(change))
-        steps = ((ridge_moves == moves) & used).sum(axis=1) / np.maximum(counts, 1)
-        return np.minimum(shape(query, turns), steps)
+        return np.minimum(shape(query, turns), steps.fit(q, flat_step)[0])
 
     return score
+
+
+def stray_notes(phrase: TimedPhrase, query: np.ndarray, flat_step: float = FLAT_STEP) -> list[int]:
+    """Notes of the phrase that go against the ridge on both sides: shown, not played.
+
+    The same choice `melody_scorer` makes, so what is skipped on screen is what was scored.
+    """
+    q = znorm(resample(np.asarray(query, dtype=np.float64), QUERY_LENGTH))
+    _, stray = _Steps.of([phrase]).fit(q, flat_step)
+    return [int(j) + 1 for j in np.flatnonzero(stray[0])]
 
 
 def final_score(
@@ -132,11 +197,21 @@ def final_score(
     the published scene differs slightly, and the step score moves in whole note changes, so a
     borderline candidate can fall below the floor. What is shown is scored again with this.
     """
+    fit = final_fit(phrase, ridge, min_span, min_turns, flat_step)
+    return None if fit is None else fit[0]
+
+
+def final_fit(
+    phrase: TimedPhrase, ridge: np.ndarray, min_span: float, min_turns: int,
+    flat_step: float = FLAT_STEP,
+) -> tuple[float, list[int]] | None:
+    """`final_score` and the phrase's stray notes on that ridge, None if unmatchable."""
     window = np.asarray(ridge, dtype=np.float64)
     valid = eligible_query(interpolate_nans(window), coverage(window), min_span, min_turns, [])
     if not valid:
         return None
-    return float(melody_scorer([phrase], flat_step)(*valid)[0])
+    score = float(melody_scorer([phrase], flat_step)(*valid)[0])
+    return score, stray_notes(phrase, valid[0], flat_step)
 
 
 def terrain_share(ridge: np.ndarray, layers: np.ndarray, tolerance_deg: float = 1.0) -> float:

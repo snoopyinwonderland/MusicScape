@@ -36,7 +36,25 @@ export function stripBox(rect: Rect): Rect {
 }
 
 /** A punched hole: x = onset, width = note value, height on the strip = pitch. */
-export interface Slot { x: number; y: number; w: number; h: number; active: boolean }
+/** A note on the tape. `skipped`: a stray note that goes against the ridge, shown unpunched, not played. */
+export interface Slot { x: number; y: number; w: number; h: number; active: boolean; skipped: boolean }
+
+/** Notes of a bar that sit out (go against the ridge on both sides). */
+export function skippedNotes(bar: Bar): Set<number> {
+  return new Set(bar.skip ?? []);
+}
+
+/** A stray note: an unpunched dotted outline where the hole would be. */
+function drawSkipped(ctx: CanvasRenderingContext2D, s: Slot) {
+  ctx.save();
+  ctx.strokeStyle = ink(0.6);
+  ctx.lineWidth = 1;
+  ctx.setLineDash([2, 2]);
+  ctx.beginPath();
+  ctx.roundRect(s.x - 1, s.y - 1, s.w + 2, s.h + 2, (s.h + 2) / 2);
+  ctx.stroke();
+  ctx.restore();
+}
 
 export function noteSlots(bar: Bar, rect: Rect, range: [number, number], playhead: number | null): Slot[] {
   const beats = barBeats(bar) || 1;
@@ -46,15 +64,18 @@ export function noteSlots(bar: Bar, rect: Rect, range: [number, number], playhea
   const h = Math.max(2.5, strip.h * 0.12);
   const span = rect.w * (1 - 2 * MARGIN);
   const gap = Math.min(span * 0.006, 3);
-  return bar.notes.map(([midi, onset, duration]) => {
+  const skip = skippedNotes(bar);
+  return bar.notes.map(([midi, onset, duration], k) => {
     const level = Math.min(1, Math.max(0, (midi - range[0]) / rows));
-    const active = playhead !== null && playhead >= onset / beats && playhead < (onset + duration) / beats;
+    const skipped = skip.has(k);
+    const active = !skipped && playhead !== null && playhead >= onset / beats && playhead < (onset + duration) / beats;
     return {
       x: rect.x + rect.w * MARGIN + (span * onset) / beats + gap / 2,
       y: strip.y + strip.h - pad - level * (strip.h - 2 * pad) - h / 2,
       w: Math.max(h, (span * duration) / beats - gap),
       h,
       active,
+      skipped,
     };
   });
 }
@@ -93,15 +114,18 @@ export function ridgeSlots(bar: Bar, rect: Rect, ridge: (number | null)[], y: (a
   const pSpread = spread(pitches);
   const h = Math.max(3, rect.h * 0.03);
   const gap = Math.min(rect.w * 0.004, 2);
-  return bar.notes.map(([midi, onset, duration]) => {
+  const skip = skippedNotes(bar);
+  return bar.notes.map(([midi, onset, duration], k) => {
     const z = pSpread > 0 ? (midi - pMean) / pSpread : 0;
-    const active = playhead !== null && playhead >= onset / beats && playhead < (onset + duration) / beats;
+    const skipped = skip.has(k);
+    const active = !skipped && playhead !== null && playhead >= onset / beats && playhead < (onset + duration) / beats;
     return {
       x: rect.x + (rect.w * onset) / beats + gap / 2,
       y: yMean - z * ySpread - h / 2,
       w: Math.max(h, (rect.w * duration) / beats - gap),
       h,
       active,
+      skipped,
     };
   });
 }
@@ -112,8 +136,9 @@ function drawRidgeTape(ctx: CanvasRenderingContext2D, slots: Slot[]) {
   ctx.strokeStyle = "rgba(184,55,43,0.45)";
   ctx.lineWidth = 1.2;
   ctx.setLineDash([3, 3]);
+  // The thread runs through the notes that play, past the ones that sit out.
   ctx.beginPath();
-  slots.forEach((s, k) => {
+  slots.filter((s) => !s.skipped).forEach((s, k) => {
     const cx = s.x + s.w / 2;
     const cy = s.y + s.h / 2;
     if (k === 0) ctx.moveTo(cx, cy); else ctx.lineTo(cx, cy);
@@ -121,6 +146,7 @@ function drawRidgeTape(ctx: CanvasRenderingContext2D, slots: Slot[]) {
   ctx.stroke();
   ctx.setLineDash([]);
   for (const s of slots) {
+    if (s.skipped) { drawSkipped(ctx, s); continue; }
     const rim = Math.max(1.5, s.h * 0.45);
     ctx.fillStyle = "rgba(248,243,231,0.92)";
     ctx.beginPath();
@@ -168,6 +194,7 @@ export function drawStrip(ctx: CanvasRenderingContext2D, rect: Rect, slots: Slot
   ctx.moveTo(s.x + s.w - 0.5, s.y + s.h * 0.14); ctx.lineTo(s.x + s.w - 0.5, s.y + s.h * 0.86);
   ctx.stroke();
   for (const slot of slots) {
+    if (slot.skipped) { drawSkipped(ctx, slot); continue; }
     ctx.fillStyle = slot.active ? SEAL : ink(0.85);
     ctx.beginPath();
     ctx.roundRect(slot.x, slot.y, slot.w, slot.h, slot.h / 2);

@@ -3,9 +3,35 @@
 import { useEffect, useRef, useState } from "react";
 import type { Map as MapLibre, Marker } from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
-import type { Walk } from "@/lib/walk";
+import type { Gait, Walk } from "@/lib/walk";
 
 const BASE = process.env.NEXT_PUBLIC_BASE_PATH ?? "";
+/** Seconds per stride (left and right paw) for each gait. */
+const CYCLE: Record<Gait, number> = { idle: 0.4, walk: 0.38, run: 0.26, back: 0.55, "turn-left": 0.45, "turn-right": 0.45 };
+
+/**
+ * The squirrel seen from behind (the camera follows it), in the trail friends' colors. Parts are
+ * separate so the stylesheet can step the paws, swing the arms, sway the tail and bob the body.
+ * When it stops it turns round to face the player (the illustration).
+ */
+const PUPPET = `<svg class="walker-puppet" viewBox="0 0 100 120" aria-hidden="true">
+  <g class="pp-all">
+    <ellipse class="pp-foot pp-foot-l" cx="39" cy="112" rx="8" ry="5"/>
+    <ellipse class="pp-foot pp-foot-r" cx="61" cy="112" rx="8" ry="5"/>
+    <ellipse class="pp-arm pp-arm-l" cx="28" cy="84" rx="6" ry="11"/>
+    <ellipse class="pp-arm pp-arm-r" cx="72" cy="84" rx="6" ry="11"/>
+    <ellipse class="pp-body" cx="50" cy="88" rx="24" ry="24"/>
+    <path class="pp-ear" d="M34 40 L36 20 Q42 22 46 34 Z"/>
+    <path class="pp-ear" d="M66 40 L64 20 Q58 22 54 34 Z"/>
+    <circle class="pp-head" cx="50" cy="50" r="19"/>
+    <path class="pp-scarf" d="M31 66 Q50 76 69 66 L69 72 Q50 82 31 72 Z"/>
+    <path class="pp-scarf pp-scarf-end" d="M36 71 L30 84 L38 82 Z"/>
+    <g class="pp-tail">
+      <path class="pp-tail-fur" d="M52 110 C80 106 96 82 89 58 C84 40 68 30 60 40 C71 45 75 59 69 71 C63 83 51 90 45 98 Z"/>
+      <path class="pp-tail-light" d="M56 102 C78 96 88 80 83 61 C80 50 72 43 66 45 C73 52 75 63 70 74 C65 85 57 92 53 97 Z"/>
+    </g>
+  </g>
+</svg>`;
 const ZOOM = 17.8;
 // Steep enough that the street runs up to the horizon, where the view in front (drawn above the
 // map) takes over.
@@ -18,8 +44,10 @@ interface Props {
   lon: number;
   /** Camera direction: the walking direction, or where the walker looks at a stop. */
   bearing: number;
-  /** "walk": bobbing; "listen": ears up at a stop. */
-  mode: "idle" | "walk" | "listen";
+  /** How the walker moves (the puppet's pace and pose). */
+  gait: Gait;
+  /** Standing within earshot of a stop: ears up. */
+  listening: boolean;
   /** Speech bubble over the walker, or "" for none. */
   say: string;
   /** Stops whose phrase is in the music box. */
@@ -27,7 +55,7 @@ interface Props {
 }
 
 /** The street seen from just behind the walker: tilted map, 3D buildings, the route and its stops. */
-export function WalkMap({ walk, lat, lon, bearing, mode, say, found }: Props) {
+export function WalkMap({ walk, lat, lon, bearing, gait, listening, say, found }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const map = useRef<MapLibre | null>(null);
   const walker = useRef<{ marker: Marker; element: HTMLDivElement } | null>(null);
@@ -77,7 +105,9 @@ export function WalkMap({ walk, lat, lon, bearing, mode, say, found }: Props) {
       }
       const element = document.createElement("div");
       element.className = "walker";
-      element.innerHTML = `<div class="walker-say" hidden></div><div class="walker-art" style="background-image:url('${BASE}/expeditions/trail-friends.webp')"></div>`;
+      element.innerHTML = `<div class="walker-say" hidden></div><div class="walker-shadow"></div>`
+        + `<span class="walker-dust walker-dust-l"></span><span class="walker-dust walker-dust-r"></span>${PUPPET}`
+        + `<div class="walker-art" style="background-image:url('${BASE}/expeditions/trail-friends.webp')"></div>`;
       const marker = new Marker({ element, anchor: "bottom" }).setLngLat([start.current.lon, start.current.lat]).addTo(created);
       walker.current = { marker, element };
     }).catch(() => { if (!disposed) setError("지도를 열 수 없습니다. 브라우저의 WebGL 지원을 확인해 주세요."); });
@@ -103,11 +133,13 @@ export function WalkMap({ walk, lat, lon, bearing, mode, say, found }: Props) {
   useEffect(() => {
     const el = walker.current?.element;
     if (!el) return;
-    el.classList.toggle("walking", mode === "walk");
-    el.classList.toggle("listening", mode === "listen");
+    for (const g of Object.keys(CYCLE)) el.classList.toggle(`gait-${g}`, g === gait);
+    el.classList.toggle("moving", gait !== "idle");
+    el.classList.toggle("listening", listening && gait === "idle");
+    el.style.setProperty("--cycle", `${CYCLE[gait]}s`);
     const bubble = el.querySelector<HTMLDivElement>(".walker-say");
     if (bubble) { bubble.textContent = say; bubble.hidden = !say; }
-  }, [mode, say, ready]);
+  }, [gait, listening, say, ready]);
 
   useEffect(() => {
     stops.current.forEach((el, id) => el.classList.toggle("found", found.has(id)));

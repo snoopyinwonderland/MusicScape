@@ -43,6 +43,7 @@ from app.showcase import (  # noqa: E402
     Landmark,
     TimedPhrase,
     describe_place,
+    final_fit,
     final_score,
     melody_scorer,
     pick_finds,
@@ -279,8 +280,17 @@ def bar(song: Song, j: int, place: dict) -> dict:
         [int(song.pitches[s + k]), round(float(onsets[k]), 3), round(float(lengths[k]), 3)]
         for k in range(e - s)
     ]
-    return {"index": j, "start": s, "length": phrase.length, "notes": notes, "required": True,
-            "places": [place]}
+    out = {"index": j, "start": s, "length": phrase.length, "notes": notes, "required": True,
+           "places": [place]}
+    # Notes that go against this place's ridge on both sides: drawn in a dotted ring, not played.
+    if place.get("ridge"):
+        settings = get_settings()
+        ridge = np.array([np.nan if v is None else v for v in place["ridge"]], dtype=float)
+        fit = final_fit(timed_phrase(song, j), ridge, settings.min_query_span,
+                        settings.min_query_turns)
+        if fit is not None and fit[1]:
+            out["skip"] = fit[1]
+    return out
 
 
 def scene_place(
@@ -483,7 +493,7 @@ def main() -> None:
             old.unlink()
     index = {
         "version": 1, "area": args.area, "bpm": args.bpm, "fov": args.fov,
-        "eye_height": args.eye_height, "score": "shape_bends_steps",
+        "eye_height": args.eye_height, "score": "shape_bends_steps_skips",
         "scenes": scenes, "songs": out_songs,
     }
     (args.out / "index.json").write_text(json.dumps(index, ensure_ascii=False), encoding="utf-8")

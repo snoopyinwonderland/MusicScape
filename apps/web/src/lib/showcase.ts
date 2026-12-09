@@ -124,5 +124,6 @@ export function barNoteAt(bar: Bar, playhead: number | null): number | null {
   if (playhead === null) return null;
   const end = bar.notes.reduce((e, [, onset, duration]) => Math.max(e, onset + duration), 0) || 1;
   const i = bar.notes.findIndex(([, onset, duration]) => playhead >= onset / end && playhead < (onset + duration) / end);
-  return i < 0 ? null : i;
+  // A stray note sits out: nothing sounds while the playhead crosses it.
+  return i < 0 || bar.skip?.includes(i) ? null : i;
 }

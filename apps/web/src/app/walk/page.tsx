@@ -14,7 +14,7 @@ import { barKey, compassName, phraseName } from "@/lib/showcase";
 import {
   canStand, collections, facesPhrase, hint, isWall, joinedEvents, landmarkNear, loadCollected, moveBy, nearestView, parseWalk,
   poseAt, projectAlong, QUIET_BAR, saveCollected, skylineBar, skylinePlace, spotInEarshot, stopBetween, turnBetween,
-  type Walk, type WalkSpot,
+  type Gait, type Walk, type WalkSpot,
 } from "@/lib/walk";
 import { LANDMARK_LINES, pickLine, type LineKind } from "@/lib/walkLines";
 import "./walk.css";
@@ -43,12 +43,12 @@ function capture(e: React.PointerEvent<HTMLElement>) {
   try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* not an active pointer */ }
 }
 
-interface View { lat: number; lon: number; heading: number; moving: boolean }
+interface View { lat: number; lon: number; heading: number; gait: Gait }
 
 export default function WalkPage() {
   const [walk, setWalk] = useState<Walk | null>(null);
   const [error, setError] = useState("");
-  const [view, setView] = useState<View>({ lat: 0, lon: 0, heading: 0, moving: false });
+  const [view, setView] = useState<View>({ lat: 0, lon: 0, heading: 0, gait: "idle" });
   const [auto, setAuto] = useState(false);
   const [line, setLine] = useState("");
   const [playhead, setPlayhead] = useState<number | null>(null);
@@ -86,7 +86,7 @@ export default function WalkPage() {
         const parsed = parseWalk(data);
         if (!parsed) throw new Error("format");
         const start = poseAt(parsed.route, 0);
-        const first = { lat: start.lat, lon: start.lon, heading: start.bearing, moving: false };
+        const first: View = { lat: start.lat, lon: start.lon, heading: start.bearing, gait: "idle" };
         viewRef.current = first;
         setView(first);
         setWalk(parsed);
@@ -116,7 +116,7 @@ export default function WalkPage() {
       last = now;
       const cur = viewRef.current;
       let { lat, lon, heading } = cur;
-      let moving = false;
+      let gait: Gait = "idle";
       const keys = held.current;
       const turnInput = (keys.has("right") ? 1 : 0) - (keys.has("left") ? 1 : 0);
       const moveInput = (keys.has("fwd") ? 1 : 0) - (keys.has("back") ? 1 : 0);
@@ -131,6 +131,7 @@ export default function WalkPage() {
         if (t > 0) {
           const eased = t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2;
           heading = norm(anim.from + anim.turn * eased);
+          if (t < 1) gait = anim.turn >= 0 ? "turn-right" : "turn-left";
         }
         if (t >= 1) turnAnim.current = null;
       } else if (autoRef.current) {
@@ -144,12 +145,12 @@ export default function WalkPage() {
         lat = pose.lat + autoOffset.current.lat;
         lon = pose.lon + autoOffset.current.lon;
         heading = norm(heading + turnBetween(heading, pose.bearing) * Math.min(1, dt * 2.5));
-        moving = true;
+        gait = "run";
         if (spot) {
           visited.current.add(spot.id);
           autoRef.current = false;
           setAuto(false);
-          moving = false;
+          gait = "idle";
           // Ears up, a breath, then turn to where the sound comes from.
           turnAnim.current = { from: heading, turn: turnBetween(heading, spot.bar.places[0].heading), start: now + 700 };
         } else if (autoAt.current >= walk.length_m) {
@@ -162,6 +163,7 @@ export default function WalkPage() {
           const step = turnInput * TURN_SPEED * dt;
           heading = norm(heading + step);
           spin.current += Math.abs(step);
+          gait = turnInput > 0 ? "turn-right" : "turn-left";
         }
         // Letting go of a turn close to a sound settles exactly on it.
         if (!turnInput && wasTurning) {
@@ -170,15 +172,17 @@ export default function WalkPage() {
         }
         if (moveInput) {
           const next = moveBy(lat, lon, heading, moveInput * WALK_SPEED * dt);
-          if (canStand(walk, next.lat, next.lon)) { lat = next.lat; lon = next.lon; moving = true; }
+          if (canStand(walk, next.lat, next.lon)) { lat = next.lat; lon = next.lon; gait = moveInput > 0 ? "walk" : "back"; }
           else if (now - blockedAt.current > 4000) { blockedAt.current = now; sayKind("blocked"); }
         }
       }
       wasTurning = !!turnInput;
       spin.current = Math.max(0, spin.current - 120 * dt);
       if (spin.current > 600) { spin.current = 0; sayKind("dizzy"); }
-      if (lat !== cur.lat || lon !== cur.lon || heading !== cur.heading || moving !== cur.moving) {
-        viewRef.current = { lat, lon, heading, moving };
+      // A drag on the view turns the body too: keep its turning pose until the finger lifts.
+      if (gait === "idle" && drag.current && cur.gait.startsWith("turn")) gait = cur.gait;
+      if (lat !== cur.lat || lon !== cur.lon || heading !== cur.heading || gait !== cur.gait) {
+        viewRef.current = { lat, lon, heading, gait };
         setView(viewRef.current);
       }
       frame = requestAnimationFrame(tick);
@@ -233,7 +237,7 @@ export default function WalkPage() {
     const timer = window.setInterval(() => {
       if (performance.now() - lastLine.current.at < 11_000) return;
       if (spotInEarshot(walk, viewRef.current.lat, viewRef.current.lon)) return;
-      sayKind(viewRef.current.moving ? "walking" : "idle");
+      sayKind(viewRef.current.gait === "walk" || viewRef.current.gait === "run" ? "walking" : "idle");
     }, 1000);
     return () => window.clearInterval(timer);
   }, [walk, sayKind]);
@@ -333,15 +337,16 @@ export default function WalkPage() {
     if (!d) return;
     // Dragging the view right turns the body left, as when panning a panorama.
     const heading = norm(d.heading - ((e.clientX - d.x) / d.width) * walk.fov);
-    viewRef.current = { ...viewRef.current, heading };
+    const turn = turnBetween(viewRef.current.heading, heading);
+    const gait: Gait = Math.abs(turn) < 0.2 ? viewRef.current.gait : turn > 0 ? "turn-right" : "turn-left";
+    viewRef.current = { ...viewRef.current, heading, gait };
     setView(viewRef.current);
   };
   const onPointerUp = () => {
     drag.current = null;
-    if (spot && facesPhrase(spot, viewRef.current.heading)) {
-      viewRef.current = { ...viewRef.current, heading: spot.bar.places[0].heading };
-      setView(viewRef.current);
-    }
+    const heading = spot && facesPhrase(spot, viewRef.current.heading) ? spot.bar.places[0].heading : viewRef.current.heading;
+    viewRef.current = { ...viewRef.current, heading, gait: "idle" };
+    setView(viewRef.current);
   };
 
   return <main className="walk-page">
@@ -364,7 +369,7 @@ export default function WalkPage() {
       </div>
       <div className="walk-map-wrap">
         <WalkMap walk={walk} lat={view.lat} lon={view.lon} bearing={view.heading}
-          mode={view.moving ? "walk" : spot ? "listen" : "idle"} say={bubble} found={found} />
+          gait={view.gait} listening={!!spot} say={bubble} found={found} />
         <div className="walk-progress" aria-label={`길의 ${progress}%`}><span style={{ width: `${progress}%` }} /></div>
       </div>
     </div>
