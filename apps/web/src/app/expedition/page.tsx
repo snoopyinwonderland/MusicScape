@@ -123,7 +123,7 @@ export default function ExpeditionPage() {
         <p>지도에 숨은 선율 조각을 모으면 곡이 완성됩니다. 모두 모이면 찾은 사람 모두가 나오는 공연이 열려요.</p>
       </div>
       <img className="trail-friends" src={`${BASE}/expeditions/trail-friends.webp`}
-        width={112} height={56} alt="목도리를 두른 들쥐와 카메라를 든 다람쥐 원정대원"
+        width={112} height={56} alt="목도리를 두른 시골 쥐와 카메라를 든 다람쥐 원정대원"
         onLoad={(e) => setFinderArt(e.currentTarget)} />
     </header>
 

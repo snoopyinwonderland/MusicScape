@@ -255,6 +255,7 @@ test("parseFriend keeps a stored friend and falls back to the squirrel", () => {
   assert.equal(parseFriend("squirrel"), "squirrel");
   for (const bad of [null, undefined, "", "cat", 3]) assert.equal(parseFriend(bad), "squirrel");
   assert.deepEqual(Object.keys(FRIENDS), ["squirrel", "mouse"]);
+  assert.equal(FRIENDS.mouse, "시골 쥐", "the country mouse of the fable, come down from the hills");
 });
 
 test("knownCollected forgets ids a rebuilt walk no longer has", () => {

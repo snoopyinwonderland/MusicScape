@@ -306,7 +306,7 @@ export type Gait = "idle" | "walk" | "run" | "back" | "turn-left" | "turn-right"
 
 /** Who walks: one of the two trail friends. */
 export type Friend = "squirrel" | "mouse";
-export const FRIENDS: Record<Friend, string> = { squirrel: "다람쥐", mouse: "들쥐" };
+export const FRIENDS: Record<Friend, string> = { squirrel: "다람쥐", mouse: "시골 쥐" };
 const FRIEND_KEY = "musicscape.walk.friend";
 
 /** A stored choice, the squirrel when there is none or it is not one of the friends. */
