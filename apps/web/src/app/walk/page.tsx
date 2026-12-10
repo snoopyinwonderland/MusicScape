@@ -62,8 +62,9 @@ export default function WalkPage() {
   const [collected, setCollected] = useState<string[]>([]);
   const [boxPlaying, setBoxPlaying] = useState<string | null>(null);
   const [boxPlayhead, setBoxPlayhead] = useState<number | null>(null);
-  // The music-box song whose staff is shown (the last one collected until another is picked).
+  // The music-box song picked from the list: its staff takes the place of the sound's staff above.
   const [boxPick, setBoxPick] = useState<string | null>(null);
+  const sceneRef = useRef<HTMLElement>(null);
   const [friend, setFriend] = useState<Friend>("squirrel");
   // Auto-walk stopped where a branch leaves the street: which way now?
   const [fork, setFork] = useState<Fork | null>(null);
@@ -270,6 +271,10 @@ export default function WalkPage() {
   const spotId = spot?.id ?? null;
   useEffect(() => { if (spotId) say("어? 무슨 소리지?", 2200); }, [spotId, say]);
   useEffect(() => { if (facing) sayKind("found", 2600); }, [facing, sayKind]);
+  // Turning to a sound puts its staff back in place of a music-box song's.
+  useEffect(() => { if (facing) setBoxPick(null); }, [facing, spotId]);
+  // A song picked down in the music box shows its staff up here: bring it into view.
+  useEffect(() => { if (boxPick) sceneRef.current?.scrollIntoView({ block: "nearest", behavior: "smooth" }); }, [boxPick]);
   useEffect(() => {
     if (!landmark || spokenLandmarks.current.has(landmark) || !LANDMARK_LINES[landmark]) return;
     spokenLandmarks.current.add(landmark);
@@ -307,6 +312,7 @@ export default function WalkPage() {
     setBoxPlaying(null);
     if (spot && facing) {
       const s = spot;
+      setBoxPick(null);
       play(barEvents(s.bar), {
         bpm: walk.bpm, instrument: "music_box", onProgress: setPlayhead,
         // Only a phrase heard to the end goes in the music box.
@@ -330,8 +336,8 @@ export default function WalkPage() {
   const heard = !!spot && found.has(spot.id);
   const song = spot ? walk.songs.find((s) => s.id === spot.song) : undefined;
   const box = collections(walk, collected);
-  // The staff under the music box: the song playing, else the one picked, else the latest collected.
-  const picked = box.find((c) => c.song.id === (boxPlaying ?? boxPick)) ?? box[box.length - 1] ?? null;
+  // The music-box song shown in the staff area: the one playing, else the one picked.
+  const picked = box.find((c) => c.song.id === (boxPlaying ?? boxPick)) ?? null;
   const pickedSpans = picked ? joinedSpans(picked.bars) : [];
   const bubble = line || (spot && !facing ? hint(view.heading, spot.bar.places[0].heading) : "");
   const lines = walkLines(walk);
@@ -505,7 +511,21 @@ export default function WalkPage() {
       </div>
     </div>
 
-    {spot && facing && <section className="walk-scene" aria-label="들리는 풍경">
+    {picked
+      ? <section className="walk-scene" ref={sceneRef} aria-label={`${picked.song.ko} 악보`}>
+          <div className="walk-box-staff">
+            {picked.bars.map((b, i) => <div key={b.index}>
+              <PhraseStaff bar={b} playhead={boxPlaying === picked.song.id ? spanPlayhead(pickedSpans[i], boxPlayhead) : null} />
+            </div>)}
+          </div>
+          <div className="walk-answer">
+            <span className="hero-song">♪ {picked.song.ko}</span>
+            <span className="muted"> · {picked.song.composer} · 모양 닮음 {Math.max(...picked.bars.map(likeness))}점</span>
+            {" "}<button className="walk-scene-close" onClick={() => { if (boxPlaying) silence(); setBoxPick(null); }}>
+              {spot && facing ? "소리 나는 곳 악보로" : "닫기"}</button>
+          </div>
+        </section>
+      : spot && facing && <section className="walk-scene" ref={sceneRef} aria-label="들리는 풍경">
       <PhraseStaff bar={spot.bar} playhead={playhead} />
       <div className="walk-answer" aria-live="polite">
         {heard && song
@@ -534,13 +554,7 @@ export default function WalkPage() {
                 {boxPlaying === c.song.id ? "■ 멈춤" : c.bars.length > 1 ? "▶ 이어 듣기" : "▶ 듣기"}</button>
             </li>)}
           </ul>}
-      {picked && <div className="walk-box-staff" aria-label={`${picked.song.ko} 악보`}>
-        {picked.bars.map((b, i) => <div key={b.index}>
-          <small className="muted">♪ {picked.song.ko} · 모양 닮음 {likeness(b)}점</small>
-          <PhraseStaff bar={b} playhead={boxPlaying === picked.song.id ? spanPlayhead(pickedSpans[i], boxPlayhead) : null} />
-        </div>)}
-      </div>}
-      <p className="muted walk-note">같은 곡의 마디를 여러 개 모으면 곡 순서대로 이어서 들을 수 있어요.
+      <p className="muted walk-note">곡을 누르면 위에 그 곡의 악보가 나와요. 같은 곡의 마디를 여러 개 모으면 곡 순서대로 이어서 들을 수 있어요.
         모은 마디는 이 브라우저에만 저장돼요.</p>
     </section>
     <p className="walk-note muted walk-foot">
