@@ -6,8 +6,10 @@ import { steadyBar } from "./showcase.ts";
 
 export interface WalkSpot {
   id: string;
-  /** Meters from the start of the walk. */
+  /** Meters from the start of its line (`line`, the main street when absent). */
   at: number;
+  /** Index into `walkLines(walk)`; older files and one-line walks have none (0). */
+  line?: number;
   song: string;
   /** The phrase heard here; `places[0]` is the stop (heading = which way the character looks). */
   bar: Bar;
@@ -36,8 +38,10 @@ export interface Walk {
   floor: number;
   look_step: number;
   length_m: number;
-  /** [lat, lon] vertices along the street. */
+  /** [lat, lon] vertices along the street (the main one when the walk branches). */
   route: [number, number][];
+  /** A walk with branches: every line, the main street first (`route` again). */
+  lines?: WalkLine[];
   spots: WalkSpot[];
   /**
    * Where the player may stand: [lat, lon, all-around skyline, the land alone from 500 m out]
@@ -47,6 +51,13 @@ export interface Walk {
   views: [number, number, (number | null)[] | null, ((number | null)[] | null)?][];
   landmarks: { name: string; lat: number; lon: number }[];
   songs: WalkSong[];
+}
+
+/** One street of a walk. A branch starts on an earlier line, `from.at` meters along it. */
+export interface WalkLine {
+  name: string;
+  route: [number, number][];
+  from?: { line: number; at: number };
 }
 
 /** One walk on offer (public/walk/index.json, written by build_walk.py). */
@@ -69,10 +80,67 @@ export function parseWalk(value: unknown): Walk | null {
   const w = value as Walk;
   if (!w || w.version !== 1 || !Array.isArray(w.route) || w.route.length < 2 || !Array.isArray(w.spots)
     || !Array.isArray(w.songs)) return null;
+  // Branches must each start on an earlier line; a file that breaks that walks its main street only.
+  const lines = Array.isArray(w.lines) && w.lines.every((l, i) => !!l && Array.isArray(l.route) && l.route.length >= 2
+    && (i === 0 ? !l.from : !!l.from && l.from.line >= 0 && l.from.line < i)) ? w.lines : undefined;
+  const { lines: _given, ...rest } = w;
   return {
-    ...w, spots: w.spots.map((s) => ({ ...s, bar: steadyBar(s.bar) })),
+    ...rest, ...(lines ? { lines } : {}), spots: w.spots.map((s) => ({ ...s, bar: steadyBar(s.bar) }))
+      .filter((s) => (s.line ?? 0) < (lines?.length ?? 1)),
     views: Array.isArray(w.views) ? w.views : [], landmarks: Array.isArray(w.landmarks) ? w.landmarks : [],
   };
+}
+
+/** The walk's streets, the main one first; a walk without branches has just its route. */
+export function walkLines(walk: Walk): WalkLine[] {
+  return walk.lines?.length ? walk.lines : [{ name: walk.name, route: walk.route }];
+}
+
+export function lineLength(line: WalkLine): number {
+  return legLengths(line.route).reduce((sum, l) => sum + l, 0);
+}
+
+/** The line passing nearest to (lat, lon), and where on it; a tie (a junction) keeps `prefer`. */
+export function nearestLine(lines: WalkLine[], lat: number, lon: number, prefer = 0): { line: number; at: number; off: number } {
+  let best = { line: prefer, ...projectAlong(lines[prefer]?.route ?? lines[0].route, lat, lon) };
+  lines.forEach((l, line) => {
+    const p = projectAlong(l.route, lat, lon);
+    if (p.off < best.off - 0.5) best = { line, ...p };
+  });
+  return best;
+}
+
+/** Where a branch leaves `line`: auto-walking past it asks which way. */
+export interface Fork {
+  /** The line being walked, and meters along it. */
+  line: number;
+  at: number;
+  /** The branch starting there. */
+  branch: number;
+}
+
+export function forksOn(lines: WalkLine[], line: number): Fork[] {
+  return lines.flatMap((l, branch) => (l.from && l.from.line === line ? [{ line, at: l.from.at, branch }] : []));
+}
+
+/** The first fork after `from` and at or before `to` meters on `line` whose branch is not in `passed`. */
+export function forkBetween(lines: WalkLine[], line: number, from: number, to: number, passed: Set<number>): Fork | null {
+  return forksOn(lines, line).filter((f) => f.at > from && f.at <= to && !passed.has(f.branch))
+    .sort((a, b) => a.at - b.at)[0] ?? null;
+}
+
+/** One way on at a fork: the line to take, from where, and a label with the turn it needs. */
+export interface ForkWay { line: number; at: number; label: string }
+
+export function forkWays(lines: WalkLine[], fork: Fork, heading: number): ForkWay[] {
+  const ways: { line: number; at: number }[] = [];
+  if (fork.at < lineLength(lines[fork.line]) - 1) ways.push({ line: fork.line, at: fork.at });
+  ways.push({ line: fork.branch, at: 0 });
+  return ways.map((w) => {
+    const d = turnBetween(heading, poseAt(lines[w.line].route, w.at + 1).bearing);
+    const arrow = Math.abs(d) <= 35 ? "↑" : Math.abs(d) >= 145 ? "↓" : d > 0 ? "→" : "←";
+    return { ...w, label: `${arrow} ${lines[w.line].name}` };
+  });
 }
 
 const M_PER_DEG = 111_000;
@@ -134,9 +202,9 @@ export function turnBetween(from: number, to: number): number {
   return d === -180 ? 180 : d;
 }
 
-/** The first stop strictly after `from` and at or before `to` meters that is not yet visited. */
-export function stopBetween(spots: WalkSpot[], from: number, to: number, visited: Set<string>): WalkSpot | null {
-  return spots.find((s) => s.at > from && s.at <= to && !visited.has(s.id)) ?? null;
+/** The first stop on `line` strictly after `from` and at or before `to` meters that is not yet visited. */
+export function stopBetween(spots: WalkSpot[], from: number, to: number, visited: Set<string>, line = 0): WalkSpot | null {
+  return spots.find((s) => (s.line ?? 0) === line && s.at > from && s.at <= to && !visited.has(s.id)) ?? null;
 }
 
 /**
@@ -214,6 +282,23 @@ export function nearestView(walk: Walk, lat: number, lon: number): NearView | nu
     if (!best || distance < best.distance) best = { index, distance, look, land: land ?? null };
   });
   return best;
+}
+
+/**
+ * One axis of the on-screen stick (-1..1 from its centre) as a walking or turning amount: still
+ * near the centre, gentle for a small push (fine aiming at a sound), full at the rim.
+ */
+export function stickAxis(v: number, dead = 0.12): number {
+  const a = Math.min(1, Math.abs(v));
+  if (a <= dead) return 0;
+  return Math.sign(v) * ((a - dead) / (1 - dead)) ** 1.5;
+}
+
+/** A finger at (dx, dy) px from the stick's centre, kept inside `radius`, as -1..1 per axis. */
+export function stickAt(dx: number, dy: number, radius: number): { x: number; y: number } {
+  const d = Math.hypot(dx, dy);
+  const k = d > radius ? radius / d : 1;
+  return { x: (dx * k) / radius, y: (dy * k) / radius };
 }
 
 /** How the walker moves this moment; the puppet's pace and pose follow it. */

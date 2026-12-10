@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { Map as MapLibre, Marker } from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
-import type { Friend, Gait, Walk } from "@/lib/walk";
+import { walkLines, type Friend, type Gait, type Walk } from "@/lib/walk";
 
 const BASE = process.env.NEXT_PUBLIC_BASE_PATH ?? "";
 /** Seconds per stride (left and right paw) for each gait. */
@@ -115,7 +115,8 @@ export function WalkMap({ walk, lat, lon, bearing, gait, listening, say, found, 
           "fog-color": "#efe9dc", "fog-ground-blend": 0.6, "horizon-fog-blend": 0.8 });
         created.addSource("walk-route", {
           type: "geojson",
-          data: { type: "Feature", properties: {}, geometry: { type: "LineString", coordinates: walk.route.map(([a, b]) => [b, a]) } },
+          data: { type: "Feature", properties: {}, geometry: {
+            type: "MultiLineString", coordinates: walkLines(walk).map((l) => l.route.map(([a, b]) => [b, a])) } },
         });
         created.addLayer({
           id: "walk-route", type: "line", source: "walk-route",

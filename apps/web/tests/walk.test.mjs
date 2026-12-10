@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {
   canStand, collections, distanceM, facesPhrase, FRIENDS, hint, knownCollected, parseFriend, isWall, joinedEvents, joinedSpans, landmarkNear, lookRidge, moreHidden, moveBy, nearestView,
   parseWalk, parseWalkIndex, poseAt, projectAlong, skylineBar, skylinePlace, spanPlayhead, spotInEarshot, stopBetween, turnBetween,
+  forkBetween, forksOn, forkWays, lineLength, nearestLine, stickAt, stickAxis, walkLines,
 } from "../src/lib/walk.ts";
 import { LINES, pickLine } from "../src/lib/walkLines.ts";
 import { buildingBlocks, buildingTops } from "../src/lib/inkScene.ts";
@@ -108,6 +109,63 @@ test("stopBetween finds the next unvisited stop in the step just walked", () => 
   assert.equal(stopBetween(walk.spots, 40, 60, new Set())?.id, "a");
   assert.equal(stopBetween(walk.spots, 50, 60, new Set()), null, "already standing on it");
   assert.equal(stopBetween(walk.spots, 40, 130, new Set(["a"]))?.id, "b");
+});
+
+// A walk with a branch: north 222 m along the main street, and a branch leaving it 111 m along,
+// eastwards (about 176 m).
+const branched = {
+  ...walk, route: walk.route,
+  lines: [{ name: "큰길", route: walk.route }, { name: "옆길", route: [[37.571, 126.977], [37.571, 126.979]], from: { line: 0, at: 111 } }],
+  spots: [spot("a", 50, "ode", 3), { ...spot("b", 50, "danny", 1), line: 1 }],
+};
+
+test("parseWalk keeps branches that start on an earlier line, and drops broken ones", () => {
+  const parsed = parseWalk(branched);
+  assert.deepEqual(walkLines(parsed).map((l) => l.name), ["큰길", "옆길"]);
+  assert.equal(parsed.spots.length, 2);
+  const broken = parseWalk({ ...branched, lines: [branched.lines[0], { ...branched.lines[1], from: { line: 1, at: 0 } }] });
+  assert.equal(broken.lines, undefined);
+  assert.deepEqual(walkLines(broken), [{ name: "시험 길", route: walk.route }], "the main street only");
+  assert.deepEqual(broken.spots.map((s) => s.id), ["a"], "a stop on a dropped branch goes too");
+});
+
+test("stops and forks belong to their own line", () => {
+  const lines = walkLines(branched);
+  assert.equal(stopBetween(branched.spots, 40, 60, new Set())?.id, "a");
+  assert.equal(stopBetween(branched.spots, 40, 60, new Set(), 1)?.id, "b");
+  assert.deepEqual(forksOn(lines, 0), [{ line: 0, at: 111, branch: 1 }]);
+  assert.deepEqual(forksOn(lines, 1), []);
+  assert.deepEqual(forkBetween(lines, 0, 100, 120, new Set()), { line: 0, at: 111, branch: 1 });
+  assert.equal(forkBetween(lines, 0, 100, 120, new Set([1])), null, "already passed");
+  assert.equal(forkBetween(lines, 0, 111, 120, new Set()), null, "standing on it");
+  assert.ok(Math.abs(lineLength(lines[1]) - 176) < 2);
+});
+
+test("at a fork, keep north along the street or turn right into the branch", () => {
+  const lines = walkLines(branched);
+  const ways = forkWays(lines, { line: 0, at: 111, branch: 1 }, 0);
+  assert.deepEqual(ways.map((w) => [w.line, w.at, w.label]), [[0, 111, "↑ 큰길"], [1, 0, "→ 옆길"]]);
+  // A branch at the very end of the street leaves only the branch.
+  assert.deepEqual(forkWays(lines, { line: 0, at: lineLength(lines[0]), branch: 1 }, 0).map((w) => w.line), [1]);
+});
+
+test("nearestLine finds the street the walker is on, keeping the preferred one at a junction", () => {
+  const lines = walkLines(branched);
+  const onBranch = nearestLine(lines, 37.5711, 126.978);
+  assert.equal(onBranch.line, 1);
+  assert.ok(Math.abs(onBranch.at - 88) < 2);
+  assert.equal(nearestLine(lines, 37.571, 126.977).line, 0);
+  assert.equal(nearestLine(lines, 37.571, 126.977, 1).line, 1);
+});
+
+test("the stick is still near its centre, gentle for a small push and full at the rim", () => {
+  assert.equal(stickAxis(0.1), 0);
+  assert.equal(stickAxis(1), 1);
+  assert.equal(stickAxis(-1.5), -1);
+  assert.ok(stickAxis(0.4) > 0 && stickAxis(0.4) < 0.4 - 0.12);
+  assert.deepEqual(stickAt(30, 0, 60), { x: 0.5, y: 0 });
+  const rim = stickAt(300, 400, 50);
+  assert.ok(Math.abs(Math.hypot(rim.x, rim.y) - 1) < 1e-9 && Math.abs(rim.x - 0.6) < 1e-9);
 });
 
 test("lookRidge cuts the view around the heading, across north", () => {

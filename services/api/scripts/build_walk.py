@@ -37,7 +37,9 @@ from app.schemas import CaptureMeta  # noqa: E402
 from app.showcase import Landmark, describe_place, final_score, melody_scorer  # noqa: E402
 from app.walk import (  # noqa: E402
     corridor_points,
-    pick_spots,
+    pick_from,
+    plane_m,
+    project_onto,
     repeat_share,
     route_points,
     same_points,
@@ -49,15 +51,36 @@ from app.walk import (  # noqa: E402
 ROUTES = {
     "gwanghwamun": {
         "city": "서울",
-        "name": "광화문에서 서울광장까지",
+        "name": "광화문에서 숭례문·흥인지문까지",
+        "line_name": "세종대로 (숭례문)",
         "vertices": [
             (37.5755, 126.9769),  # in front of Gwanghwamun gate
             (37.5730, 126.9770),
             (37.5710, 126.9770),
-            (37.5702, 126.9771),  # Sejongno crossing
+            (37.5702, 126.9771),  # Sejongno crossing (Jongno branches off here)
             (37.5690, 126.9773),  # Cheonggye Plaza corner
             (37.5660, 126.9773),  # past the library's corner
             (37.5657, 126.9779),  # Seoul Plaza
+            (37.5645, 126.9771),  # west of the Plaza Hotel's corner
+            (37.5630, 126.9767),
+            (37.5620, 126.9762),
+            (37.5607, 126.9756),  # before Sungnyemun's roundabout
+        ],
+        # Each branch starts on an earlier line. Centred between the footprints, which are sparse
+        # east of Jongno 3-ga (the surface model carries the roofs there).
+        "branches": [
+            {"name": "종로 (흥인지문)", "vertices": [
+                (37.5702, 126.9771),  # Sejongno crossing
+                (37.57027, 126.97780),
+                (37.57015, 126.98290),  # Jonggak
+                (37.57020, 126.98450),
+                (37.57020, 126.98750),
+                (37.57030, 126.98900),  # by Tapgol Park
+                (37.57040, 126.99200),  # Jongno 3-ga
+                (37.57080, 126.99850),  # Jongno 4-ga
+                (37.57100, 127.00400),  # Jongno 5-ga
+                (37.57108, 127.00840),  # before Heunginjimun's roundabout
+            ]},
         ],
         "landmarks": [
             Landmark("광화문 앞", 37.5757, 126.9769),
@@ -65,6 +88,11 @@ ROUTES = {
             Landmark("이순신 장군상", 37.5710, 126.9769),
             Landmark("청계광장", 37.5690, 126.9780),
             Landmark("서울광장", 37.5657, 126.9779),
+            Landmark("숭례문 앞", 37.5606, 126.9755),
+            Landmark("보신각", 37.5699, 126.9834),
+            Landmark("탑골공원", 37.5708, 126.9883),
+            Landmark("광장시장", 37.5703, 126.9995),
+            Landmark("흥인지문 앞", 37.5711, 127.0086),
         ],
     },
     # Other cities: buildings from OSM through Overpass (fetch_buildings.py --overpass), DEM from
@@ -158,6 +186,13 @@ ROUTES = {
     },
 }
 LOOK_STEP = 2.0  # degrees between samples of a stop's all-around skyline (turning to listen)
+STOPS_PER_KM = 8  # at most; the floor usually leaves fewer
+
+
+def route_lines(route: dict) -> list[dict]:
+    """The walk's lines: the main street first, then branches that each start on an earlier one."""
+    return [{"name": route.get("line_name", route["name"]), "vertices": route["vertices"]},
+            *route.get("branches", [])]
 
 
 def route_panoramas(
@@ -248,7 +283,8 @@ def main() -> None:
     ap.add_argument("--fov", type=float, default=60.0)
     ap.add_argument("--eye-height", type=float, default=1.6)
     ap.add_argument("--floor", type=float, default=0.9)  # as build_showcase: a thousand songs
-    ap.add_argument("--stops", type=int, default=8)
+    ap.add_argument("--stops", type=int, default=None,
+                    help=f"most stops (default {STOPS_PER_KM} per km, at least 8)")
     ap.add_argument("--min-gap-m", type=float, default=100.0)
     ap.add_argument("--bpm", type=float, default=80)
     ap.add_argument("--corridor", nargs="+", type=float, default=[-24, -12, 0, 12, 24],
@@ -266,27 +302,55 @@ def main() -> None:
     scorer = melody_scorer([timed_phrase(songs[k], j) for k, j in owners])
     print(f"{len(songs)} songs, {len(owners)} phrases")
 
-    points, at_m = route_points(route["vertices"], args.step_m)
+    lines = route_lines(route)
+    vertex_lists = [line["vertices"] for line in lines]
+    sampled = [route_points(v, args.step_m) for v in vertex_lists]
+    points = np.concatenate([p for p, _ in sampled])
+    at_m = np.concatenate([a for _, a in sampled])
+    line_of = np.concatenate([np.full(len(a), li) for li, (_, a) in enumerate(sampled)])
+    lengths = [float(a[-1]) for _, a in sampled]
+    junctions = []
+    for li, v in enumerate(vertex_lists[1:], start=1):
+        parent, along, off = project_onto(vertex_lists[:li], v[0])
+        if off > 10:
+            raise SystemExit(f"branch {lines[li]['name']} starts {off:.0f} m off the earlier lines")
+        junctions.append({"line": parent, "at": round(along, 1)})
+    stops = args.stops or max(8, round(STOPS_PER_KM * sum(lengths) / 1000))
     pano, inside = route_panoramas(provider, points, args.eye_height,
                                    args.cache_dir / f"walk-{args.route}-panoramas.npz")
-    print(f"{len(points)} points over {at_m[-1]:.0f} m, inside a building at "
-          f"{[round(float(at_m[i])) for i in np.flatnonzero(inside)]} m")
+    walls = [(int(line_of[i]), round(float(at_m[i]))) for i in np.flatnonzero(inside)]
+    print(f"{len(points)} points over {sum(lengths):.0f} m in {len(lines)} line(s), "
+          f"inside a building at {walls} (line, m)")
     bearings = np.arange(0, 360, PANORAMA_STEP)
 
-    def score_table(rows: np.ndarray) -> np.ndarray:
-        table = np.full((len(rows), int(360 / args.heading_step), len(owners)), np.nan)
+    def scan(rows: np.ndarray, skip: np.ndarray | None = None) -> tuple[np.ndarray, np.ndarray,
+                                                                         np.ndarray]:
+        """Score every row over headings and phrases, one row at a time (a long street's whole
+        table does not fit in memory). Returns each row's best per phrase (-1 where nothing is
+        matchable), and the (point, heading, phrase) entries at or above the floor with scores."""
+        best = np.full((len(rows), len(owners)), -1.0, dtype=np.float32)
+        found, values = [np.zeros((0, 3), dtype=int)], [np.zeros(0)]
+        t0 = time.time()
         for i, row in enumerate(rows):
-            if np.isnan(row).all():
+            if (skip is not None and skip[i]) or np.isnan(row).all():
                 continue
-            _, table[i] = heading_scores(
+            _, table = heading_scores(
                 row, bearings, scorer, len(owners), args.fov, args.heading_step,
                 settings.contour_samples, settings.min_query_span, settings.min_query_turns,
             )
-        return table
+            table = np.nan_to_num(table, nan=-1.0)
+            best[i] = table.max(axis=0)
+            hj = np.argwhere(table >= args.floor)
+            found.append(np.column_stack([np.full(len(hj), i), hj]))
+            values.append(table[hj[:, 0], hj[:, 1]])
+        print(f"  {len(rows)} rows scored, {time.time() - t0:.0f}s")
+        return best, np.concatenate(found), np.concatenate(values)
 
-    scores = score_table(pano)
-    scores[inside] = np.nan
+    city, found, values = scan(pano, inside)
     headings = np.arange(0, 360, args.heading_step)
+    search = {(int(p), int(h), int(j)): float(v) for (p, h, j), v in zip(found, values,
+                                                                         strict=True)}
+    print(f"{len(found)} (point, heading, phrase) entries at or above {args.floor}")
 
     mountain = None
     showcase_cache = args.cache_dir / "showcase-panoramas.npz"
@@ -294,11 +358,9 @@ def main() -> None:
         from build_showcase import LANDMARKS
 
         views = sum(1 for lm in LANDMARKS if lm.view)
-        mountain = np.nan_to_num(score_table(np.load(showcase_cache)["angles"][:views]),
-                                 nan=-1.0).max(axis=1)
-    report_repeats(songs, owners, np.nan_to_num(scores, nan=-1.0).max(axis=1), mountain,
-                   args.floor)
-    best_here = np.nan_to_num(scores, nan=-1.0).max(axis=(1, 2))
+        mountain = scan(np.load(showcase_cache)["angles"][:views])[0]
+    report_repeats(songs, owners, city, mountain, args.floor)
+    best_here = city.max(axis=1)
     print("best per point:", " ".join(f"{v:.2f}" for v in best_here))
 
     places: dict[tuple[int, int], dict | None] = {}
@@ -330,23 +392,30 @@ def main() -> None:
     spots = []
     used: set[str] = set()
     look_idx = np.round(np.arange(0, 360, LOOK_STEP) / PANORAMA_STEP).astype(int)
-    for p, h, j in pick_spots(scores, at_m, args.floor, args.stops, args.min_gap_m, shown_ok):
+    branched = len(lines) > 1
+    picks = pick_from(found, values, at_m, stops, args.min_gap_m, shown_ok,
+                      xy_m=plane_m(points) if branched else None)
+    for p, h, j in sorted(picks, key=lambda s: (line_of[s[0]], at_m[s[0]])):
         k, jj = owners[j]
         song = songs[k]
         sid = spot_id(args.route, song.id, jj)
         place = dict(place_at(p, h) or {}, id=sid, score=round(final[(p, h, j)], 3))
-        spots.append({"id": sid, "at": round(float(at_m[p]), 1), "song": song.id,
-                      "bar": bar(song, jj, place), "look": rounded(pano[p][look_idx], 1),
-                      "land": rounded(land[p][look_idx], 1)})
+        spot = {"id": sid, "at": round(float(at_m[p]), 1), "song": song.id,
+                "bar": bar(song, jj, place), "look": rounded(pano[p][look_idx], 1),
+                "land": rounded(land[p][look_idx], 1)}
+        if branched:
+            spot["line"] = int(line_of[p])
+        spots.append(spot)
         used.add(song.id)
-        print(f"{at_m[p]:5.0f} m {place['label']} {headings[h]:.0f}°: {song.ko} phrase {jj + 1} "
-              f"{place['score']:.3f} (search {scores[p, h, j]:.3f}, "
+        print(f"{lines[line_of[p]]['name']} {at_m[p]:5.0f} m {place['label']} "
+              f"{headings[h]:.0f}°: {song.ko} phrase {jj + 1} "
+              f"{place['score']:.3f} (search {search[(p, h, j)]:.3f}, "
               f"repeats {repeat_share(timed_phrase(song, jj).pitches):.0%})")
 
     # Where the player may roam: the street's width, each point with its own skyline so turning
     # anywhere shows (and plays) what is in front. A point inside a footprint is a wall: null.
     side_offsets = [o for o in args.corridor if o != 0]
-    side, _, _ = corridor_points(route["vertices"], args.step_m, side_offsets)
+    side = np.concatenate([corridor_points(v, args.step_m, side_offsets)[0] for v in vertex_lists])
     side_pano, side_inside = route_panoramas(
         provider, side, args.eye_height, args.cache_dir / f"walk-{args.route}-sides.npz")
     side_land = land_panoramas(provider, side, args.eye_height,
@@ -369,7 +438,7 @@ def main() -> None:
         "version": 1, "id": args.route, "city": route["city"], "name": route["name"],
         "bpm": args.bpm, "fov": args.fov,
         "eye_height": args.eye_height, "floor": args.floor, "look_step": LOOK_STEP,
-        "length_m": round(float(at_m[-1]), 1),
+        "length_m": round(sum(lengths), 1),
         "route": [[round(a, 6), round(b, 6)] for a, b in route["vertices"]],
         "spots": spots,
         "views": views,
@@ -377,6 +446,14 @@ def main() -> None:
         "songs": [{"id": s.id, "ko": s.ko, "title": s.title, "composer": s.composer}
                   for s in songs if s.id in used],
     }
+    if branched:
+        # Every line by name; `route` above stays the first, for readers that know one line.
+        walk["lines"] = [
+            {"name": line["name"],
+             "route": [[round(a, 6), round(b, 6)] for a, b in line["vertices"]],
+             **({"from": junctions[li - 1]} if li else {})}
+            for li, line in enumerate(lines)
+        ]
     path = args.out / f"{args.route}.json"
     path.write_text(json.dumps(walk, ensure_ascii=False), encoding="utf-8")
     print(f"wrote {path}: {len(spots)} stops, {len(used)} songs")

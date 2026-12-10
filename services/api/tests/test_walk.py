@@ -3,7 +3,10 @@ import pytest
 
 from app.walk import (
     corridor_points,
+    pick_from,
     pick_spots,
+    plane_m,
+    project_onto,
     repeat_share,
     route_points,
     same_points,
@@ -80,6 +83,48 @@ def test_pick_spots_are_in_walking_order_and_respect_the_final_check() -> None:
     refused = {(2, 0, 0)}
     spots = pick_spots(scores, at, 0.8, 3, 100, accept=lambda p, h, j: (p, h, j) not in refused)
     assert spots == [(0, 0, 1), (1, 0, 2)]
+
+
+def test_pick_spots_on_branches_measure_the_gap_straight() -> None:
+    # Two branches restart `at` from 0: their first points share `at` but lie 500 m apart, while
+    # the main line's last point sits 20 m from the branch's start (the junction).
+    at = np.array([0.0, 500.0, 0.0, 0.0])
+    xy = np.array([[0.0, 0.0], [0.0, 500.0], [20.0, 500.0], [0.0, -500.0]])
+    scores = np.full((4, 1, 4), np.nan)
+    scores[0, 0, 0] = 0.95
+    scores[1, 0, 1] = 0.94
+    scores[2, 0, 2] = 0.93  # 20 m from point 1: too close, though 500 m apart along the walk
+    scores[3, 0, 3] = 0.92  # same `at` as point 0, but 500 m away
+    # Along `at` alone, points 2 and 3 look like point 0's neighbours and are dropped.
+    assert pick_spots(scores, at, 0.8, 4, 100) == [(0, 0, 0), (1, 0, 1)]
+    assert sorted(pick_spots(scores, at, 0.8, 4, 100, xy_m=xy)) == [(0, 0, 0), (1, 0, 1), (3, 0, 3)]
+
+
+def test_pick_from_candidates_matches_the_whole_table() -> None:
+    rng = np.random.default_rng(3)
+    scores = rng.uniform(0.6, 1.0, size=(12, 4, 6))
+    scores[2] = np.nan
+    scores[5, 1, 2] = scores[7, 0, 2] = 0.97  # a tie: the earlier row wins, as in the full sort
+    at = np.arange(12) * 60.0
+    found = np.argwhere(scores >= 0.85)
+    assert pick_from(found, scores[tuple(found.T)], at, 5, 100) == \
+        pick_spots(scores, at, 0.85, 5, 100)
+
+
+def test_project_onto_finds_where_a_branch_leaves_the_main_street() -> None:
+    main = [(37.570, 126.977), (37.572, 126.977)]  # about 222 m due north
+    other = [(37.560, 126.990), (37.561, 126.990)]
+    line, along, off = project_onto([other, main], (37.571, 126.977))
+    assert line == 1 and along == pytest.approx(111, abs=1) and off < 0.01
+    line, along, off = project_onto([main], (37.571, 126.9771))  # ~9 m east of the street
+    assert line == 0 and along == pytest.approx(111, abs=1) and off == pytest.approx(8.8, abs=0.3)
+
+
+def test_plane_m_keeps_distances() -> None:
+    points = np.array([[37.570, 126.977], [37.571, 126.977], [37.570, 126.978]])
+    xy = plane_m(points)
+    assert np.hypot(*(xy[1] - xy[0])) == pytest.approx(111, abs=0.5)
+    assert np.hypot(*(xy[2] - xy[0])) == pytest.approx(111 * np.cos(np.radians(37.5703)), abs=0.5)
 
 
 def test_repeat_share_counts_repeated_notes() -> None:

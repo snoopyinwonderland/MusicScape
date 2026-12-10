@@ -12,9 +12,10 @@ import type { Key } from "@/lib/melody";
 import { play, stopPlayback } from "@/lib/player";
 import { barKey, compassName } from "@/lib/showcase";
 import {
-  canStand, collections, moreHidden,facesPhrase, hint, isWall, joinedEvents, joinedSpans, knownCollected, landmarkNear, loadCollected, moveBy, nearestView, parseWalk, parseWalkIndex,
-  poseAt, projectAlong, QUIET_BAR, saveCollected, skylineBar, skylinePlace, spanPlayhead, spotInEarshot, stopBetween, turnBetween,
-  FRIENDS, loadFriend, saveFriend, type Friend, type Gait, type Walk, type WalkEntry, type WalkSpot,
+  canStand, collections, facesPhrase, forkBetween, forksOn, forkWays, hint, isWall, joinedEvents, joinedSpans, knownCollected, landmarkNear,
+  lineLength, loadCollected, moreHidden, moveBy, nearestLine, nearestView, parseWalk, parseWalkIndex, poseAt, QUIET_BAR, saveCollected,
+  skylineBar, skylinePlace, spanPlayhead, spotInEarshot, stickAt, stickAxis, stopBetween, turnBetween, walkLines,
+  FRIENDS, loadFriend, saveFriend, type Fork, type Friend, type Gait, type Walk, type WalkEntry, type WalkSpot,
 } from "@/lib/walk";
 import { LANDMARK_LINES, pickLine, type LineKind } from "@/lib/walkLines";
 import "./walk.css";
@@ -26,6 +27,8 @@ const AUTO_SPEED = 16; // m/s on screen along the street (a stroll would take to
 const WALK_SPEED = 9; // m/s when moved by hand
 const TURN_SPEED = 110; // degrees per second while a turn key is held
 const C_MAJOR: Key = { tonic: 0, mode: "major" };
+const STICK_RADIUS = 44; // px the stick's knob may travel from its centre
+const clampUnit = (v: number) => Math.max(-1, Math.min(1, v));
 
 type Input = "fwd" | "back" | "left" | "right";
 const KEYS: Record<string, Input> = {
@@ -62,10 +65,18 @@ export default function WalkPage() {
   // The music-box song whose staff is shown (the last one collected until another is picked).
   const [boxPick, setBoxPick] = useState<string | null>(null);
   const [friend, setFriend] = useState<Friend>("squirrel");
+  // Auto-walk stopped where a branch leaves the street: which way now?
+  const [fork, setFork] = useState<Fork | null>(null);
+  const [knob, setKnob] = useState<{ x: number; y: number } | null>(null);
 
   const viewRef = useRef<View>(view);
   const held = useRef(new Set<Input>());
+  // The on-screen stick, -1..1 per axis (y down = backwards), 0 when let go.
+  const stick = useRef({ x: 0, y: 0 });
+  const forkRef = useRef<Fork | null>(null);
   const autoRef = useRef(false);
+  const autoLine = useRef(0);
+  const passedForks = useRef(new Set<number>());
   const autoAt = useRef(0);
   const autoOffset = useRef({ lat: 0, lon: 0 });
   const visited = useRef(new Set<string>());
@@ -124,6 +135,8 @@ export default function WalkPage() {
   // street, and the turn towards a sound when the automatic walk reaches a stop.
   useEffect(() => {
     if (!walk) return;
+    const lines = walkLines(walk);
+    const lengths = lines.map(lineLength);
     let last = performance.now();
     let frame = 0;
     let wasTurning = false;
@@ -134,13 +147,15 @@ export default function WalkPage() {
       let { lat, lon, heading } = cur;
       let gait: Gait = "idle";
       const keys = held.current;
-      const turnInput = (keys.has("right") ? 1 : 0) - (keys.has("left") ? 1 : 0);
-      const moveInput = (keys.has("fwd") ? 1 : 0) - (keys.has("back") ? 1 : 0);
+      const turnInput = clampUnit((keys.has("right") ? 1 : 0) - (keys.has("left") ? 1 : 0) + stickAxis(stick.current.x));
+      const moveInput = clampUnit((keys.has("fwd") ? 1 : 0) - (keys.has("back") ? 1 : 0) - stickAxis(stick.current.y));
       if ((turnInput || moveInput) && (autoRef.current || turnAnim.current)) {
         autoRef.current = false;
         setAuto(false);
         turnAnim.current = null;
       }
+      // Walking off by hand answers the fork question too: whichever way the walker goes.
+      if ((turnInput || moveInput) && forkRef.current) { forkRef.current = null; setFork(null); }
       const anim = turnAnim.current;
       if (anim) {
         const t = Math.min(1, (now - anim.start) / 1400);
@@ -151,11 +166,14 @@ export default function WalkPage() {
         }
         if (t >= 1) turnAnim.current = null;
       } else if (autoRef.current) {
+        const line = autoLine.current;
         const from = autoAt.current;
-        const to = Math.min(walk.length_m, from + AUTO_SPEED * dt);
-        const spot = stopBetween(walk.spots, from, to, visited.current);
-        autoAt.current = spot ? spot.at : to;
-        const pose = poseAt(walk.route, autoAt.current);
+        const to = Math.min(lengths[line], from + AUTO_SPEED * dt);
+        let spot = stopBetween(walk.spots, from, to, visited.current, line);
+        const forkHere = forkBetween(lines, line, from, to, passedForks.current);
+        if (forkHere && (!spot || forkHere.at < spot.at)) spot = null;
+        autoAt.current = forkHere && !spot ? forkHere.at : spot ? spot.at : to;
+        const pose = poseAt(lines[line].route, autoAt.current);
         const fade = Math.max(0, 1 - dt * 2.5);
         autoOffset.current = { lat: autoOffset.current.lat * fade, lon: autoOffset.current.lon * fade };
         lat = pose.lat + autoOffset.current.lat;
@@ -169,7 +187,14 @@ export default function WalkPage() {
           gait = "idle";
           // Ears up, a breath, then turn to where the sound comes from.
           turnAnim.current = { from: heading, turn: turnBetween(heading, spot.bar.places[0].heading), start: now + 700 };
-        } else if (autoAt.current >= walk.length_m) {
+        } else if (forkHere) {
+          autoRef.current = false;
+          setAuto(false);
+          gait = "idle";
+          forkRef.current = forkHere;
+          setFork(forkHere);
+          sayKind("fork", 5000);
+        } else if (autoAt.current >= lengths[line]) {
           autoRef.current = false;
           setAuto(false);
           sayKind("end", 5000);
@@ -187,6 +212,7 @@ export default function WalkPage() {
           if (spot && facesPhrase(spot, heading)) heading = spot.bar.places[0].heading;
         }
         if (moveInput) {
+          // A small push of the stick strolls, a full one walks at the keys' pace.
           const next = moveBy(lat, lon, heading, moveInput * WALK_SPEED * dt);
           if (canStand(walk, next.lat, next.lon)) { lat = next.lat; lon = next.lon; gait = moveInput > 0 ? "walk" : "back"; }
           else if (now - blockedAt.current > 4000) { blockedAt.current = now; sayKind("blocked"); }
@@ -308,21 +334,57 @@ export default function WalkPage() {
   const picked = box.find((c) => c.song.id === (boxPlaying ?? boxPick)) ?? box[box.length - 1] ?? null;
   const pickedSpans = picked ? joinedSpans(picked.bars) : [];
   const bubble = line || (spot && !facing ? hint(view.heading, spot.bar.places[0].heading) : "");
-  const progress = Math.round((projectAlong(walk.route, view.lat, view.lon).at / walk.length_m) * 100);
+  const lines = walkLines(walk);
+  const here = nearestLine(lines, view.lat, view.lon);
+  const progress = Math.round((here.at / (lineLength(lines[here.line]) || 1)) * 100);
+  const ways = fork ? forkWays(lines, fork, view.heading) : [];
+
+  function go(line: number, at: number) {
+    autoLine.current = line;
+    autoAt.current = at;
+    forkRef.current = null;
+    setFork(null);
+    turnAnim.current = null;
+    autoRef.current = true;
+    setAuto(true);
+  }
 
   function startAuto() {
     if (!walk) return;
     silence();
     const { lat, lon } = viewRef.current;
-    autoAt.current = projectAlong(walk.route, lat, lon).at;
-    const pose = poseAt(walk.route, autoAt.current);
+    const near = nearestLine(lines, lat, lon, autoLine.current);
+    const length = lineLength(lines[near.line]);
+    const pose = poseAt(lines[near.line].route, near.at);
     autoOffset.current = { lat: lat - pose.lat, lon: lon - pose.lon };
     // Do not stop again for a sound already being heard.
-    walk.spots.forEach((s) => { if (s.at <= autoAt.current + 1) visited.current.add(s.id); });
-    if (autoAt.current >= walk.length_m - 1) { autoAt.current = 0; visited.current.clear(); autoOffset.current = { lat: 0, lon: 0 }; }
-    turnAnim.current = null;
-    autoRef.current = true;
-    setAuto(true);
+    walk.spots.forEach((s) => { if ((s.line ?? 0) === near.line && s.at <= near.at + 1) visited.current.add(s.id); });
+    // Starting at a junction asks which way, like arriving there.
+    const atFork = forksOn(lines, near.line).find((f) => Math.abs(f.at - near.at) < 15)
+      ?? (lines[near.line].from && near.at < 15 ? { ...lines[near.line].from!, branch: near.line } : undefined);
+    if (atFork) {
+      autoLine.current = atFork.line;
+      autoAt.current = atFork.at;
+      forkRef.current = atFork;
+      setFork(atFork);
+      sayKind("fork", 5000);
+      return;
+    }
+    if (near.at >= length - 1) {
+      // The end of this street: walk it again from its start.
+      visited.current.clear();
+      passedForks.current.clear();
+      autoOffset.current = { lat: 0, lon: 0 };
+      go(near.line, 0);
+      return;
+    }
+    go(near.line, near.at);
+  }
+
+  /** At a fork: keep to the street (and do not ask about this branch again) or take the branch. */
+  function takeWay(line: number, at: number) {
+    if (fork && line === fork.line) passedForks.current.add(fork.branch);
+    go(line, at);
   }
 
   function stopAuto() { autoRef.current = false; setAuto(false); }
@@ -345,13 +407,16 @@ export default function WalkPage() {
     });
   }
 
-  // The pad: hold to walk or turn (pointer capture keeps it held while the finger slides).
-  const pad = (input: Input) => ({
-    onPointerDown: (e: React.PointerEvent<HTMLButtonElement>) => { held.current.add(input); capture(e); },
-    onPointerUp: () => held.current.delete(input),
-    onPointerCancel: () => held.current.delete(input),
-    onContextMenu: (e: React.MouseEvent) => e.preventDefault(),
-  });
+  // The stick: push up to walk, down to step back, sideways to turn; how far sets how fast.
+  // Pointer capture keeps it held while the finger slides past the rim.
+  const stickMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    const box = e.currentTarget.getBoundingClientRect();
+    const at = stickAt(e.clientX - (box.left + box.width / 2), e.clientY - (box.top + box.height / 2), STICK_RADIUS);
+    stick.current = at;
+    setKnob(at);
+  };
+  const stickDown = (e: React.PointerEvent<HTMLDivElement>) => { capture(e); stickMove(e); };
+  const stickUp = () => { stick.current = { x: 0, y: 0 }; setKnob(null); };
 
   const onPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     capture(e);
@@ -407,23 +472,34 @@ export default function WalkPage() {
       <div className="walk-map-wrap">
         <WalkMap walk={walk} lat={view.lat} lon={view.lon} bearing={view.heading}
           gait={view.gait} listening={!!spot} say={bubble} found={found} friend={friend} />
-        <div className="walk-progress" aria-label={`길의 ${progress}%`}><span style={{ width: `${progress}%` }} /></div>
+        <div className="walk-progress" aria-label={`${lines.length > 1 ? lines[here.line].name : "길"}의 ${progress}%`}>
+          <span style={{ width: `${progress}%` }} /></div>
       </div>
     </div>
 
     <div className="walk-controls">
-      <div className="walk-pad" role="group" aria-label="걷기와 돌기 (방향키나 WASD도 돼요)">
-        <button className="pad-left" aria-label="왼쪽으로 돌기" {...pad("left")}>⟲</button>
-        <button className="pad-fwd" aria-label="앞으로 걷기" {...pad("fwd")}>▲</button>
-        <button className="pad-right" aria-label="오른쪽으로 돌기" {...pad("right")}>⟳</button>
-        <button className="pad-back" aria-label="뒤로 걷기" {...pad("back")}>▼</button>
+      <div className={`walk-stick${knob ? " on" : ""}`} role="group"
+        aria-label="조종 스틱: 위로 밀면 걷고, 옆으로 밀면 돌아요. 많이 밀수록 빨라요 (방향키나 WASD도 돼요)"
+        onPointerDown={stickDown} onPointerMove={(e) => { if (e.currentTarget.hasPointerCapture(e.pointerId)) stickMove(e); }} onPointerUp={stickUp} onPointerCancel={stickUp}
+        onLostPointerCapture={stickUp} onContextMenu={(e) => e.preventDefault()}>
+        <span className="stick-mark up" aria-hidden="true">▲</span>
+        <span className="stick-mark down" aria-hidden="true">▼</span>
+        <span className="stick-mark left" aria-hidden="true">⟲</span>
+        <span className="stick-mark right" aria-hidden="true">⟳</span>
+        <span className="walk-stick-knob" aria-hidden="true"
+          style={knob ? { transform: `translate(${knob.x * STICK_RADIUS}px, ${knob.y * STICK_RADIUS}px)` } : undefined} />
       </div>
       <div className="walk-side">
         <button className="button primary" onClick={listen} disabled={!look}>
           {playhead !== null ? "■ 멈춤" : facing ? "▶ 지붕선 노래 듣기" : "▶ 이 방향 듣기"}</button>
-        {auto
-          ? <button className="button" onClick={stopAuto}>■ 자동 걷기 멈추기</button>
-          : <button className="button" onClick={startAuto}>{spot ? "계속 걷기 →" : "길 따라 자동 걷기 →"}</button>}
+        {fork
+          ? <div className="walk-fork" role="group" aria-label="갈림길: 어느 길로 갈까요">
+              <span className="muted">갈림길</span>
+              {ways.map((w) => <button key={w.line} className="button" onClick={() => takeWay(w.line, w.at)}>{w.label}</button>)}
+            </div>
+          : auto
+            ? <button className="button" onClick={stopAuto}>■ 자동 걷기 멈추기</button>
+            : <button className="button" onClick={startAuto}>{spot ? "계속 걷기 →" : "길 따라 자동 걷기 →"}</button>}
         {spot && !facing && <button className="button" onClick={faceSound}>소리 나는 쪽 보기</button>}
         <span className="muted walk-count">뮤직박스 {collected.length}/{walk.spots.length} · 방향키·WASD로 걷고, 스페이스로 들어요</span>
       </div>

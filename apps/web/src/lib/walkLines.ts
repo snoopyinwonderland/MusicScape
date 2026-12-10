@@ -1,7 +1,7 @@
 // What the squirrel says on the city walk (docs/GAME_DESIGN.md §14.1): short, a little absurd,
 // and now and then a true word about the music. Picked by what is happening, never twice in a row.
 
-export type LineKind = "start" | "idle" | "walking" | "blocked" | "wall" | "dizzy" | "found" | "collected" | "end";
+export type LineKind = "start" | "idle" | "walking" | "blocked" | "wall" | "dizzy" | "found" | "collected" | "fork" | "end";
 
 export const LINES: Record<LineKind, string[]> = {
   start: [
@@ -53,6 +53,10 @@ export const LINES: Record<LineKind, string[]> = {
     "뮤직박스에 쏙!",
     "한 마디 담았다. 도토리보다 소중해.",
   ],
+  fork: [
+    "갈림길이야! 어느 쪽으로 갈까?",
+    "길이 둘로 갈라졌어. 어느 쪽 지붕이 노래할까?",
+  ],
   end: [
     "도착! 지붕들이 부른 노래를 다 모았을까?",
   ],
@@ -65,6 +69,11 @@ export const LANDMARK_LINES: Record<string, string> = {
   "이순신 장군상": "장군님 앞에서는 행진곡이 들릴 것 같아.",
   "청계광장": "개울물 소리도 반주가 될까?",
   "서울광장": "잔디 좋다. 도토리는 없지만.",
+  "숭례문 앞": "숭례문 지붕은 끝이 살짝 들려 있어. 노래도 끝에서 올라갈까?",
+  "보신각": "새해 첫날 여기서 종을 서른세 번 친대. 박자 세다가 잠들겠다.",
+  "탑골공원": "공원 안 옛 탑은 유리집 속에 있대. 탑도 추위를 타나 봐.",
+  "광장시장": "빈대떡 냄새! 노래 찾다가 배고파지겠어.",
+  "흥인지문 앞": "동쪽 큰 문에 도착! 남쪽 큰 문 숭례문도 가 봤어?",
   // London
   "트래펄가 광장": "사자 동상이 네 마리! 나도 저 위에 올라가 볼까?",
   "호스 가즈": "기마병 아저씨, 말도 박자 맞춰 걸어요?",

@@ -83,6 +83,37 @@ def corridor_points(
     return np.array(points), np.array(along), np.array(side, dtype=float)
 
 
+def project_onto(
+    lines: list[list[tuple[float, float]]], point: tuple[float, float]
+) -> tuple[int, float, float]:
+    """(line, meters along it, meters off it) of the line passing nearest to `point`.
+
+    A branch of a walk starts on an earlier line; this finds where (its junction)."""
+    best = (0, 0.0, math.inf)
+    for li, vertices in enumerate(lines):
+        start = 0.0
+        for a, b in zip(vertices, vertices[1:], strict=False):
+            ex, ny = _local_m(a, b)
+            px, py = _local_m(a, point)
+            length2 = ex * ex + ny * ny
+            t = 0.0 if length2 == 0 else min(1.0, max(0.0, (px * ex + py * ny) / length2))
+            off = math.hypot(px - ex * t, py - ny * t)
+            if off < best[2]:
+                best = (li, start + t * math.sqrt(length2), off)
+            start += math.sqrt(length2)
+    return best
+
+
+def plane_m(points: np.ndarray) -> np.ndarray:
+    """(N, 2) lat/lon as (east, north) meters around their mean, for distances between lines."""
+    lat0 = float(points[:, 0].mean())
+    lon0 = float(points[:, 1].mean())
+    return np.column_stack([
+        (points[:, 1] - lon0) * EARTH_M_PER_DEG * math.cos(math.radians(lat0)),
+        (points[:, 0] - lat0) * EARTH_M_PER_DEG,
+    ])
+
+
 def pick_spots(
     scores: np.ndarray,
     at_m: np.ndarray,
@@ -90,25 +121,48 @@ def pick_spots(
     count: int,
     min_gap_m: float,
     accept: Callable[[int, int, int], bool] | None = None,
+    xy_m: np.ndarray | None = None,
 ) -> list[tuple[int, int, int]]:
     """(point, heading index, phrase) stops, in walking order.
 
     `scores` is (points, headings, phrases), NaN where the view is not matchable (a wall with no
     bends). Best first, every phrase at most once, stops at least `min_gap_m` apart along the walk
-    (too close is noisy, too far is dull). `accept` is the final check, asked last.
+    (too close is noisy, too far is dull). `accept` is the final check, asked last. A walk with
+    branches passes `xy_m`, each point's (east, north) meters: the gap is then measured straight,
+    since `at_m` restarts on every branch.
     """
-    flat = np.nan_to_num(scores, nan=-1.0)
+    found = np.argwhere(scores >= floor)  # NaN never passes
+    return pick_from(found, scores[tuple(found.T)], at_m, count, min_gap_m, accept, xy_m)
+
+
+def pick_from(
+    found: np.ndarray,
+    values: np.ndarray,
+    at_m: np.ndarray,
+    count: int,
+    min_gap_m: float,
+    accept: Callable[[int, int, int], bool] | None = None,
+    xy_m: np.ndarray | None = None,
+) -> list[tuple[int, int, int]]:
+    """`pick_spots` over the candidates alone: (K, 3) point/heading/phrase rows that passed the
+    floor, in row-major order, and their scores. A long street's full score table does not fit
+    in memory (300 points x 180 headings x 29k phrases is 12 GB); its passing entries do."""
     picked: list[tuple[int, int, int]] = []
     phrases: set[int] = set()
-    for at in np.argsort(-flat, axis=None, kind="stable"):
+
+    def gap(p: int, q: int) -> float:
+        if xy_m is None:
+            return float(abs(at_m[p] - at_m[q]))
+        return float(np.hypot(*(xy_m[p] - xy_m[q])))
+
+    # Best first; equal scores keep row-major order, as a stable sort of the whole table would.
+    for k in np.argsort(-np.asarray(values), kind="stable"):
         if len(picked) >= count:
             break
-        p, h, j = (int(x) for x in np.unravel_index(at, flat.shape))
-        if flat[p, h, j] < floor:
-            break
+        p, h, j = (int(x) for x in found[k])
         if j in phrases:
             continue
-        if any(abs(at_m[p] - at_m[q]) < min_gap_m for q, _, _ in picked):
+        if any(gap(p, q) < min_gap_m for q, _, _ in picked):
             continue
         if accept is not None and not accept(p, h, j):
             continue
