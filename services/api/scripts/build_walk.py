@@ -135,7 +135,8 @@ ROUTES = {
     },
     "shanghai": {
         "city": "상하이",
-        "name": "와이탄 강변",
+        "name": "와이탄 강변과 난징둥루",
+        "line_name": "와이탄 강변",
         # WGS84 (OSM, Copernicus), not the offset coordinates of Chinese web maps: the promenade
         # runs along the west bank, found where the DSM drops to the river's level.
         "vertices": [
@@ -146,11 +147,34 @@ ROUTES = {
             (31.23450, 121.48895),
             (31.23345, 121.48898),  # before the building at the promenade's south end
         ],
+        # Nanjing East Road's OSM centreline (pedestrian from the Bund), checked against the
+        # footprints: 10-15 m clear on both sides, sparse west of Henan Road.
+        "branches": [
+            {"name": "난징둥루 (보행가)", "vertices": [
+                (31.24089, 121.48561),  # on the Bund, by the Peace Hotel
+                (31.24089, 121.48531),
+                (31.24084, 121.48490),
+                (31.24074, 121.48436),
+                (31.24063, 121.48387),
+                (31.24045, 121.48323),
+                (31.24026, 121.48261),
+                (31.24003, 121.48178),
+                (31.23982, 121.48109),
+                (31.23954, 121.48033),  # Henan Road, where the pedestrian street begins
+                (31.23920, 121.47950),
+                (31.23859, 121.47799),
+                (31.23827, 121.47707),
+                (31.23798, 121.47630),
+                (31.23779, 121.47581),  # Fujian Road
+            ]},
+        ],
         "landmarks": [
             Landmark("황푸 공원", 31.2427, 121.4860),
-            Landmark("난징둥루 끝", 31.2405, 121.4850),
+            Landmark("난징둥루 끝", 31.2409, 121.4854),
             Landmark("세관 시계탑", 31.2385, 121.4850),
             Landmark("와이탄 남쪽", 31.2340, 121.4888),
+            Landmark("보행가 입구", 31.2395, 121.4803),
+            Landmark("푸젠중루", 31.2378, 121.4758),
         ],
     },
     "newyork": {
