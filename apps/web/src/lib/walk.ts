@@ -143,6 +143,66 @@ export function forkWays(lines: WalkLine[], fork: Fork, heading: number): ForkWa
   });
 }
 
+/** One stretch of a run along a single line, from `from` to `to` meters (either way). */
+export interface Leg { line: number; from: number; to: number }
+
+/**
+ * The way along the streets from one place to another (each as line and meters along it): up
+ * the branches to the line both hang from, along it, and down to the target. Lines form a tree
+ * (a branch starts at its own 0 on an earlier line), so there is exactly one such way.
+ */
+export function routeBetween(lines: WalkLine[], from: { line: number; at: number }, to: { line: number; at: number }): Leg[] {
+  // Each line's chain up to the main street: [line, where it was entered from below (its 0)].
+  const chain = (line: number) => {
+    const out = [line];
+    for (let l = line; lines[l]?.from; l = lines[l].from!.line) out.push(lines[l].from!.line);
+    return out;
+  };
+  const up = chain(from.line);
+  const down = chain(to.line);
+  const common = up.find((l) => down.includes(l)) ?? 0;
+  const legs: Leg[] = [];
+  // Climb: leave each branch at its start, arriving on its parent at the junction.
+  let at = from.at;
+  for (const l of up.slice(0, up.indexOf(common))) {
+    legs.push({ line: l, from: at, to: 0 });
+    at = lines[l].from!.at;
+  }
+  // Descend: the branches below `common` towards the target, top first.
+  const below = down.slice(0, down.indexOf(common)).reverse();
+  const entry = below.length ? lines[below[0]].from!.at : to.at;
+  legs.push({ line: common, from: at, to: entry });
+  below.forEach((l, k) => legs.push({ line: l, from: 0, to: k + 1 < below.length ? lines[below[k + 1]].from!.at : to.at }));
+  return legs.filter((leg) => Math.abs(leg.to - leg.from) > 0.01);
+}
+
+/** Meters of a run. */
+export function routeLength(legs: Leg[]): number {
+  return legs.reduce((sum, leg) => sum + Math.abs(leg.to - leg.from), 0);
+}
+
+/**
+ * `meters` further along a run: the legs still ahead, where on the first of them the runner is,
+ * and the line it is on (the last leg's when the run is over).
+ */
+export function runOn(legs: Leg[], meters: number): { legs: Leg[]; line: number; at: number; backwards: boolean } {
+  let left = Math.max(0, meters);
+  const rest = [...legs];
+  while (rest.length) {
+    const leg = rest[0];
+    const length = Math.abs(leg.to - leg.from);
+    if (left < length) {
+      const dir = Math.sign(leg.to - leg.from);
+      const at = leg.from + dir * left;
+      return { legs: [{ ...leg, from: at }, ...rest.slice(1)], line: leg.line, at, backwards: dir < 0 };
+    }
+    left -= length;
+    rest.shift();
+    if (!rest.length) return { legs: [], line: leg.line, at: leg.to, backwards: leg.to < leg.from };
+  }
+  return { legs: [], line: 0, at: 0, backwards: false };
+}
+
 const M_PER_DEG = 111_000;
 
 function legMeters(a: [number, number], b: [number, number]): [number, number] {

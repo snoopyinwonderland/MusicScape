@@ -14,8 +14,8 @@ import { barKey, compassName } from "@/lib/showcase";
 import {
   canStand, collections, facesPhrase, forkBetween, forksOn, forkWays, hint, isWall, joinedEvents, joinedSpans, knownCollected, landmarkNear,
   lineLength, loadCollected, moreHidden, moveBy, nearestLine, nearestView, parseWalk, parseWalkIndex, poseAt, QUIET_BAR, saveCollected,
-  skylineBar, skylinePlace, spanPlayhead, spotInEarshot, stickAt, stickAxis, stopBetween, turnBetween, walkLines,
-  FRIENDS, loadFriend, saveFriend, type Fork, type Friend, type Gait, type Walk, type WalkEntry, type WalkSpot,
+  routeBetween, routeLength, runOn, skylineBar, skylinePlace, spanPlayhead, spotInEarshot, stickAt, stickAxis, stopBetween, turnBetween, walkLines,
+  FRIENDS, loadFriend, saveFriend, type Fork, type Friend, type Gait, type Leg, type Walk, type WalkEntry, type WalkSpot,
 } from "@/lib/walk";
 import { LANDMARK_LINES, pickLine, type LineKind } from "@/lib/walkLines";
 import "./walk.css";
@@ -25,6 +25,10 @@ const BASE = process.env.NEXT_PUBLIC_BASE_PATH ?? "";
 const likeness = (bar: Bar) => Math.round((bar.places[0]?.score ?? 0) * 100);
 const AUTO_SPEED = 16; // m/s on screen along the street (a stroll would take too long)
 const WALK_SPEED = 9; // m/s when moved by hand
+// A tap on a map ♪ runs there along the streets: at least three times the auto-walk, and fast
+// enough that even the far end of a 4 km walk is reached in about RUN_SECONDS.
+const RUN_SPEED = AUTO_SPEED * 3;
+const RUN_SECONDS = 10;
 const TURN_SPEED = 110; // degrees per second while a turn key is held
 const C_MAJOR: Key = { tonic: 0, mode: "major" };
 const STICK_RADIUS = 44; // px the stick's knob may travel from its centre
@@ -69,6 +73,9 @@ export default function WalkPage() {
   // Auto-walk stopped where a branch leaves the street: which way now?
   const [fork, setFork] = useState<Fork | null>(null);
   const [knob, setKnob] = useState<{ x: number; y: number } | null>(null);
+  // Running to a stop tapped on the map: the stop's id while on the way.
+  const [running, setRunning] = useState<string | null>(null);
+  const runRef = useRef<{ legs: Leg[]; speed: number; spot: WalkSpot } | null>(null);
 
   const viewRef = useRef<View>(view);
   const held = useRef(new Set<Input>());
@@ -150,10 +157,12 @@ export default function WalkPage() {
       const keys = held.current;
       const turnInput = clampUnit((keys.has("right") ? 1 : 0) - (keys.has("left") ? 1 : 0) + stickAxis(stick.current.x));
       const moveInput = clampUnit((keys.has("fwd") ? 1 : 0) - (keys.has("back") ? 1 : 0) - stickAxis(stick.current.y));
-      if ((turnInput || moveInput) && (autoRef.current || turnAnim.current)) {
+      if ((turnInput || moveInput) && (autoRef.current || turnAnim.current || runRef.current)) {
         autoRef.current = false;
         setAuto(false);
         turnAnim.current = null;
+        runRef.current = null;
+        setRunning(null);
       }
       // Walking off by hand answers the fork question too: whichever way the walker goes.
       if ((turnInput || moveInput) && forkRef.current) { forkRef.current = null; setFork(null); }
@@ -166,6 +175,28 @@ export default function WalkPage() {
           if (t < 1) gait = anim.turn >= 0 ? "turn-right" : "turn-left";
         }
         if (t >= 1) turnAnim.current = null;
+      } else if (runRef.current) {
+        // Running to a tapped stop: along the streets, past other sounds and forks without stopping.
+        const run = runRef.current;
+        const next = runOn(run.legs, run.speed * dt);
+        run.legs = next.legs;
+        const pose = poseAt(lines[next.line].route, next.at);
+        const fade = Math.max(0, 1 - dt * 2.5);
+        autoOffset.current = { lat: autoOffset.current.lat * fade, lon: autoOffset.current.lon * fade };
+        lat = pose.lat + autoOffset.current.lat;
+        lon = pose.lon + autoOffset.current.lon;
+        heading = norm(heading + turnBetween(heading, next.backwards ? pose.bearing + 180 : pose.bearing) * Math.min(1, dt * 6));
+        gait = "run";
+        if (!next.legs.length) {
+          runRef.current = null;
+          setRunning(null);
+          gait = "idle";
+          // Auto-walk goes on from here; this sound is the one being heard, not one to stop at again.
+          autoLine.current = next.line;
+          autoAt.current = next.at;
+          visited.current.add(run.spot.id);
+          turnAnim.current = { from: heading, turn: turnBetween(heading, run.spot.bar.places[0].heading), start: now + 300 };
+        }
       } else if (autoRef.current) {
         const line = autoLine.current;
         const from = autoAt.current;
@@ -281,7 +312,8 @@ export default function WalkPage() {
     say(LANDMARK_LINES[landmark], 5000);
   }, [landmark, say]);
   const wall = !!frontPlace && !facing && isWall(frontPlace.ridge);
-  useEffect(() => { if (wall) sayKind("wall"); }, [wall, sayKind]);
+  // Not while running to a tapped stop: the view sweeps past walls on the way.
+  useEffect(() => { if (wall && !runRef.current) sayKind("wall"); }, [wall, sayKind]);
   useEffect(() => {
     if (!walk) return;
     const timer = window.setInterval(() => {
@@ -355,9 +387,40 @@ export default function WalkPage() {
     setAuto(true);
   }
 
+  /** A ♪ tapped on the map: run there along the streets and turn to the sound. */
+  function runTo(id: string) {
+    const target = walk?.spots.find((s) => s.id === id);
+    if (!target) return;
+    silence();
+    setBoxPick(null);
+    const { lat, lon } = viewRef.current;
+    const near = nearestLine(lines, lat, lon, autoLine.current);
+    const pose = poseAt(lines[near.line].route, near.at);
+    autoOffset.current = { lat: lat - pose.lat, lon: lon - pose.lon };
+    autoRef.current = false;
+    setAuto(false);
+    forkRef.current = null;
+    setFork(null);
+    turnAnim.current = null;
+    const legs = routeBetween(lines, near, { line: target.line ?? 0, at: target.at });
+    const length = routeLength(legs);
+    if (length < 1) {
+      runRef.current = null;
+      setRunning(null);
+      visited.current.add(target.id);
+      turnAnim.current = { from: viewRef.current.heading, turn: turnBetween(viewRef.current.heading, target.bar.places[0].heading), start: performance.now() };
+      return;
+    }
+    runRef.current = { legs, speed: Math.max(RUN_SPEED, length / RUN_SECONDS), spot: target };
+    setRunning(target.id);
+    say(length > 300 ? "저기까지 달려간다!" : "저기다!", 2000);
+  }
+
   function startAuto() {
     if (!walk) return;
     silence();
+    runRef.current = null;
+    setRunning(null);
     const { lat, lon } = viewRef.current;
     const near = nearestLine(lines, lat, lon, autoLine.current);
     const length = lineLength(lines[near.line]);
@@ -393,7 +456,7 @@ export default function WalkPage() {
     go(line, at);
   }
 
-  function stopAuto() { autoRef.current = false; setAuto(false); }
+  function stopAuto() { autoRef.current = false; setAuto(false); runRef.current = null; setRunning(null); }
 
   function faceSound() {
     if (!spot) return;
@@ -477,7 +540,7 @@ export default function WalkPage() {
       </div>
       <div className="walk-map-wrap">
         <WalkMap walk={walk} lat={view.lat} lon={view.lon} bearing={view.heading}
-          gait={view.gait} listening={!!spot} say={bubble} found={found} friend={friend} />
+          gait={view.gait} listening={!!spot} say={bubble} found={found} friend={friend} onPick={runTo} target={running} />
         <div className="walk-progress" aria-label={`${lines.length > 1 ? lines[here.line].name : "길"}의 ${progress}%`}>
           <span style={{ width: `${progress}%` }} /></div>
       </div>
@@ -503,11 +566,13 @@ export default function WalkPage() {
               <span className="muted">갈림길</span>
               {ways.map((w) => <button key={w.line} className="button" onClick={() => takeWay(w.line, w.at)}>{w.label}</button>)}
             </div>
+          : running
+            ? <button className="button" onClick={stopAuto}>■ 달리기 멈추기</button>
           : auto
             ? <button className="button" onClick={stopAuto}>■ 자동 걷기 멈추기</button>
             : <button className="button" onClick={startAuto}>{spot ? "계속 걷기 →" : "길 따라 자동 걷기 →"}</button>}
         {spot && !facing && <button className="button" onClick={faceSound}>소리 나는 쪽 보기</button>}
-        <span className="muted walk-count">뮤직박스 {collected.length}/{walk.spots.length} · 방향키·WASD로 걷고, 스페이스로 들어요</span>
+        <span className="muted walk-count">뮤직박스 {collected.length}/{walk.spots.length} · 방향키·WASD로 걷고, 스페이스로 들어요. 지도의 ♪를 누르면 거기까지 달려가요</span>
       </div>
     </div>
 

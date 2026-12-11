@@ -4,6 +4,7 @@ import {
   canStand, collections, distanceM, facesPhrase, FRIENDS, hint, knownCollected, parseFriend, isWall, joinedEvents, joinedSpans, landmarkNear, lookRidge, moreHidden, moveBy, nearestView,
   parseWalk, parseWalkIndex, poseAt, projectAlong, skylineBar, skylinePlace, spanPlayhead, spotInEarshot, stopBetween, turnBetween,
   forkBetween, forksOn, forkWays, lineLength, nearestLine, stickAt, stickAxis, walkLines,
+  routeBetween, routeLength, runOn,
 } from "../src/lib/walk.ts";
 import { LINES, pickLine } from "../src/lib/walkLines.ts";
 import { buildingBlocks, buildingTops } from "../src/lib/inkScene.ts";
@@ -127,6 +128,37 @@ test("parseWalk keeps branches that start on an earlier line, and drops broken o
   assert.equal(broken.lines, undefined);
   assert.deepEqual(walkLines(broken), [{ name: "시험 길", route: walk.route }], "the main street only");
   assert.deepEqual(broken.spots.map((s) => s.id), ["a"], "a stop on a dropped branch goes too");
+});
+
+test("a run to a tapped stop follows the streets through the junction", () => {
+  // Main street; branch 1 leaves it at 111 m; branch 2 leaves branch 1 at 40 m.
+  const lines = [
+    { name: "main", route: walk.route },
+    { name: "b1", route: [[37.571, 126.977], [37.571, 126.979]], from: { line: 0, at: 111 } },
+    { name: "b2", route: [[37.571, 126.9775], [37.572, 126.9775]], from: { line: 1, at: 40 } },
+  ];
+  assert.deepEqual(routeBetween(lines, { line: 0, at: 20 }, { line: 0, at: 80 }), [{ line: 0, from: 20, to: 80 }]);
+  assert.deepEqual(routeBetween(lines, { line: 0, at: 80 }, { line: 0, at: 20 }), [{ line: 0, from: 80, to: 20 }], "back along it");
+  assert.deepEqual(routeBetween(lines, { line: 0, at: 300 }, { line: 1, at: 50 }),
+    [{ line: 0, from: 300, to: 111 }, { line: 1, from: 0, to: 50 }], "back to the junction, into the branch");
+  assert.deepEqual(routeBetween(lines, { line: 2, at: 30 }, { line: 0, at: 0 }),
+    [{ line: 2, from: 30, to: 0 }, { line: 1, from: 40, to: 0 }, { line: 0, from: 111, to: 0 }], "up two branches");
+  assert.deepEqual(routeBetween(lines, { line: 0, at: 10 }, { line: 2, at: 25 }),
+    [{ line: 0, from: 10, to: 111 }, { line: 1, from: 0, to: 40 }, { line: 2, from: 0, to: 25 }], "down two branches");
+  assert.deepEqual(routeBetween(lines, { line: 1, at: 90 }, { line: 2, at: 5 }),
+    [{ line: 1, from: 90, to: 40 }, { line: 2, from: 0, to: 5 }], "a sibling's branch: no detour to the main street");
+  assert.deepEqual(routeBetween(lines, { line: 1, at: 50 }, { line: 1, at: 50 }), [], "already there");
+  assert.equal(routeLength(routeBetween(lines, { line: 0, at: 300 }, { line: 1, at: 50 })), 239);
+});
+
+test("running on along a route crosses from leg to leg and stops at its end", () => {
+  const legs = [{ line: 0, from: 300, to: 111 }, { line: 1, from: 0, to: 50 }];
+  assert.deepEqual(runOn(legs, 0).at, 300);
+  const back = runOn(legs, 89);
+  assert.deepEqual([back.line, back.at, back.backwards, back.legs.length], [0, 211, true, 2]);
+  const turned = runOn(legs, 199);
+  assert.deepEqual([turned.line, turned.at, turned.backwards, turned.legs], [1, 10, false, [{ line: 1, from: 10, to: 50 }]]);
+  assert.deepEqual(runOn(legs, 1000), { legs: [], line: 1, at: 50, backwards: false }, "arrived");
 });
 
 test("stops and forks belong to their own line", () => {

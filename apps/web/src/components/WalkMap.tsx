@@ -81,11 +81,18 @@ interface Props {
   found: Set<string>;
   /** Who walks: the squirrel or the field mouse. */
   friend: Friend;
+  /** A stop's ♪ tapped: run there. */
+  onPick?: (spotId: string) => void;
+  /** The stop being run to, marked while on the way. */
+  target?: string | null;
 }
 
 /** The street seen from just behind the walker: tilted map, 3D buildings, the route and its stops. */
-export function WalkMap({ walk, lat, lon, bearing, gait, listening, say, found, friend }: Props) {
+export function WalkMap({ walk, lat, lon, bearing, gait, listening, say, found, friend, onPick, target = null }: Props) {
   const host = useRef<HTMLDivElement>(null);
+  // The markers are made once with the map; they call whatever handler is current.
+  const pick = useRef(onPick);
+  useEffect(() => { pick.current = onPick; }, [onPick]);
   const map = useRef<MapLibre | null>(null);
   const walker = useRef<{ marker: Marker; element: HTMLDivElement } | null>(null);
   const stops = useRef(new Map<string, HTMLDivElement>());
@@ -129,8 +136,12 @@ export function WalkMap({ walk, lat, lon, bearing, gait, listening, say, found, 
         const element = document.createElement("div");
         element.className = "walk-stop";
         element.textContent = "♪";
+        element.title = "여기로 달려가기";
+        element.addEventListener("click", (e) => { e.stopPropagation(); pick.current?.(spot.id); });
         const place = spot.bar.places[0];
         markers.push(new Marker({ element }).setLngLat([place.lon, place.lat]).addTo(created));
+        // After the Marker, which names every element "Map marker".
+        element.setAttribute("aria-label", "소리 나는 곳으로 달려가기");
         placed.set(spot.id, element);
       }
       const element = document.createElement("div");
@@ -174,6 +185,10 @@ export function WalkMap({ walk, lat, lon, bearing, gait, listening, say, found, 
   useEffect(() => {
     stops.current.forEach((el, id) => el.classList.toggle("found", found.has(id)));
   }, [found, ready]);
+
+  useEffect(() => {
+    stops.current.forEach((el, id) => el.classList.toggle("target", id === target));
+  }, [target, ready]);
 
   // Swap the puppet in place (the map stays): its own shapes, the friend's colors and face.
   useEffect(() => {

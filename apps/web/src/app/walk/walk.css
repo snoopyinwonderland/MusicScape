@@ -137,6 +137,11 @@
 .walk-stop { width: 26px; height: 26px; border-radius: 50%; border: 2px solid #fff; background: #b8372b; color: #fff;
   font: 700 13px/22px system-ui, sans-serif; text-align: center; box-shadow: 0 2px 6px #0006; }
 .walk-stop.found { background: #6f6a60; opacity: .8; }
+.walk-stop { cursor: pointer; }
+/* The stop being run to: a ring pulses round it until the walker arrives. */
+.walk-stop.target { opacity: 1; animation: walk-target 0.9s ease-out infinite; }
+@keyframes walk-target { from { box-shadow: 0 0 0 0 #fffc, 0 2px 6px #0006; } to { box-shadow: 0 0 0 12px #fff0, 0 2px 6px #0006; } }
+@media (prefers-reduced-motion: reduce) { .walk-stop.target { animation: none; box-shadow: 0 0 0 4px #fff, 0 2px 6px #0006; } }
 
 .walk-controls { display: flex; gap: 14px; align-items: center; padding: 12px 16px; }
 /* The stick: a round base with the knob under the finger; it springs back when let go. */
