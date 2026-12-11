@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 
+import { useLang } from "@/components/Lang";
 import { blockWindows } from "@/lib/inkScene";
 
 import { alongPoints } from "@/lib/compare";
@@ -103,7 +104,8 @@ function StreetUnderStaff({ scene, height, gradient }: { scene: StaffScene; heig
 export function StaffSnippet({ excerpt, keyGuess, activeNote, terrain, showTerrain = false, playIndex = null, legend = true, label, skipped, number = null, ridge = null, playAt = null, layers = null }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const [svg, setSvg] = useState("");
-  const [error, setError] = useState("");
+  const { t } = useLang();
+  const [error, setError] = useState(false);
   const [overlay, setOverlay] = useState<Overlay | null>(null);
   const { mei, noteIds } = useMemo(() => excerptToMei(excerpt, keyGuess), [excerpt, keyGuess]);
 
@@ -128,13 +130,13 @@ export function StaffSnippet({ excerpt, keyGuess, activeNote, terrain, showTerra
         });
         if (!tk.loadData(mei)) throw new Error(tk.getLog() || "MEI could not be loaded");
         setSvg(tk.renderToSVG(1));
-        setError("");
+        setError(false);
       })
       .catch((e: unknown) => {
         if (cancelled) return;
         console.error("staff rendering failed", e);
         setSvg("");
-        setError("악보를 그리지 못했습니다.");
+        setError(true);
       });
     return () => {
       cancelled = true;
@@ -261,7 +263,7 @@ export function StaffSnippet({ excerpt, keyGuess, activeNote, terrain, showTerra
     <div className="staff">
       <div className="staff-scroll" ref={scroller}>
         {error ? (
-          <p className="staff-error">{error}</p>
+          <p className="staff-error">{t("staff.drawFailed")}</p>
         ) : (
           <div className="staff-canvas">
             {number !== null && <span className="staff-number" aria-hidden="true">{number}</span>}
@@ -284,16 +286,16 @@ export function StaffSnippet({ excerpt, keyGuess, activeNote, terrain, showTerra
               ref={host}
               className="staff-engraving"
               role="img"
-              aria-label={label ?? `일치 구간 악보: ${excerpt.measures.length}마디, 일치한 음 ${matched}개`}
+              aria-label={label ?? t("staff.excerptLabel", { bars: excerpt.measures.length, n: matched })}
               dangerouslySetInnerHTML={{ __html: svg }}
             />
           </div>
         )}
       </div>
       {legend && <p className="staff-legend">
-        <span className="dot matched" /> 일치한 음 <span className="dot context" /> 앞뒤 음
-        <span className="dot active" /> 지금 나는 음
-        {overlay && showTerrain && <><span className="swatch terrain" /> 맞춰 본 윤곽</>}
+        <span className="dot matched" /> {t("staff.matched")} <span className="dot context" /> {t("staff.context")}
+        <span className="dot active" /> {t("staff.active")}
+        {overlay && showTerrain && <><span className="swatch terrain" /> {t("shape.land")}</>}
       </p>}
     </div>
   );

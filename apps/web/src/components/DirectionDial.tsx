@@ -1,7 +1,9 @@
 import type { KeyboardEvent, PointerEvent } from "react";
+import { useLang } from "@/components/Lang";
 import { compassLabel, normalizeHeading } from "@/lib/viewMap";
 
 export function DirectionDial({ heading, onChange }: { heading: number; onChange: (v: number) => void }) {
+  const { lang, t } = useLang();
   function update(e: PointerEvent<HTMLDivElement>) {
     const rect = e.currentTarget.getBoundingClientRect();
     const dx = e.clientX - rect.left - rect.width / 2;
@@ -14,8 +16,8 @@ export function DirectionDial({ heading, onChange }: { heading: number; onChange
       ArrowDown: heading - step, ArrowLeft: heading - step, Home: 0, End: 359 };
     if (e.key in keys) { e.preventDefault(); onChange(normalizeHeading(keys[e.key])); }
   }
-  return <div className="heading-dial" role="slider" tabIndex={0} aria-label="바라볼 방향" aria-valuemin={0}
-    aria-valuemax={359} aria-valuenow={heading} aria-valuetext={`${compassLabel(heading)} ${heading}도`}
+  return <div className="heading-dial" role="slider" tabIndex={0} aria-label={t("dial.aria")} aria-valuemin={0}
+    aria-valuemax={359} aria-valuenow={heading} aria-valuetext={t("dial.value", { dir: compassLabel(heading, lang), deg: heading })}
     onKeyDown={key} onPointerDown={e => { e.currentTarget.setPointerCapture(e.pointerId); update(e); }}
     onPointerMove={e => { if (e.currentTarget.hasPointerCapture(e.pointerId)) update(e); }}>
     <svg viewBox="0 0 80 80" aria-hidden="true">

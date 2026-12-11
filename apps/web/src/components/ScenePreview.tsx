@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import { useLang } from "@/components/Lang";
 import type { Bar, Find, Place } from "@/lib/expedition";
 import { drawScene } from "@/lib/inkScene";
 
@@ -12,7 +13,7 @@ interface Props {
   playhead: number | null;
   /** The song's pitch range, so the strip matches the ending's. */
   range?: [number, number];
-  /** Bottom-right caption (default "N마디"). */
+  /** Bottom-right caption (default "N마디" in the page's language). */
   caption?: string;
   /** Where the music-box tape goes (see drawScene). */
   tape?: "sky" | "ridge";
@@ -22,6 +23,7 @@ interface Props {
 
 /** One bar's ink-wash scene: the place's ridge with the bar punched on a music-box strip above it. */
 export function ScenePreview({ bar, place, finders, playhead, finderArt, range, caption, tape, buildings }: Props) {
+  const { lang, t } = useLang();
   const canvas = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
     const el = canvas.current;
@@ -34,13 +36,13 @@ export function ScenePreview({ bar, place, finders, playhead, finderArt, range, 
       const ctx = el.getContext("2d");
       if (!ctx) return;
       ctx.scale(ratio, ratio);
-      drawScene(ctx, { x: 0, y: 0, w: width, h: height }, { bar, place, finders, playhead, finderArt, range, caption, tape, buildings });
+      drawScene(ctx, { x: 0, y: 0, w: width, h: height }, { bar, place, finders, playhead, finderArt, range, caption, tape, buildings, lang });
     };
     draw();
     const observer = new ResizeObserver(draw);
     observer.observe(el);
     return () => observer.disconnect();
-  }, [bar, place, finders, playhead, finderArt, range, caption, tape, buildings]);
+  }, [bar, place, finders, playhead, finderArt, range, caption, tape, buildings, lang]);
   return <canvas className="scene-preview" ref={canvas}
-    aria-label={`${bar.index + 1}마디 풍경과 선율`} role="img" />;
+    aria-label={t("scene.aria", { n: bar.index + 1 })} role="img" />;
 }

@@ -11,6 +11,7 @@ import { ShowcaseSection } from "@/components/ShowcaseSection";
 import { SoundPanel } from "@/components/SoundPanel";
 import { CameraCapture, type Shot } from "@/components/CameraCapture";
 import { CompareWithMap, formatPoint, ShotMap } from "@/components/ShotMap";
+import { rich, useLang } from "@/components/Lang";
 import { rotateImage, shrinkImage, type SmallImage } from "@/lib/shrinkImage";
 import { analyze } from "@/lib/api";
 import { photoMeta, readPhotoTags, type PhotoTags } from "@/lib/exif";
@@ -25,6 +26,7 @@ import type { AnalyzeResponse, CaptureMeta, ExcludedRange, PolylinePoint } from 
 type Status = "idle" | "locating" | "analyzing" | "done" | "error";
 
 export default function Home() {
+  const { lang, t } = useLang();
   const conditions = useCaptureConditions();
   // Back from /map: pick up where the user left off. (On a fresh load there is nothing to restore,
   // so the server-rendered and first client render agree.)
@@ -147,7 +149,7 @@ export default function Home() {
       void runAnalysis(shot.file, shot.meta, [], []);
     } else {
       setShutter(shot.shutter);
-      setError(`위치를 얻지 못했습니다(${shot.locationError ?? "알 수 없음"}). 위치를 직접 입력하고 분석을 눌러 주세요.`);
+      setError(t("home.noFix", { reason: shot.locationError ?? t("common.unknown") }));
       setManualOpen(true);
     }
   }
@@ -194,40 +196,35 @@ export default function Home() {
     <main>
       <header>
         <h1>MusicScape</h1>
-        <p className="muted">산 능선과 지붕선을 따라가면 노래가 됩니다. 실제 지형이 부르는 노래를 들어 보세요.</p>
+        <p className="muted">{t("home.tagline")}</p>
       </header>
 
       <ShowcaseSection />
 
       <p className="expedition-banner">
-        <Link href="/walk">2장 도시로 · 다람쥐와 광화문 거리를 걸으며 지붕선의 노래 찾기 →</Link>
+        <Link href="/walk">{t("home.walkBanner")}</Link>
       </p>
       <p className="expedition-banner">
-        <Link href="/expedition">팬 원정대 · 환희의 송가 마디를 함께 모으는 중 →</Link>
+        <Link href="/expedition">{t("home.expeditionBanner")}</Link>
       </p>
 
-      <h2>내 사진 속 능선은 무슨 노래?</h2>
-      <Link href="/map" className="map-link">지도에서 숨은 멜로디 찾기 ↗</Link>
-      <p className="muted">
-        산 능선과 빌딩 스카이라인을 찍으면, 그 윤곽과 닮은 멜로디를 찾아 일치율을 보여줍니다.
-      </p>
+      <h2>{t("home.photoTitle")}</h2>
+      <Link href="/map" className="map-link">{t("home.mapLink")}</Link>
+      <p className="muted">{t("home.photoIntro")}</p>
 
       {missingApi && (
-        <p className="notice error">
-          분석 서버 주소가 없습니다. PC에서 <code>scripts\phone.ps1</code>을 실행하고 표시되는 QR 코드나 링크로 다시
-          열어 주세요.
-        </p>
+        <p className="notice error">{rich(t("home.noApi"), { script: <code>scripts\phone.ps1</code> })}</p>
       )}
 
       <ConditionControls state={conditions} disabled={busy || cameraOpen}/>
       <section className="capture">
         {canUseCamera && (
           <button type="button" className="button primary" disabled={busy || !conditions.settings} onClick={openCamera}>
-            카메라로 찍기
+            {t("home.camera")}
           </button>
         )}
         <label className={`button${canUseCamera ? "" : " primary"}`} aria-disabled={busy}>
-          사진 선택
+          {t("home.choosePhoto")}
           <input
             type="file"
             accept="image/*,.heic,.heif"
@@ -242,12 +239,12 @@ export default function Home() {
         </label>
         {file && (
           <button className="button" disabled={busy || !conditions.settings} onClick={onAnalyze}>
-            {status === "locating" ? "위치 확인 중…" : status === "analyzing" ? "분석 중…" : result ? "다시 분석" : "분석"}
+            {t(status === "locating" ? "home.locating" : status === "analyzing" ? "home.analyzing" : result ? "home.reanalyze" : "home.analyze")}
           </button>
         )}
         {file && (
           <button type="button" className="button" disabled={busy} onClick={rotate}
-            aria-label="사진을 시계 방향으로 90° 돌리기" title="사진이 옆으로 누워 있으면 눌러 주세요">
+            aria-label={t("home.rotateAria")} title={t("home.rotateTitle")}>
             ↻ 90°
           </button>
         )}
@@ -256,35 +253,32 @@ export default function Home() {
         <p className="muted capture-help photo-tags">
           {tags.lat !== null && tags.lon !== null ? (
             <>
-              사진에 담긴 위치를 씁니다: {formatPoint(tags.lat, tags.lon)}
+              {t("home.photoPlace", { point: formatPoint(tags.lat, tags.lon) })}
               {tags.heading_deg !== null
-                ? ` · 촬영 방향 ${compassLabel(tags.heading_deg)} ${Math.round(tags.heading_deg)}°${tags.heading_ref === "M" ? "(자북)" : ""}`
-                : " · 촬영 방향 정보는 없습니다. 위치 직접 입력에 방위각을 넣으면 지형과 맞춰 봅니다."}
+                ? t("home.photoHeading", { dir: compassLabel(tags.heading_deg, lang), deg: Math.round(tags.heading_deg) })
+                  + (tags.heading_ref === "M" ? t("home.magnetic") : "")
+                : t("home.noPhotoHeading")}
             </>
           ) : (
-            "사진에 위치 정보가 없어(휴대폰 브라우저가 지웠을 수도 있습니다) 분석을 누른 곳의 위치와 휴대폰 방향을 씁니다."
+            t("home.noPhotoPlace")
           )}
         </p>
       )}
       {file && turn > 0 && !result && (
-        <p className="muted capture-help">사진을 시계 방향으로 {turn * 90}° 돌려서 분석합니다.</p>
+        <p className="muted capture-help">{t("home.turned", { deg: turn * 90 })}</p>
       )}
       {!file && (
-        <p className="muted capture-help">
-          {canUseCamera
-            ? "카메라로 찍으면 셔터를 누른 순간의 위치·방위·기울기가 함께 기록됩니다. 앨범 사진은 사진에 담긴 위치·방향을 먼저 쓰고, 없으면 분석을 누른 곳의 위치를 씁니다."
-            : "이 화면에서는 카메라를 열 수 없어 사진 선택만 쓸 수 있습니다(카메라는 HTTPS에서만 열립니다)."}
-        </p>
+        <p className="muted capture-help">{t(canUseCamera ? "home.helpCamera" : "home.helpNoCamera")}</p>
       )}
 
       {cameraOpen && <CameraCapture onShot={onShot} onClose={() => setCameraOpen(false)} />}
 
       <details className="manual" open={manualOpen} onToggle={(e) => setManualOpen(e.currentTarget.open)}>
-        <summary>위치 직접 입력</summary>
+        <summary>{t("home.manual")}</summary>
         <div className="manual-grid">
           {(["lat", "lon", "heading"] as const).map((k) => (
             <label key={k}>
-              {k === "lat" ? "위도" : k === "lon" ? "경도" : "방위각(°)"}
+              {t(`home.${k}`)}
               <input
                 disabled={busy || !!capture}
                 inputMode="decimal"
@@ -299,24 +293,24 @@ export default function Home() {
       {error && <p className="error">{error}</p>}
 
       {result && (
-        <div className="edit-tools" role="toolbar" aria-label="윤곽 편집">
+        <div className="edit-tools" role="toolbar" aria-label={t("home.editTools")}>
           <div className="segmented">
             <button type="button" aria-pressed={mode === "exclude"} onClick={() => setMode("exclude")}>
-              구간 제외
+              {t("home.exclude")}
             </button>
             <button type="button" aria-pressed={mode === "draw"} onClick={() => setMode("draw")}>
-              윤곽 직접 그리기
+              {t("home.draw")}
             </button>
           </div>
           {mode === "draw" && (
             <>
               <button type="button" className="button small" disabled={busy}
                 onClick={() => setPoints(fromContour(result.fused_contour))}>
-                현재 윤곽에서 시작
+                {t("home.fromContour")}
               </button>
               <button type="button" className="button small" disabled={busy || points.length === 0}
                 onClick={() => setPoints([])}>
-                모두 지우기
+                {t("home.clearAll")}
               </button>
             </>
           )}
@@ -344,17 +338,13 @@ export default function Home() {
         <div className="edit-apply">
           <label className="spike-option">
             <input type="checkbox" checked={noSpikes} disabled={busy} onChange={(e) => setNoSpikes(e.target.checked)} />
-            전봇대처럼 가늘게 솟은 것 빼기
-            <small>폭이 화면의 2.5%보다 좁게 툭 솟은 곳만 뺍니다. 가는 탑이나 첨탑도 빠질 수 있어 기본은 꺼져 있습니다.</small>
+            {t("home.noSpikes")}
+            <small>{t("home.noSpikesHelp")}</small>
           </label>
           <button type="button" className="button primary" disabled={busy || !edited} onClick={onAnalyze}>
-            {status === "analyzing" ? "반영 중…" : "수정 반영"}
+            {t(status === "analyzing" ? "home.applying" : "home.apply")}
           </button>
-          <small>
-            {edited
-              ? "고친 윤곽·제외 구간은 아직 결과에 반영되지 않았습니다. '수정 반영'을 누르면 다시 분석해 음악을 새로 찾습니다."
-              : "제외 구간을 긋거나 윤곽을 고친 뒤 '수정 반영'을 누르면 결과와 음악에 반영됩니다."}
-          </small>
+          <small>{t(edited ? "home.editedPending" : "home.editHelp")}</small>
         </div>
       )}
 
@@ -374,7 +364,7 @@ export default function Home() {
             disabled={result.fused_contour.samples.every((v) => v === null)}
             suggestedKey={topKey}
           />
-          <h2>어울리는 음악</h2>
+          <h2>{t("common.matchedMusic")}</h2>
           <MatchList matches={result.matches} playingId={playing} playhead={playhead} onTogglePlay={toggleMatch}
             contour={result.fused_contour.samples} photo={smallPhoto} />
         </>

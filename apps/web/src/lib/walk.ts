@@ -1,6 +1,8 @@
 // City walk (docs/GAME_DESIGN.md §14), built by services/api/scripts/build_walk.py.
 // One static file per street: the line to walk and the stops where the skyline plays a phrase.
 import { barEvents, type Bar, type Place } from "./expedition.ts";
+import { translate, type Lang } from "./i18n.ts";
+import { placeName } from "./i18n/names.ts";
 import { contourToMelody, type Key, type NoteEvent } from "./melody.ts";
 import { steadyBar } from "./showcase.ts";
 
@@ -132,14 +134,14 @@ export function forkBetween(lines: WalkLine[], line: number, from: number, to: n
 /** One way on at a fork: the line to take, from where, and a label with the turn it needs. */
 export interface ForkWay { line: number; at: number; label: string }
 
-export function forkWays(lines: WalkLine[], fork: Fork, heading: number): ForkWay[] {
+export function forkWays(lines: WalkLine[], fork: Fork, heading: number, lang: Lang = "ko"): ForkWay[] {
   const ways: { line: number; at: number }[] = [];
   if (fork.at < lineLength(lines[fork.line]) - 1) ways.push({ line: fork.line, at: fork.at });
   ways.push({ line: fork.branch, at: 0 });
   return ways.map((w) => {
     const d = turnBetween(heading, poseAt(lines[w.line].route, w.at + 1).bearing);
     const arrow = Math.abs(d) <= 35 ? "↑" : Math.abs(d) >= 145 ? "↓" : d > 0 ? "→" : "←";
-    return { ...w, label: `${arrow} ${lines[w.line].name}` };
+    return { ...w, label: `${arrow} ${placeName(lines[w.line].name, lang)}` };
   });
 }
 
@@ -367,6 +369,11 @@ export type Gait = "idle" | "walk" | "run" | "back" | "turn-left" | "turn-right"
 /** Who walks: one of the two trail friends. */
 export type Friend = "squirrel" | "mouse";
 export const FRIENDS: Record<Friend, string> = { squirrel: "다람쥐", mouse: "시골 쥐" };
+
+/** A friend's name in `lang` (the country mouse of the fable: "country mouse", "乡下老鼠"). */
+export function friendName(friend: Friend, lang: Lang = "ko"): string {
+  return translate(lang, `friend.${friend}`);
+}
 const FRIEND_KEY = "musicscape.walk.friend";
 
 /** A stored choice, the squirrel when there is none or it is not one of the friends. */
@@ -417,14 +424,14 @@ export function landmarkNear(walk: Walk, lat: number, lon: number, within = 60):
 }
 
 /** Where to turn to hear the stop, from the walker's point of view. */
-export function hint(heading: number, target: number): string {
+export function hint(heading: number, target: number, lang: Lang = "ko"): string {
   const d = turnBetween(heading, target);
   const a = Math.abs(d);
-  if (a <= FOUND_TOLERANCE) return "여기! 이 방향이야.";
-  const side = d > 0 ? "오른쪽" : "왼쪽";
-  if (a <= 30) return `조금만 더 ${side}으로…`;
-  if (a <= 120) return `${side}에서 소리가 나!`;
-  return `뒤쪽에서 소리가 나. ${side}으로 돌아볼까?`;
+  if (a <= FOUND_TOLERANCE) return translate(lang, "walk.hint.here");
+  const side = translate(lang, d > 0 ? "walk.right" : "walk.left");
+  if (a <= 30) return translate(lang, "walk.hint.little", { side });
+  if (a <= 120) return translate(lang, "walk.hint.side", { side });
+  return translate(lang, "walk.hint.behind", { side });
 }
 
 /** A near wall fills the whole view: no bends to sing. */
@@ -491,10 +498,10 @@ export function collections(walk: Walk, collected: string[]): Collection[] {
 }
 
 /** For a song hidden in several places on this walk: "●○ 같은 곡이 1곳 더 숨어 있어요"; "" when only one. */
-export function moreHidden(found: number, total: number): string {
+export function moreHidden(found: number, total: number, lang: Lang = "ko"): string {
   if (total <= 1) return "";
   const dots = "●".repeat(Math.min(found, total)) + "○".repeat(Math.max(0, total - found));
-  return found >= total ? `${dots} 다 모았어요` : `${dots} 같은 곡이 ${total - found}곳 더 숨어 있어요`;
+  return found >= total ? translate(lang, "walk.allFound", { dots }) : translate(lang, "walk.more", { dots, n: total - found });
 }
 
 /** Phrases played one after another with a short breath between them. */

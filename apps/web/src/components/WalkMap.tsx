@@ -3,6 +3,9 @@
 import { useEffect, useRef, useState } from "react";
 import type { Map as MapLibre, Marker } from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
+import { useLang } from "@/components/Lang";
+import type { Key } from "@/lib/i18n";
+import { placeName } from "@/lib/i18n/names";
 import { walkLines, type Friend, type Gait, type Walk } from "@/lib/walk";
 
 const BASE = process.env.NEXT_PUBLIC_BASE_PATH ?? "";
@@ -98,7 +101,8 @@ export function WalkMap({ walk, lat, lon, bearing, gait, listening, say, found, 
   const stops = useRef(new Map<string, HTMLDivElement>());
   const start = useRef({ lat, lon, bearing });
   const [ready, setReady] = useState(false);
-  const [error, setError] = useState("");
+  const [error, setError] = useState<Key | "">("");
+  const { lang, t } = useLang();
 
   useEffect(() => {
     let disposed = false;
@@ -113,7 +117,7 @@ export function WalkMap({ walk, lat, lon, bearing, gait, listening, say, found, 
       });
       map.current = created;
       created.on("error", () => {
-        if (!created.isStyleLoaded() && !disposed) setError("지도 타일을 불러오지 못했습니다.");
+        if (!created.isStyleLoaded() && !disposed) setError("common.mapTilesFailed");
       });
       created.on("load", () => {
         if (disposed) return;
@@ -136,12 +140,9 @@ export function WalkMap({ walk, lat, lon, bearing, gait, listening, say, found, 
         const element = document.createElement("div");
         element.className = "walk-stop";
         element.textContent = "♪";
-        element.title = "여기로 달려가기";
         element.addEventListener("click", (e) => { e.stopPropagation(); pick.current?.(spot.id); });
         const place = spot.bar.places[0];
         markers.push(new Marker({ element }).setLngLat([place.lon, place.lat]).addTo(created));
-        // After the Marker, which names every element "Map marker".
-        element.setAttribute("aria-label", "소리 나는 곳으로 달려가기");
         placed.set(spot.id, element);
       }
       const element = document.createElement("div");
@@ -151,7 +152,7 @@ export function WalkMap({ walk, lat, lon, bearing, gait, listening, say, found, 
         + `<div class="walker-art" style="background-image:url('${BASE}/expeditions/trail-friends.webp')"></div>`;
       const marker = new Marker({ element, anchor: "bottom" }).setLngLat([start.current.lon, start.current.lat]).addTo(created);
       walker.current = { marker, element };
-    }).catch(() => { if (!disposed) setError("지도를 열 수 없습니다. 브라우저의 WebGL 지원을 확인해 주세요."); });
+    }).catch(() => { if (!disposed) setError("common.mapNoWebgl"); });
     return () => {
       disposed = true;
       markers.forEach((m) => m.remove());
@@ -190,6 +191,12 @@ export function WalkMap({ walk, lat, lon, bearing, gait, listening, say, found, 
     stops.current.forEach((el, id) => el.classList.toggle("target", id === target));
   }, [target, ready]);
 
+  // Named in the page's language, again whenever it changes (after the Marker, which names every
+  // element "Map marker").
+  useEffect(() => {
+    stops.current.forEach((el) => { el.title = t("wmap.runTitle"); el.setAttribute("aria-label", t("wmap.runAria")); });
+  }, [t, ready]);
+
   // Swap the puppet in place (the map stays): its own shapes, the friend's colors and face.
   useEffect(() => {
     const el = walker.current?.element;
@@ -200,8 +207,8 @@ export function WalkMap({ walk, lat, lon, bearing, gait, listening, say, found, 
   }, [friend, ready]);
 
   return <>
-    <div className="walk-map" ref={host} role="img" aria-label={`${walk.name} 거리 지도`} />
-    {error && <div className="tile-error" role="alert">{error}</div>}
+    <div className="walk-map" ref={host} role="img" aria-label={t("wmap.aria", { name: placeName(walk.name, lang) })} />
+    {error && <div className="tile-error" role="alert">{t(error)}</div>}
     <small className="map-attribution"><a href="https://openfreemap.org/">OpenFreeMap</a> · <a href="https://openmaptiles.org/">OpenMapTiles</a> · <a href="https://www.openstreetmap.org/copyright">© OpenStreetMap</a></small>
   </>;
 }

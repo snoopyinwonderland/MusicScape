@@ -2,6 +2,7 @@
 // music-box paper strip in the sky (holes: pitch up, note value across), a playhead, and the finders.
 import type { Bar, Find, Place } from "./expedition";
 import { barBeats, finderCell, nameHue } from "./expedition.ts";
+import { translate, type Lang } from "./i18n.ts";
 
 export interface Rect { x: number; y: number; w: number; h: number }
 
@@ -237,7 +238,7 @@ function fillLayer(ctx: CanvasRenderingContext2D, values: (number | null)[], rec
 }
 
 function drawFinder(ctx: CanvasRenderingContext2D, art: HTMLImageElement | null,
-  cx: number, ground: number, size: number, finder: Find) {
+  cx: number, ground: number, size: number, finder: Find, me: string) {
   ctx.save();
   if (art) {
     const cell = art.naturalWidth / 2;
@@ -249,7 +250,7 @@ function drawFinder(ctx: CanvasRenderingContext2D, art: HTMLImageElement | null,
   ctx.font = `600 ${fontSize}px system-ui, sans-serif`;
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
-  const label = finder.mine ? `${finder.name} (나)` : finder.name;
+  const label = finder.mine ? `${finder.name} ${me}` : finder.name;
   const width = Math.min(ctx.measureText(label).width + fontSize, size);
   ctx.fillStyle = "#fff8e9";
   ctx.beginPath();
@@ -271,8 +272,10 @@ export interface SceneOptions {
   detail?: number;
   /** Pitch range of the strip; pass the whole song's so every scene uses the same rows. */
   range?: [number, number];
-  /** Bottom-right caption; default "N마디", empty for none. */
+  /** Bottom-right caption; default "N마디" in `lang`, empty for none. */
   caption?: string;
+  /** Language of the default caption and of the "(me)" by the player's own name. */
+  lang?: Lang;
   /** "sky": the strip floats above (expedition); "ridge": the holes lie over the ridge to compare. */
   tape?: "sky" | "ridge";
   /** Street scenes: draw the roofs standing above the land as solid ink (see `buildingTops`). */
@@ -388,8 +391,10 @@ function drawBuildings(ctx: CanvasRenderingContext2D, blocks: Block[], rect: Rec
 }
 
 export function drawScene(ctx: CanvasRenderingContext2D, rect: Rect,
-  { bar, place, finders, finderArt, playhead, detail = 1, range = pitchRange([bar]),
-    caption = `${bar.index + 1}마디${bar.required ? "" : " · 이음"}`, tape = "sky", buildings = false }: SceneOptions) {
+  { bar, place, finders, finderArt, playhead, detail = 1, range = pitchRange([bar]), lang = "ko",
+    caption = translate(lang, bar.required ? "common.bar" : "scene.bridge", { n: bar.index + 1 }),
+    tape = "sky", buildings = false }: SceneOptions) {
+  const me = translate(lang, "common.me");
   ctx.save();
   ctx.beginPath();
   ctx.rect(rect.x, rect.y, rect.w, rect.h);
@@ -447,7 +452,7 @@ export function drawScene(ctx: CanvasRenderingContext2D, rect: Rect,
   const firstX = rect.x + rect.w * 0.025 + size / 2;
   const shown = finders.slice(0, 4);
   shown.forEach((f, k) => {
-    drawFinder(ctx, finderArt, firstX + k * size * 1.07, rect.y + rect.h * 0.90, size, f);
+    drawFinder(ctx, finderArt, firstX + k * size * 1.07, rect.y + rect.h * 0.90, size, f, me);
   });
   if (finders.length > shown.length) {
     ctx.fillStyle = ink(0.7);

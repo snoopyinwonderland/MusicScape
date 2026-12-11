@@ -1,4 +1,5 @@
 import { apiUrl } from "./apiBase";
+import { tNow } from "./i18n";
 import type { AnalyzeResponse, CaptureMeta, ScanRequest, ScanResponse, ViewpointRequest, ViewpointResponse } from "./types";
 
 /** `fetch` against the API; an unreachable server (PC off, tunnel down) gets a readable error. */
@@ -7,7 +8,7 @@ async function call(path: string, init: RequestInit): Promise<Response> {
     return await fetch(apiUrl(path), init);
   } catch (e) {
     if (e instanceof DOMException && e.name === "AbortError") throw e;
-    throw new Error("분석 서버에 연결하지 못했습니다. PC의 서버와 터널이 켜져 있는지 확인해 주세요.");
+    throw new Error(tNow("api.unreachable"));
   }
 }
 
@@ -28,7 +29,7 @@ async function postView<T>(path: string, input: ViewpointRequest | ScanRequest, 
   const res = await call(`/api/v1/viewpoint${path}`, {
     method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(input), signal,
   });
-  if (!res.ok) throw new Error(`지형을 조회하지 못했습니다 (HTTP ${res.status}).`);
+  if (!res.ok) throw new Error(tNow("api.terrainHttp", { status: res.status }));
   return res.json();
 }
 

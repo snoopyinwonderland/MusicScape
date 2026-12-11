@@ -2,6 +2,8 @@
 
 import { useEffect, useRef, useState } from "react";
 
+import { useLang } from "@/components/Lang";
+import { tNow, type T } from "@/lib/i18n";
 import { getPosition, watchOrientation, watchPosition, type Fix, type Orientation } from "@/lib/sensors";
 import type { CaptureMeta } from "@/lib/types";
 
@@ -29,6 +31,7 @@ interface Props {
  * The frame is sent without EXIF; the server assumes a main-camera field of view.
  */
 export function CameraCapture({ onShot, onClose }: Props) {
+  const { t } = useLang();
   const video = useRef<HTMLVideoElement>(null);
   const fix = useRef<Fix | null>(null);
   const orientation = useRef<Orientation>({ heading_accuracy_deg: null, heading_deg: null, pitch_deg: null, roll_deg: null });
@@ -43,7 +46,7 @@ export function CameraCapture({ onShot, onClose }: Props) {
     let cancelled = false;
     (async () => {
       try {
-        if (!navigator.mediaDevices?.getUserMedia) throw new Error("이 브라우저에서는 카메라를 열 수 없습니다.");
+        if (!navigator.mediaDevices?.getUserMedia) throw new Error(tNow("camera.unsupported"));
         const opened = await navigator.mediaDevices.getUserMedia({
           audio: false,
           // 4:3 keeps the whole sensor width, which is what the default field of view assumes.
@@ -60,7 +63,7 @@ export function CameraCapture({ onShot, onClose }: Props) {
           await el.play().catch(() => undefined);
         }
       } catch (e) {
-        if (!cancelled) setCameraError(cameraMessage(e));
+        if (!cancelled) setCameraError(cameraMessage(e, tNow));
       }
     })();
     return () => {
@@ -108,7 +111,7 @@ export function CameraCapture({ onShot, onClose }: Props) {
     const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.92));
     if (!blob) {
       setTaking(false);
-      setCameraError("사진을 만들지 못했습니다. 다시 찍어 주세요.");
+      setCameraError(t("camera.encodeFailed"));
       return;
     }
     const file = new File([blob], `musicscape-${at}.jpg`, { type: "image/jpeg" });
@@ -137,7 +140,7 @@ export function CameraCapture({ onShot, onClose }: Props) {
   const level = roll !== null && Math.abs(roll) <= LEVEL_DEG;
 
   return (
-    <div className="camera" role="dialog" aria-label="카메라">
+    <div className="camera" role="dialog" aria-label={t("camera.aria")}>
       <video ref={video} className="camera-view" playsInline muted autoPlay
         onLoadedMetadata={() => setReady(true)} />
       {ready && roll !== null && (
@@ -147,30 +150,30 @@ export function CameraCapture({ onShot, onClose }: Props) {
       )}
       <div className="camera-status" aria-live="polite">
         <span className={gps.accuracy !== null ? "ok" : ""}>
-          {gps.accuracy !== null ? `GPS ±${Math.round(gps.accuracy)}m` : gps.error ? "GPS 없음" : "GPS 찾는 중…"}
+          {gps.accuracy !== null ? `GPS ±${Math.round(gps.accuracy)}m` : t(gps.error ? "camera.gpsNone" : "camera.gpsSearching")}
         </span>
         <span className={live.heading_deg !== null ? "ok" : ""}>
-          {live.heading_deg !== null ? `방위 ${Math.round(live.heading_deg)}°` : "방위 없음"}
+          {live.heading_deg !== null ? t("camera.heading", { deg: Math.round(live.heading_deg) }) : t("common.noHeading")}
         </span>
         <span className={level ? "ok" : ""}>
-          {roll !== null ? `기울기 ${roll > 0 ? "+" : ""}${roll.toFixed(1)}°` : "기울기 없음"}
+          {roll !== null ? t("camera.tilt", { deg: `${roll > 0 ? "+" : ""}${roll.toFixed(1)}` }) : t("camera.noTilt")}
         </span>
       </div>
       {cameraError && <p className="camera-error">{cameraError}</p>}
-      <p className="camera-hint">능선이나 건물 윤곽이 화면 가운데쯤 오게, 수평을 맞춰 찍어 주세요.</p>
+      <p className="camera-hint">{t("camera.hint")}</p>
       <div className="camera-controls">
-        <button type="button" className="button" onClick={onClose}>닫기</button>
-        <button type="button" className="shutter" aria-label="촬영" disabled={!ready || taking} onClick={shoot} />
+        <button type="button" className="button" onClick={onClose}>{t("common.close")}</button>
+        <button type="button" className="shutter" aria-label={t("camera.shutter")} disabled={!ready || taking} onClick={shoot} />
         <span className="camera-spacer" />
       </div>
     </div>
   );
 }
 
-function cameraMessage(e: unknown): string {
+function cameraMessage(e: unknown, t: T): string {
   const name = e instanceof DOMException ? e.name : "";
-  if (name === "NotAllowedError") return "카메라 권한이 거부되었습니다. 브라우저 설정에서 허용하거나 '사진 선택'을 써 주세요.";
-  if (name === "NotFoundError" || name === "OverconstrainedError") return "사용할 수 있는 카메라가 없습니다.";
-  if (typeof window !== "undefined" && !window.isSecureContext) return "카메라는 HTTPS 주소에서만 열립니다.";
+  if (name === "NotAllowedError") return t("camera.denied");
+  if (name === "NotFoundError" || name === "OverconstrainedError") return t("camera.none");
+  if (typeof window !== "undefined" && !window.isSecureContext) return t("camera.https");
   return e instanceof Error ? e.message : String(e);
 }

@@ -1,8 +1,13 @@
+import { translate, type Lang } from "./i18n.ts";
+
 export const HFOV = 60;
 export const normalizeHeading = (deg: number) => ((deg % 360) + 360) % 360;
 
-export function compassLabel(deg: number) {
-  return ["북", "북동", "동", "남동", "남", "남서", "서", "북서"][Math.round(normalizeHeading(deg) / 45) % 8];
+const COMPASS = ["n", "ne", "e", "se", "s", "sw", "w", "nw"] as const;
+
+/** Short compass point for a heading ("북동", "NE", "东北"). */
+export function compassLabel(deg: number, lang: Lang = "ko") {
+  return translate(lang, `compass.${COMPASS[Math.round(normalizeHeading(deg) / 45) % 8]}`);
 }
 
 /** Match the server's pinhole projection and interpolate across true north. */

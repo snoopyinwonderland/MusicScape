@@ -3,21 +3,25 @@
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
+import { useLang } from "@/components/Lang";
 import { PhraseStaff } from "@/components/PhraseStaff";
 import { ScenePreview } from "@/components/ScenePreview";
 import { WalkMap } from "@/components/WalkMap";
 import { barEvents, type Bar } from "@/lib/expedition";
+import { composerName, placeName, songTitle } from "@/lib/i18n/names";
 import { saveMapStart } from "@/lib/mapStart";
 import type { Key } from "@/lib/melody";
 import { play, stopPlayback } from "@/lib/player";
-import { barKey, compassName } from "@/lib/showcase";
+import { barKey } from "@/lib/showcase";
+import { compassLabel } from "@/lib/viewMap";
 import {
   canStand, collections, facesPhrase, forkBetween, forksOn, forkWays, hint, isWall, joinedEvents, joinedSpans, knownCollected, landmarkNear,
   lineLength, loadCollected, moreHidden, moveBy, nearestLine, nearestView, parseWalk, parseWalkIndex, poseAt, QUIET_BAR, saveCollected,
   routeBetween, routeLength, runOn, skylineBar, skylinePlace, spanPlayhead, spotInEarshot, stickAt, stickAxis, stopBetween, turnBetween, walkLines,
-  FRIENDS, loadFriend, saveFriend, type Fork, type Friend, type Gait, type Leg, type Walk, type WalkEntry, type WalkSpot,
+  FRIENDS, friendName, loadFriend, saveFriend, type Fork, type Friend, type Gait, type Leg, type Walk, type WalkEntry, type WalkSpot,
 } from "@/lib/walk";
-import { LANDMARK_LINES, pickLine, type LineKind } from "@/lib/walkLines";
+import { landmarkLine, pickLine, type LineKind } from "@/lib/walkLines";
+import { translate } from "@/lib/i18n";
 import "./walk.css";
 
 const BASE = process.env.NEXT_PUBLIC_BASE_PATH ?? "";
@@ -55,9 +59,13 @@ function capture(e: React.PointerEvent<HTMLElement>) {
 interface View { lat: number; lon: number; heading: number; gait: Gait }
 
 export default function WalkPage() {
+  const { lang, t } = useLang();
+  // Read by the callbacks below without making them new (which would reload the walk).
+  const langRef = useRef(lang);
+  useEffect(() => { langRef.current = lang; }, [lang]);
   const [walk, setWalk] = useState<Walk | null>(null);
   const [walks, setWalks] = useState<WalkEntry[]>([]);
-  const [error, setError] = useState("");
+  const [error, setError] = useState(false);
   const [view, setView] = useState<View>({ lat: 0, lon: 0, heading: 0, gait: "idle" });
   const [auto, setAuto] = useState(false);
   const [line, setLine] = useState("");
@@ -102,7 +110,8 @@ export default function WalkPage() {
     setLine(text);
     lineTimer.current = window.setTimeout(() => setLine(""), ms);
   }, []);
-  const sayKind = useCallback((kind: LineKind, ms?: number) => say(pickLine(kind, lastLine.current.text), ms), [say]);
+  const sayKind = useCallback((kind: LineKind, ms?: number) =>
+    say(pickLine(kind, lastLine.current.text, Math.random, langRef.current), ms), [say]);
 
   // After the first render, so server and client agree.
   useEffect(() => setFriend(loadFriend()), []);
@@ -123,7 +132,7 @@ export default function WalkPage() {
         setCollected(knownCollected(parsed, loadCollected(parsed.id)));
         sayKind("start", 5000);
       })
-      .catch(() => setError("걷기 길을 불러오지 못했습니다."));
+      .catch(() => setError(true));
     fetch(`${BASE}/walk/index.json`)
       .then((r) => (r.ok ? r.json() : null))
       .then((data) => setWalks(parseWalkIndex(data)))
@@ -300,16 +309,17 @@ export default function WalkPage() {
 
   // Things the squirrel notices: a sound nearby, finding it, a landmark, a wall, and idle chatter.
   const spotId = spot?.id ?? null;
-  useEffect(() => { if (spotId) say("어? 무슨 소리지?", 2200); }, [spotId, say]);
+  useEffect(() => { if (spotId) say(translate(langRef.current, "walk.whatSound"), 2200); }, [spotId, say]);
   useEffect(() => { if (facing) sayKind("found", 2600); }, [facing, sayKind]);
   // Turning to a sound puts its staff back in place of a music-box song's.
   useEffect(() => { if (facing) setBoxPick(null); }, [facing, spotId]);
   // A song picked down in the music box shows its staff up here: bring it into view.
   useEffect(() => { if (boxPick) sceneRef.current?.scrollIntoView({ block: "nearest", behavior: "smooth" }); }, [boxPick]);
   useEffect(() => {
-    if (!landmark || spokenLandmarks.current.has(landmark) || !LANDMARK_LINES[landmark]) return;
+    const words = landmark ? landmarkLine(landmark, langRef.current) : undefined;
+    if (!landmark || spokenLandmarks.current.has(landmark) || !words) return;
     spokenLandmarks.current.add(landmark);
-    say(LANDMARK_LINES[landmark], 5000);
+    say(words, 5000);
   }, [landmark, say]);
   const wall = !!frontPlace && !facing && isWall(frontPlace.ridge);
   // Not while running to a tapped stop: the view sweeps past walls on the way.
@@ -361,8 +371,8 @@ export default function WalkPage() {
   }, [walk, look, playhead, spot, facing, key, collect, silence, sayKind]);
   useEffect(() => { listenRef.current = listen; }, [listen]);
 
-  if (error) return <main className="walk-page"><p className="error">{error}</p><Link href="/">← 처음으로</Link></main>;
-  if (!walk) return <main className="walk-page"><p className="muted">거리로 나가는 중…</p></main>;
+  if (error) return <main className="walk-page"><p className="error">{t("walk.loadFailed")}</p><Link href="/">{t("common.back")}</Link></main>;
+  if (!walk) return <main className="walk-page"><p className="muted">{t("walk.loading")}</p></main>;
 
   const found = new Set(collected);
   const heard = !!spot && found.has(spot.id);
@@ -371,11 +381,11 @@ export default function WalkPage() {
   // The music-box song shown in the staff area: the one playing, else the one picked.
   const picked = box.find((c) => c.song.id === (boxPlaying ?? boxPick)) ?? null;
   const pickedSpans = picked ? joinedSpans(picked.bars) : [];
-  const bubble = line || (spot && !facing ? hint(view.heading, spot.bar.places[0].heading) : "");
+  const bubble = line || (spot && !facing ? hint(view.heading, spot.bar.places[0].heading, lang) : "");
   const lines = walkLines(walk);
   const here = nearestLine(lines, view.lat, view.lon);
   const progress = Math.round((here.at / (lineLength(lines[here.line]) || 1)) * 100);
-  const ways = fork ? forkWays(lines, fork, view.heading) : [];
+  const ways = fork ? forkWays(lines, fork, view.heading, lang) : [];
 
   function go(line: number, at: number) {
     autoLine.current = line;
@@ -413,7 +423,7 @@ export default function WalkPage() {
     }
     runRef.current = { legs, speed: Math.max(RUN_SPEED, length / RUN_SECONDS), spot: target };
     setRunning(target.id);
-    say(length > 300 ? "저기까지 달려간다!" : "저기다!", 2000);
+    say(t(length > 300 ? "walk.runFar" : "walk.runNear"), 2000);
   }
 
   function startAuto() {
@@ -512,43 +522,43 @@ export default function WalkPage() {
 
   return <main className="walk-page">
     <header className="walk-head">
-      <Link href="/" className="back" aria-label="처음으로">←</Link>
+      <Link href="/" className="back" aria-label={t("common.home")}>←</Link>
       <div>
-        <h1>도시 걷기 · {walk.city ? `${walk.city} ` : ""}{walk.name}</h1>
-        <p>2장 도시: 산에서 내려온 {FRIENDS[friend]}를 직접 걷게 해 보세요. 바라보는 쪽 풍경이 눈앞에 펼쳐지고, 지붕선이 노래하는 곳이 숨어 있어요.</p>
+        <h1>{t("walk.title", { where: `${walk.city ? `${placeName(walk.city, lang)} ` : ""}${placeName(walk.name, lang)}` })}</h1>
+        <p>{t("walk.intro", { friend: friendName(friend, lang) })}</p>
       </div>
     </header>
-    <div className="walk-friends" role="radiogroup" aria-label="누구와 걸을까요">
+    <div className="walk-friends" role="radiogroup" aria-label={t("walk.friendsAria")}>
       {(Object.keys(FRIENDS) as Friend[]).map((f) => <button key={f} role="radio" aria-checked={friend === f}
-        className={friend === f ? "on" : ""} onClick={() => choose(f)}>{FRIENDS[f]}</button>)}
+        className={friend === f ? "on" : ""} onClick={() => choose(f)}>{friendName(f, lang)}</button>)}
     </div>
-    {walks.length > 1 && <nav className="walk-cities" aria-label="다른 도시 걷기">
+    {walks.length > 1 && <nav className="walk-cities" aria-label={t("walk.citiesAria")}>
       {walks.map((w) => w.id === walk.id
-        ? <span key={w.id} className="on" aria-current="page">{w.city}</span>
+        ? <span key={w.id} className="on" aria-current="page">{placeName(w.city, lang)}</span>
         // A full page load: every walk starts fresh (its own route, stops and music box).
-        : <a key={w.id} href={`${BASE}/walk/?route=${w.id}`} title={w.name}>{w.city}</a>)}
+        : <a key={w.id} href={`${BASE}/walk/?route=${w.id}`} title={placeName(w.name, lang)}>{placeName(w.city, lang)}</a>)}
     </nav>}
 
     <div className="walk-stage">
       <div className="walk-front" onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp}
-        onPointerCancel={() => { drag.current = null; }} aria-label="눈앞 풍경">
+        onPointerCancel={() => { drag.current = null; }} aria-label={t("walk.frontAria")}>
         {frontPlace
           ? <ScenePreview bar={frontBar} place={frontPlace} finders={[]} finderArt={null} playhead={playhead} caption="" tape="ridge" buildings />
           : <div className="scene-preview walk-blank" />}
-        <span className="walk-compass">{compassName(view.heading)} {Math.round(view.heading)}°{landmark ? ` · ${landmark}` : ""}</span>
-        {spot && <span className={`walk-ear${facing ? " on" : ""}`}>{facing ? "♪ 소리 나는 쪽" : "♪ 근처에서 소리가 나요"}</span>}
+        <span className="walk-compass">{compassLabel(view.heading, lang)} {Math.round(view.heading)}°{landmark ? ` · ${placeName(landmark, lang)}` : ""}</span>
+        {spot && <span className={`walk-ear${facing ? " on" : ""}`}>{t(facing ? "walk.facing" : "walk.near")}</span>}
       </div>
       <div className="walk-map-wrap">
         <WalkMap walk={walk} lat={view.lat} lon={view.lon} bearing={view.heading}
           gait={view.gait} listening={!!spot} say={bubble} found={found} friend={friend} onPick={runTo} target={running} />
-        <div className="walk-progress" aria-label={`${lines.length > 1 ? lines[here.line].name : "길"}의 ${progress}%`}>
+        <div className="walk-progress" aria-label={t("walk.progress", { line: lines.length > 1 ? placeName(lines[here.line].name, lang) : t("walk.street"), pct: progress })}>
           <span style={{ width: `${progress}%` }} /></div>
       </div>
     </div>
 
     <div className="walk-controls">
       <div className={`walk-stick${knob ? " on" : ""}`} role="group"
-        aria-label="조종 스틱: 위로 밀면 걷고, 옆으로 밀면 돌아요. 많이 밀수록 빨라요 (방향키나 WASD도 돼요)"
+        aria-label={t("walk.stickAria")}
         onPointerDown={stickDown} onPointerMove={(e) => { if (e.currentTarget.hasPointerCapture(e.pointerId)) stickMove(e); }} onPointerUp={stickUp} onPointerCancel={stickUp}
         onLostPointerCapture={stickUp} onContextMenu={(e) => e.preventDefault()}>
         <span className="stick-mark up" aria-hidden="true">▲</span>
@@ -560,71 +570,67 @@ export default function WalkPage() {
       </div>
       <div className="walk-side">
         <button className="button primary" onClick={listen} disabled={!look}>
-          {playhead !== null ? "■ 멈춤" : facing ? "▶ 지붕선 노래 듣기" : "▶ 이 방향 듣기"}</button>
+          {t(playhead !== null ? "common.stop" : facing ? "walk.listenRoof" : "walk.listenHere")}</button>
         {fork
-          ? <div className="walk-fork" role="group" aria-label="갈림길: 어느 길로 갈까요">
-              <span className="muted">갈림길</span>
+          ? <div className="walk-fork" role="group" aria-label={t("walk.forkAria")}>
+              <span className="muted">{t("walk.fork")}</span>
               {ways.map((w) => <button key={w.line} className="button" onClick={() => takeWay(w.line, w.at)}>{w.label}</button>)}
             </div>
           : running
-            ? <button className="button" onClick={stopAuto}>■ 달리기 멈추기</button>
+            ? <button className="button" onClick={stopAuto}>{t("walk.stopRun")}</button>
           : auto
-            ? <button className="button" onClick={stopAuto}>■ 자동 걷기 멈추기</button>
-            : <button className="button" onClick={startAuto}>{spot ? "계속 걷기 →" : "길 따라 자동 걷기 →"}</button>}
-        {spot && !facing && <button className="button" onClick={faceSound}>소리 나는 쪽 보기</button>}
-        <span className="muted walk-count">뮤직박스 {collected.length}/{walk.spots.length} · 방향키·WASD로 걷고, 스페이스로 들어요. 지도의 ♪를 누르면 거기까지 달려가요</span>
+            ? <button className="button" onClick={stopAuto}>{t("walk.stopAuto")}</button>
+            : <button className="button" onClick={startAuto}>{t(spot ? "walk.keepWalking" : "walk.auto")}</button>}
+        {spot && !facing && <button className="button" onClick={faceSound}>{t("walk.faceSound")}</button>}
+        <span className="muted walk-count">{t("walk.count", { n: collected.length, total: walk.spots.length })}</span>
       </div>
     </div>
 
     {picked
-      ? <section className="walk-scene" ref={sceneRef} aria-label={`${picked.song.ko} 악보`}>
+      ? <section className="walk-scene" ref={sceneRef} aria-label={t("walk.scoreAria", { song: songTitle(picked.song, lang) })}>
           <div className="walk-box-staff">
             {picked.bars.map((b, i) => <div key={b.index}>
               <PhraseStaff bar={b} landscape playhead={boxPlaying === picked.song.id ? spanPlayhead(pickedSpans[i], boxPlayhead) : null} />
             </div>)}
           </div>
           <div className="walk-answer">
-            <span className="hero-song">♪ {picked.song.ko}</span>
-            <span className="muted"> · {picked.song.composer} · 모양 닮음 {Math.max(...picked.bars.map(likeness))}점</span>
+            <span className="hero-song">♪ {songTitle(picked.song, lang)}</span>
+            <span className="muted"> · {composerName(picked.song.composer, lang)} · {t("common.likeness", { n: Math.max(...picked.bars.map(likeness)) })}</span>
             {" "}<button className="walk-scene-close" onClick={() => { if (boxPlaying) silence(); setBoxPick(null); }}>
-              {spot && facing ? "소리 나는 곳 악보로" : "닫기"}</button>
+              {t(spot && facing ? "walk.toSound" : "common.close")}</button>
           </div>
         </section>
-      : spot && facing && <section className="walk-scene" ref={sceneRef} aria-label="들리는 풍경">
+      : spot && facing && <section className="walk-scene" ref={sceneRef} aria-label={t("walk.heardAria")}>
       <PhraseStaff bar={spot.bar} landscape playhead={playhead} />
       <div className="walk-answer" aria-live="polite">
         {heard && song
-          ? <><span className="hero-song">♪ {song.ko}</span>
-              <span className="muted"> · {song.composer} · 모양 닮음 {Math.round(spot.bar.places[0].score * 100)}점</span></>
-          : <span className="muted">{playhead === null ? "지붕선을 따라 연주해 볼까요? 다 들으면 곡 이름이 보여요." : "지붕선을 따라 연주하는 중…"}</span>}
+          ? <><span className="hero-song">♪ {songTitle(song, lang)}</span>
+              <span className="muted"> · {composerName(song.composer, lang)} · {t("common.likeness", { n: Math.round(spot.bar.places[0].score * 100) })}</span></>
+          : <span className="muted">{t(playhead === null ? "walk.tryPlay" : "walk.playing")}</span>}
       </div>
       <p className="walk-links">
-        <Link href="/">여기서 직접 찍어 보기 →</Link>
+        <Link href="/">{t("walk.shootHere")}</Link>
         <Link href="/map" onClick={() => saveMapStart({ lat: spot.bar.places[0].lat, lon: spot.bar.places[0].lon, heading: view.heading })}>
-          지도 탐색에서 이 자리 계산하기 ↗</Link>
+          {t("walk.mapHere")}</Link>
       </p>
     </section>}
 
-    <section className="walk-box" aria-label="뮤직박스">
-      <h2>뮤직박스</h2>
+    <section className="walk-box" aria-label={t("walk.box")}>
+      <h2>{t("walk.box")}</h2>
       {box.length === 0
-        ? <p className="muted">아직 비어 있어요. 소리 나는 곳에서 끝까지 들으면 그 마디가 담겨요.</p>
+        ? <p className="muted">{t("walk.boxEmpty")}</p>
         : <ul>
             {box.map((c) => <li key={c.song.id} className={picked?.song.id === c.song.id ? "on" : undefined}>
               <button className="walk-box-pick" aria-pressed={picked?.song.id === c.song.id}
                 onClick={() => { if (boxPlaying && boxPlaying !== c.song.id) silence(); setBoxPick(c.song.id); }}>
-                <b>♪ {c.song.ko}</b> <span className="muted">{c.song.composer} · 닮음 {Math.max(...c.bars.map(likeness))}점</span>
-                {c.total > 1 && <span className="walk-box-more">{moreHidden(c.bars.length, c.total)}</span>}</button>
+                <b>♪ {songTitle(c.song, lang)}</b> <span className="muted">{composerName(c.song.composer, lang)} · {t("walk.similar", { n: Math.max(...c.bars.map(likeness)) })}</span>
+                {c.total > 1 && <span className="walk-box-more">{moreHidden(c.bars.length, c.total, lang)}</span>}</button>
               <button className="button" onClick={() => playBox(c.song.id)}>
-                {boxPlaying === c.song.id ? "■ 멈춤" : c.bars.length > 1 ? "▶ 이어 듣기" : "▶ 듣기"}</button>
+                {t(boxPlaying === c.song.id ? "common.stop" : c.bars.length > 1 ? "walk.playJoined" : "walk.play")}</button>
             </li>)}
           </ul>}
-      <p className="muted walk-note">곡을 누르면 위에 그 곡의 악보가 나와요. 같은 곡의 마디를 여러 개 모으면 곡 순서대로 이어서 들을 수 있어요.
-        모은 마디는 이 브라우저에만 저장돼요.</p>
+      <p className="muted walk-note">{t("walk.boxNote")}</p>
     </section>
-    <p className="walk-note muted walk-foot">
-      눈앞 풍경은 지도 데이터(지형과 건물 높이)로 계산한 윤곽이에요. 가로수·간판·가로등은 없어서 실제와 다를 수 있어요.
-      지도의 3D 건물은 분위기용이라 모양이 조금 다를 수 있어요. 현장에서 찍을 때는 주변을 살펴 주세요.
-    </p>
+    <p className="walk-note muted walk-foot">{t("walk.foot")}</p>
   </main>;
 }

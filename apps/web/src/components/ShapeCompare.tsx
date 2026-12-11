@@ -2,6 +2,7 @@
 
 import { useId } from "react";
 
+import { useLang } from "@/components/Lang";
 import { alongPoints, notePositions, noteOrderIndex, photoWindow, sampleSpan } from "@/lib/compare";
 import { excerptEvents, fitToContour, pitchesToEvents } from "@/lib/melody";
 import type { MusicMatch } from "@/lib/types";
@@ -54,6 +55,7 @@ function silhouette(samples: (number | null)[], y: (h: number) => number, bottom
  * one playhead through both. The staff below moves its own line by the same note index.
  */
 export function ShapeCompare({ contour, match, playhead, mode, photo }: Props) {
+  const { t } = useLang();
   const clipId = `band-${useId().replace(/[^a-zA-Z0-9_-]/g, "")}`;
   const events = match.excerpt ? excerptEvents(match.excerpt) : pitchesToEvents(match.melody_pitches);
   if (events.length === 0 || contour.every((v) => v === null)) return null;
@@ -99,7 +101,7 @@ export function ShapeCompare({ contour, match, playhead, mode, photo }: Props) {
     <figure className="shape-compare">
       <svg viewBox={`0 0 ${W} ${H.toFixed(1)}`} preserveAspectRatio="none" role="img"
         style={{ aspectRatio: `${W} / ${H.toFixed(1)}` }}
-        aria-label={stacked ? "위는 윤곽, 아래는 재생 중인 선율" : "윤곽 위에 겹친 재생 중인 선율"}>
+        aria-label={t(stacked ? "shape.stackedAria" : "shape.overlayAria")}>
         <defs>
           <clipPath id={clipId}><rect x="0" y="0" width={W} height={topH} /></clipPath>
         </defs>
@@ -117,9 +119,9 @@ export function ShapeCompare({ contour, match, playhead, mode, photo }: Props) {
         {headX !== null && <line className="head" x1={headX} x2={headX} y1="0" y2={H} />}
       </svg>
       <figcaption>
-        <span className="key land">맞춰 본 윤곽</span>
-        <span className="key tune">재생 중인 선율{stacked ? "" : " (윤곽 높이에 맞춤)"}</span>
-        <span className="muted">가로는 음 순서: 첫 음 = 윤곽 왼쪽 끝, 끝 음 = 오른쪽 끝</span>
+        <span className="key land">{t("shape.land")}</span>
+        <span className="key tune">{t("shape.tune")}{stacked ? "" : t("shape.tuneFitted")}</span>
+        <span className="muted">{t("shape.order")}</span>
       </figcaption>
     </figure>
   );

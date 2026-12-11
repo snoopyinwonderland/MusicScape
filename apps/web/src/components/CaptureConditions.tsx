@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useLang } from "@/components/Lang";
+import { tNow } from "@/lib/i18n";
 import { choicesKey, consentKey, defaults, historyKey, readChoices, recordConditions, requestSettings, type Choices } from "@/lib/conditions";
 import type { Conditions } from "@/lib/types";
 
@@ -11,7 +13,7 @@ export function useCaptureConditions() {
 
   function withStorage(action: (s: Storage) => void) {
     try { action(window.localStorage); }
-    catch { setStorageMessage("이 브라우저에서 조건 기록을 읽거나 저장할 수 없습니다."); }
+    catch { setStorageMessage(tNow("cond.storageError")); }
   }
   useEffect(() => {
     withStorage(s => {
@@ -41,7 +43,7 @@ export function useCaptureConditions() {
     withStorage(s => {
       s.removeItem(historyKey);
       s.removeItem(choicesKey);
-      setStorageMessage("저장된 조건을 지웠습니다.");
+      setStorageMessage(tNow("cond.cleared"));
     });
   }
   function record(point: { lat: number; lon: number }, conditions: Conditions) {
@@ -55,44 +57,48 @@ export function useCaptureConditions() {
 }
 
 export function ConditionControls({ state, disabled }: { state: ReturnType<typeof useCaptureConditions>; disabled: boolean }) {
+  const { t } = useLang();
   const { choices: c, change } = state;
   return <fieldset className="conditions" disabled={disabled}>
-    <legend>촬영 조건</legend>
+    <legend>{t("cond.legend")}</legend>
     <div className="condition-inputs">
-      <label>서 있는 곳
+      <label>{t("cond.standing")}
         <select value={c.eye} onChange={e => change({ ...c, eye: e.target.value as Choices["eye"], height: "" })}>
-          <option value="ground">땅 위 (1.6m)</option><option value="floor">건물 층수</option><option value="custom">높이 직접 입력</option>
+          <option value="ground">{t("cond.ground")}</option><option value="floor">{t("cond.floor")}</option><option value="custom">{t("cond.custom")}</option>
         </select>
       </label>
-      {c.eye !== "ground" && <label>{c.eye === "floor" ? "층수 (1–332층)" : "땅 위 높이 (m)"}
+      {c.eye !== "ground" && <label>{t(c.eye === "floor" ? "cond.floorLabel" : "cond.heightLabel")}
         <input type="number" min={c.eye === "floor" ? 1 : 0} max={c.eye === "floor" ? 332 : 1000}
           step={c.eye === "floor" ? 1 : "any"} value={c.height} onChange={e => change({ ...c, height: e.target.value })}/>
       </label>}
-      <label>오늘 얼마나 멀리 보이나요
+      <label>{t("cond.visibility")}
         <select value={c.visibility} onChange={e => change({ ...c, visibility: e.target.value as Choices["visibility"] })}>
-          <option value="">선택 안 함</option><option value="50">맑음 · 50km</option><option value="20">보통 · 20km</option>
-          <option value="8">뿌옇다 · 8km</option><option value="custom">거리 직접 입력</option>
+          <option value="">{t("cond.visNone")}</option><option value="50">{t("cond.vis50")}</option><option value="20">{t("cond.vis20")}</option>
+          <option value="8">{t("cond.vis8")}</option><option value="custom">{t("cond.visCustom")}</option>
         </select>
       </label>
-      {c.visibility === "custom" && <label>시정 (0.5–200km)
+      {c.visibility === "custom" && <label>{t("cond.visLabel")}
         <input type="number" min="0.5" max="200" step="any" value={c.distance}
           onChange={e => change({ ...c, distance: e.target.value })}/>
       </label>}
     </div>
-    {!state.settings && <p>범위 안의 값을 입력해 주세요. 땅 위 높이는 0m 초과, 1000m 이하입니다.</p>}
+    {!state.settings && <p>{t("cond.invalid")}</p>}
     <div className="condition-storage">
-      <label><input type="checkbox" checked={state.remember} onChange={e => state.toggle(e.target.checked)}/> 이 조건 기억하기</label>
-      <button type="button" onClick={state.clear}>저장 기록 지우기</button>
+      <label><input type="checkbox" checked={state.remember} onChange={e => state.toggle(e.target.checked)}/> {t("cond.remember")}</label>
+      <button type="button" onClick={state.clear}>{t("cond.clear")}</button>
     </div>
-    {state.remember && <small>선택값과 이후 분석 결과 20개를 이 기기에 저장합니다. 위치는 소수 셋째 자리로 반올림합니다.</small>}
+    {state.remember && <small>{t("cond.rememberNote")}</small>}
     {state.storageMessage && <small role="status">{state.storageMessage}</small>}
   </fieldset>;
 }
 
 export function ConditionsLine({ value: c }: { value: Conditions }) {
-  const eyeSource = { default: "기본", user: "직접 선택", photo: "사진 추정" }[c.eye_height.source];
-  const fovSource = { default: "기본", user: "직접 지정", exif: "사진 정보" }[c.hfov_source];
-  return <p className="conditions-line"><strong>이 결과의 조건</strong> 땅 위 {c.eye_height.value_m}m ({eyeSource}) ·
-    {" "}{c.visibility_km === null ? "시정 미지정" : `시정 ${c.visibility_km}km`} · 최대 거리 {c.max_distance_m / 1000}km ·
-    {" "}화각 {Number(c.hfov_deg.toFixed(1))}° ({fovSource})</p>;
+  const { t } = useLang();
+  const eyeSource = t(`cond.src.${c.eye_height.source}`);
+  const fovSource = t(c.hfov_source === "default" ? "cond.src.default" : `cond.fov.${c.hfov_source}`);
+  return <p className="conditions-line"><strong>{t("cond.lineTitle")}</strong> {t("cond.line", {
+    eye: c.eye_height.value_m, eyeSource,
+    vis: c.visibility_km === null ? t("cond.visUnset") : t("cond.visKm", { km: c.visibility_km }),
+    max: c.max_distance_m / 1000, fov: Number(c.hfov_deg.toFixed(1)), fovSource,
+  })}</p>;
 }

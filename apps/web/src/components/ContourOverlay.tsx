@@ -1,5 +1,6 @@
 import { useRef, useState, type PointerEvent } from "react";
 
+import { useLang } from "@/components/Lang";
 import { MAX_POINTS, dragBy, insertPoint, movePoint, nearestPoint, removePoint, replaceSpan } from "@/lib/polyline";
 import type { Contour, ExcludedRange, PolylinePoint } from "@/lib/types";
 
@@ -73,6 +74,7 @@ export function ContourOverlay({
   imageUrl, photo, reference, fused, editable, mode, ranges, onChange, points, onPointsChange,
   playhead = null, melodyOverlay = null,
 }: Props) {
+  const { t } = useLang();
   const active = useRef<Gesture | null>(null);
   const [draft, setDraft] = useState<ExcludedRange | null>(null);
   const [message, setMessage] = useState("");
@@ -150,18 +152,18 @@ export function ContourOverlay({
       if (range[0] === range[1]) return;
       const merged = addRange(ranges, range);
       if (merged.length <= 20) onChange(merged);
-      else setMessage("제외 구간은 최대 20개까지 지정할 수 있습니다.");
+      else setMessage(t("overlay.maxRanges"));
     } else if (g.kind === "point") {
       // After a drag the point stays picked for another nudge; a tap picks another point or lets go.
       if (!g.moved) setSelected(g.near === null || g.near === g.index ? null : g.near);
     } else if (tap) {
       if (g.near !== null) { setSelected(g.near); return; }
       const next = insertPoint(points, position(event));
-      if (next === null) setMessage(`점은 최대 ${MAX_POINTS}개까지 찍을 수 있습니다.`);
+      if (next === null) setMessage(t("overlay.maxPoints", { n: MAX_POINTS }));
       else onPointsChange(next);
     } else {
       const next = replaceSpan(points, [...g.trace, position(event)]);
-      if (next === points) setMessage("그은 구간이 너무 짧거나 점이 너무 많습니다.");
+      if (next === points) setMessage(t("overlay.traceShort"));
       else onPointsChange(next);
     }
   }
@@ -179,11 +181,7 @@ export function ContourOverlay({
     <figure className="overlay">
       {photo && (
         <p className="exclusion-help">
-          {drawing
-            ? shown !== null
-              ? "점을 골랐습니다. 화면 아무 곳에서나 끌면 손가락이 움직인 만큼 점이 따라옵니다. ×는 지우기, 빈 곳을 탭하면 선택이 풀립니다."
-              : "처음부터 그릴 때는 왼쪽부터 점을 탭하면 차례로 이어집니다. 있는 윤곽을 고칠 때는 '현재 윤곽에서 시작'을 누른 뒤 틀린 부분을 손가락으로 따라 그으면 그 구간만 새 선으로 바뀝니다. 점 하나만 옮기려면 그 점을 탭해 고르세요. 그린 구간은 자동 윤곽 대신 쓰입니다."
-            : "사람·차·새처럼 움직이는 것이 능선을 가렸다면 그 부분을 드래그해서 빼 주세요. 빨간 띠를 탭하면 지워집니다."}
+          {t(drawing ? (shown !== null ? "overlay.helpSelected" : "overlay.helpDraw") : "overlay.helpExclude")}
         </p>
       )}
       <div className={frameClass}
@@ -194,7 +192,7 @@ export function ContourOverlay({
         onPointerCancel={cancel}
         onContextMenu={(event) => { if (editable) event.preventDefault(); }}
       >
-        <img src={imageUrl} alt="촬영한 풍경" draggable={false} />
+        <img src={imageUrl} alt={t("overlay.alt")} draggable={false} />
         <svg viewBox="0 0 1 1" preserveAspectRatio="none" aria-hidden>
           {fused && <ContourPath contour={fused} className="line fused" />}
           {reference && <ContourPath contour={reference} className="line reference" />}
@@ -214,7 +212,7 @@ export function ContourOverlay({
         )}
         {ranges.map(([start, end], i) => (
           <button type="button" className="excluded" key={start} disabled={!editable || drawing}
-            aria-label={`제외 구간 ${i + 1} 삭제`}
+            aria-label={t("overlay.deleteRange", { n: i + 1 })}
             style={{ left: `${100 * start}%`, width: `${100 * (end - start)}%` }}
             onClick={(event) => {
               if (event.detail === 0) onChange(ranges.filter((_, index) => index !== i));
@@ -228,18 +226,18 @@ export function ContourOverlay({
             style={{ left: `${100 * x}%`, top: `${100 * (1 - h)}%` }} />
         ))}
         {drawing && shown !== null && points[shown] && (
-          <button type="button" className="handle-delete" data-action="delete" aria-label={`점 ${shown + 1} 지우기`}
+          <button type="button" className="handle-delete" data-action="delete" aria-label={t("overlay.deletePoint", { n: shown + 1 })}
             style={{ left: `${100 * points[shown][0]}%`, top: `${100 * (1 - points[shown][1])}%` }}
             onClick={deleteSelected}>×</button>
         )}
       </div>
       {message && <p role="status">{message}</p>}
       <figcaption>
-        <span className="legend photo">자동 윤곽</span>
-        {points.length > 1 && <span className="legend manual">직접 그린 윤곽</span>}
-        <span className="legend reference">GPS 기준 지평선</span>
-        <span className="legend fused">보정된 윤곽</span>
-        {melodyOverlay && <span className="legend melody">재생 중인 곡 선율</span>}
+        <span className="legend photo">{t("overlay.legendPhoto")}</span>
+        {points.length > 1 && <span className="legend manual">{t("overlay.legendManual")}</span>}
+        <span className="legend reference">{t("overlay.legendReference")}</span>
+        <span className="legend fused">{t("overlay.legendFused")}</span>
+        {melodyOverlay && <span className="legend melody">{t("overlay.legendMelody")}</span>}
       </figcaption>
     </figure>
   );

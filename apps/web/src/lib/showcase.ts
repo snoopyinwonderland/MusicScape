@@ -1,6 +1,8 @@
 // Main-page showcase (docs/GAME_DESIGN.md §13), built by services/api/scripts/build_showcase.py.
 // Static files, no API: landscapes that sing (index.json) and where each song is hidden (songs/<id>.json).
 import type { Bar, ExpeditionEvent } from "./expedition";
+import { translate, type Lang } from "./i18n.ts";
+import { songAliases } from "./i18n/names.ts";
 import { estimateKey, type Key } from "./melody.ts";
 import type { Excerpt } from "./types.ts";
 
@@ -70,10 +72,11 @@ export function parseSongFinds(value: unknown): SongFinds | null {
   return { ...s, bars: s.bars.map(steadyBar) };
 }
 
-const COMPASS = ["북", "북동", "동", "남동", "남", "남서", "서", "북서"];
+const COMPASS = ["n", "ne", "e", "se", "s", "sw", "w", "nw"] as const;
 
-export function compassName(bearing: number): string {
-  return COMPASS[Math.floor((((bearing % 360) + 360) % 360 + 22.5) / 45) % 8];
+/** The compass point a bearing faces, as a word for "looking ..." ("북동", "northeast", "东北"). */
+export function compassName(bearing: number, lang: Lang = "ko"): string {
+  return translate(lang, `dir.${COMPASS[Math.floor((((bearing % 360) + 360) % 360 + 22.5) / 45) % 8]}`);
 }
 
 /** Scenes grouped by viewpoint, in first-appearance order. */
@@ -109,7 +112,9 @@ export function songShelf(songs: ShowcaseSong[], query: string, limit = SHELF): 
 export function searchSongs(songs: ShowcaseSong[], query: string): ShowcaseSong[] {
   const q = query.replace(/\s+/g, "").toLowerCase();
   if (!q) return songs;
-  return songs.filter((s) => [s.ko, s.title, s.composer].some((t) => t.replace(/\s+/g, "").toLowerCase().includes(q)));
+  // Also by the composer's and the title's names in the other languages ("Mozart", "莫扎特").
+  return songs.filter((s) => [s.ko, s.title, s.composer, ...songAliases(s)]
+    .some((t) => t.replace(/\s+/g, "").toLowerCase().includes(q)));
 }
 
 /** A link that opens the main page on one song's places. Nothing else is in it. */

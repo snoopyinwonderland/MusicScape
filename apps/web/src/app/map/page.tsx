@@ -6,6 +6,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { ConditionControls, ConditionsLine, useCaptureConditions } from "@/components/CaptureConditions";
 import { warningText } from "@/components/AnalysisSummary";
 import { DirectionDial } from "@/components/DirectionDial";
+import { useLang } from "@/components/Lang";
 import { FIRST_POINT, ListeningMap, type MapPoint } from "@/components/ListeningMap";
 import { MatchList, matchKey } from "@/components/MatchList";
 import { SoundPanel } from "@/components/SoundPanel";
@@ -31,6 +32,7 @@ function fromScan(scan: ScanResponse, direction: ScanDirection, hfov: number): R
 }
 
 export default function MapPage() {
+  const { lang, t } = useLang();
   const conditions = useCaptureConditions();
   const [point, setPoint] = useState(FIRST_POINT);
   const [heading, setHeading] = useState(85);
@@ -63,7 +65,7 @@ export default function MapPage() {
       if (s.autoCompare) setAutoCompare(true);
     }
   }, []);
-  // "지도 결과와 비교": once the photo's point, view and conditions have landed in state, compute it.
+  // "Compare with the map": once the photo's point, view and conditions have landed in state, compute it.
   useEffect(() => {
     if (!autoCompare || !photo || !conditions.settings) return;
     setAutoCompare(false);
@@ -84,7 +86,7 @@ export default function MapPage() {
       if (ori.heading_deg !== null) setHeading(normalizeHeading(Math.round(ori.heading_deg)));
       setLocated({ accuracy: pos.accuracy_m, compass });
     } catch (e) {
-      setError(e instanceof Error ? e.message : "위치를 가져오지 못했습니다.");
+      setError(e instanceof Error ? e.message : t("map.locateFailed"));
     } finally { setLocating(false); }
   }
 
@@ -134,83 +136,84 @@ export default function MapPage() {
         else setResult({ conditions: s.conditions, samples: windowFromPanorama(s.panorama_deg, heading, 128, hfov), matches: [], warnings: s.warnings });
       }
     } catch (e) {
-      if (!request.signal.aborted) setError(e instanceof Error ? e.message : "지형을 불러오지 못했습니다.");
+      if (!request.signal.aborted) setError(e instanceof Error ? e.message : t("map.terrainFailed"));
     } finally { if (!request.signal.aborted) setBusy(""); }
   }
   const available = result?.samples.some(v => v !== null);
-  const label = `${compassLabel(heading)} ${heading}°`;
+  const label = `${compassLabel(heading, lang)} ${heading}°`;
   const photoHere = photo !== null && facesPhoto(heading, photo.heading);
   const photoLine = useMemo(() => photo ? ridgeLine(stretch(photo.samples)) : "", [photo]);
   return <main className="map-page">
     <header className="map-header"><Link href="/" className="wordmark">MusicScape</Link>
-      <nav aria-label="탐색 방식"><Link href="/">{photo ? "← 사진 결과로" : "사진 분석"}</Link><Link href="/map" aria-current="page">지도 탐색</Link></nav>
+      <nav aria-label={t("map.navAria")}><Link href="/">{t(photo ? "map.backToPhoto" : "map.photo")}</Link><Link href="/map" aria-current="page">{t("map.map")}</Link></nav>
     </header>
     <div className="map-workspace">
-      <section className="map-pane" aria-label="관측 지도">
+      <section className="map-pane" aria-label={t("map.paneAria")}>
         <ListeningMap point={point} heading={heading} fov={hfov} directions={scan?.directions ?? []} onSelect={selectPoint} focus={focus}/>
         <div className="map-caption"><span className="locator-symbol" aria-hidden="true">⌖</span>
           <span>{Math.abs(point.lat).toFixed(4)}° {point.lat >= 0 ? "N" : "S"} · {Math.abs(point.lon).toFixed(4)}° {point.lon >= 0 ? "E" : "W"}</span>
         </div>
       </section>
-      <section className="map-sheet" aria-label="숨은 멜로디 탐색">
-        <h1>숨은 멜로디 찾기</h1>
-        <p className="map-guide">지도를 눌러 지점을 고르고, 다이얼을 돌려 보세요.</p>
+      <section className="map-sheet" aria-label={t("map.sheetAria")}>
+        <h1>{t("map.title")}</h1>
+        <p className="map-guide">{t("map.guide")}</p>
         {photo && <div className="photo-view" role="status">
-          <p><strong>사진과 같은 시야로 계산합니다</strong> 화각 {Number(photo.hfov.toFixed(1))}° · 사진 방향{" "}
-            {compassLabel(photo.heading)} {Math.round(photo.heading)}° · 촬영 조건도 사진 분석 때와 같게 맞췄습니다.</p>
+          <p><strong>{t("map.photoView")}</strong> {t("map.photoViewDetail", {
+            fov: Number(photo.hfov.toFixed(1)), dir: compassLabel(photo.heading, lang), deg: Math.round(photo.heading) })}</p>
           <div>
             <button type="button" className="button small primary" disabled={!!busy || !conditions.settings} onClick={facePhoto}>
-              사진 방향으로 비교
+              {t("map.facePhoto")}
             </button>
-            <button type="button" className="button small" disabled={!!busy} onClick={dropPhoto}>사진 기준 해제</button>
+            <button type="button" className="button small" disabled={!!busy} onClick={dropPhoto}>{t("map.dropPhoto")}</button>
           </div>
         </div>}
         <div className="locate-row">
           <button type="button" className="button" disabled={locating || !!busy} onClick={locate}>
-            {locating ? "위치 찾는 중…" : "⌖ 내 위치와 방향"}
+            {t(locating ? "map.locating" : "map.locate")}
           </button>
           <small>{located
-            ? `GPS ±${located.accuracy !== null ? Math.round(located.accuracy) : "?"}m · ${located.compass ? "휴대폰이 향한 방향으로 맞췄습니다" : "방향 센서가 없어 방향은 그대로입니다"}`
-            : "브라우저가 위치(와 방향) 권한을 물으면 허용해 주세요. 위치는 이 화면과 PC의 분석 서버에서만 씁니다."}</small>
+            ? t("map.located", { acc: located.accuracy !== null ? Math.round(located.accuracy) : "?",
+              compass: t(located.compass ? "map.compassSet" : "map.compassNone") })
+            : t("map.locateHelp")}</small>
         </div>
         <div className="direction-row"><DirectionDial heading={heading} onChange={turn}/>
-          <div><span>바라보는 방향</span><strong>{compassLabel(heading)} <b>{heading}°</b></strong></div>
-          <small>화각 {Number(hfov.toFixed(1))}°{photo ? " (사진)" : ""}</small></div>
+          <div><span>{t("map.facing")}</span><strong>{compassLabel(heading, lang)} <b>{heading}°</b></strong></div>
+          <small>{t("common.fov", { deg: Number(hfov.toFixed(1)) })}{photo ? t("map.fovPhoto") : ""}</small></div>
         <ConditionControls state={{ ...conditions, change: next => {
           conditions.change(next); clearView(); setScan(null);
         } }} disabled={!!busy}/>
         <div className="map-actions">
-          <button className="button" disabled={!!busy || !conditions.settings} onClick={() => listen("view")}>{busy === "view" ? "능선 계산 중…" : "이 방향 듣기"}</button>
-          <button className="button primary" disabled={!!busy || !conditions.settings} onClick={() => listen("scan")}>{busy === "scan" ? "방향 탐색 중…" : "숨은 멜로디 찾기"}</button>
+          <button className="button" disabled={!!busy || !conditions.settings} onClick={() => listen("view")}>{t(busy === "view" ? "map.computing" : "map.listen")}</button>
+          <button className="button primary" disabled={!!busy || !conditions.settings} onClick={() => listen("scan")}>{t(busy === "scan" ? "map.scanning" : "map.title")}</button>
         </div>
         {error && <p className="error" role="alert">{error}</p>}
-        {scan && scan.directions.length > 0 && <div className="scan-headings" aria-label="방향별 일치율">
+        {scan && scan.directions.length > 0 && <div className="scan-headings" aria-label={t("map.headingsAria")}>
           {scan.directions.map(d => <button type="button" key={d.heading_deg} aria-pressed={d.heading_deg === heading}
             onClick={() => { clearView(); showDirection(scan, d); }}>{d.heading_deg}° · {Math.round(d.best.similarity*100)}%</button>)}
         </div>}
         {result && <>
-          <figure className="ridge"><figcaption><strong>추정 경관</strong><span>{label}</span></figcaption>
-            {available ? <svg role="img" aria-label={`${label} 방향의 추정 능선`} viewBox="0 0 640 120" preserveAspectRatio="none">
+          <figure className="ridge"><figcaption><strong>{t("map.estimated")}</strong><span>{label}</span></figcaption>
+            {available ? <svg role="img" aria-label={t("map.ridgeAria", { label })} viewBox="0 0 640 120" preserveAspectRatio="none">
               <path d={ridgePath(result.samples)} fill="#347f72"/>
               {photoHere && <path className="photo-line" d={photoLine}/>}
               {audio.playhead !== null && <line x1={640*audio.playhead} x2={640*audio.playhead} y1="0" y2="120" stroke="white" strokeWidth="2"/>}
-            </svg> : <p>이 지점에 표시할 지평선이 없습니다.</p>}
+            </svg> : <p>{t("map.noHorizon")}</p>}
             {photo && available && (photoHere
-              ? <p className="ridge-key"><i className="map-swatch"/>지도로 계산한 능선 <i className="photo-swatch"/>사진에서 찾은 윤곽
-                <small>둘 다 위아래 범위를 맞춰 모양만 비교합니다. 어긋난 곳은 가까운 건물·나무이거나 지도에 없는 지형일 수 있습니다.</small></p>
-              : <p className="ridge-key"><small>사진 윤곽은 사진 방향({Math.round(photo.heading)}°)에서만 겹쳐 보입니다.</small></p>)}
+              ? <p className="ridge-key"><i className="map-swatch"/>{t("map.keyMap")} <i className="photo-swatch"/>{t("map.keyPhoto")}
+                <small>{t("map.keyNote")}</small></p>
+              : <p className="ridge-key"><small>{t("map.photoOnlyAt", { deg: Math.round(photo.heading) })}</small></p>)}
           </figure>
           <ConditionsLine value={result.conditions}/>
           {result.warnings.length > 0 && <ul className="map-warnings">{result.warnings.map(w =>
-            <li key={w}>{w.startsWith("query_too_simple") ? "이 방향의 굴곡이 적습니다. 다른 방향도 살펴보세요." : warningText(w)}</li>)}</ul>}
+            <li key={w}>{w.startsWith("query_too_simple") ? t("warn.mapTooSimple") : warningText(w, t)}</li>)}</ul>}
           {available && <SoundPanel settings={audio.sound} onChange={audio.setSound} playing={audio.playing === "skyline"}
             onToggle={audio.toggleSkyline} disabled={!available} suggestedKey={result.matches[0] ? matchKey(result.matches[0]) : null}/>}
-          <h2>어울리는 음악</h2>
+          <h2>{t("common.matchedMusic")}</h2>
           <MatchList matches={result.matches} playingId={audio.playing} playhead={audio.playhead} onTogglePlay={audio.toggleMatch}
             contour={result.samples}/>
         </>}
-        <footer className="geo-credit">지형 · Copernicus WorldDEM-30　건물 · 국토교통부 / © OpenStreetMap contributors
-          <details><summary>지형 데이터 이용 조건</summary>Produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved.
+        <footer className="geo-credit">{t("map.credit")}
+          <details><summary>{t("map.terms")}</summary>Produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved.
           The organisations in charge of the Copernicus programme by law or by delegation do not incur any liability for any use of the Copernicus WorldDEM-30.</details>
         </footer>
       </section>

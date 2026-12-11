@@ -22,6 +22,16 @@ body {
   font-family: system-ui, -apple-system, "Segoe UI", "Noto Sans KR", sans-serif;
   line-height: 1.5;
 }
+html[lang="zh-Hans"] body { font-family: system-ui, -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", "Noto Sans SC", sans-serif; }
+
+/* 한국어 / English / 中文, above every page. */
+.lang-switch { display: flex; justify-content: flex-end; gap: 2px; padding: 6px 12px 0; font-size: 0.78rem; }
+.lang-switch button {
+  padding: 3px 9px; border: 1px solid transparent; border-radius: 999px;
+  background: none; color: var(--muted); font: inherit; cursor: pointer;
+}
+.lang-switch button:hover { color: var(--text); }
+.lang-switch button[aria-pressed="true"] { border-color: #3a4150; color: var(--text); }
 
 main { max-width: 720px; margin: 0 auto; padding: 24px 16px 64px; }
 h1 { margin: 0 0 4px; font-size: 1.6rem; }

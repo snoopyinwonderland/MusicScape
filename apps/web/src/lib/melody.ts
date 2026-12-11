@@ -1,5 +1,6 @@
 // Turning contours into playable notes. A skyline has no key of its own, so the user picks a
 // tonic and mode; matched melodies are played in their original key. Pure — testable in Node.
+import { translate, type Lang } from "./i18n.ts";
 import type { Excerpt } from "./types.ts";
 
 export type Mode = "major" | "minor" | "major-penta" | "minor-penta";
@@ -35,8 +36,12 @@ export const MODE_LABELS: Record<Mode, string> = {
 
 export const TONIC_NAMES = ["C", "C♯/D♭", "D", "E♭", "E", "F", "F♯/G♭", "G", "A♭", "A", "B♭", "B"];
 
-export function keyLabel(key: Key): string {
-  return `${TONIC_NAMES[key.tonic]} ${MODE_LABELS[key.mode]}`;
+export function modeLabel(mode: Mode, lang: Lang = "ko"): string {
+  return translate(lang, `mode.${mode}`);
+}
+
+export function keyLabel(key: Key, lang: Lang = "ko"): string {
+  return translate(lang, "key.label", { tonic: TONIC_NAMES[key.tonic], mode: modeLabel(key.mode, lang) });
 }
 
 /** Fill nulls by linear interpolation (edges take the nearest value). */

@@ -3,7 +3,9 @@
 import { useEffect, useRef, useState } from "react";
 import type { Map as MapLibre, Marker } from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
+import { useLang } from "@/components/Lang";
 import type { ExpeditionEvent } from "@/lib/expedition";
+import type { Key } from "@/lib/i18n";
 
 interface Props {
   event: ExpeditionEvent;
@@ -21,7 +23,8 @@ export function ExpeditionMap({ event, collected, highlight, selected, onSelect 
   const markers = useRef(new Map<string, { marker: Marker; element: HTMLButtonElement; bar: number }>());
   const select = useRef(onSelect);
   const [ready, setReady] = useState(false);
-  const [error, setError] = useState("");
+  const [error, setError] = useState<Key | "">("");
+  const { t } = useLang();
   useEffect(() => { select.current = onSelect; }, [onSelect]);
 
   useEffect(() => {
@@ -44,7 +47,7 @@ export function ExpeditionMap({ event, collected, highlight, selected, onSelect 
       created.keyboard.disableRotation();
       created.addControl(new NavigationControl({ showCompass: false }), "top-right");
       created.on("error", () => {
-        if (!created.isStyleLoaded() && !disposed) setError("지도 타일을 불러오지 못했습니다.");
+        if (!created.isStyleLoaded() && !disposed) setError("common.mapTilesFailed");
       });
       for (const bar of event.bars) {
         for (const place of bar.places) {
@@ -52,14 +55,13 @@ export function ExpeditionMap({ event, collected, highlight, selected, onSelect 
           element.type = "button";
           element.className = "melody-icon";
           element.textContent = String(bar.index + 1);
-          element.setAttribute("aria-label", `${bar.index + 1}마디 선율 조각`);
           element.addEventListener("click", (e) => { e.stopPropagation(); select.current(bar.index, place.id); });
           const marker = new Marker({ element }).setLngLat([place.lon, place.lat]).addTo(created);
           placed.set(place.id, { marker, element, bar: bar.index });
         }
       }
       setReady(true);
-    }).catch(() => { if (!disposed) setError("지도를 열 수 없습니다. 브라우저의 WebGL 지원을 확인해 주세요."); });
+    }).catch(() => { if (!disposed) setError("common.mapNoWebgl"); });
     return () => {
       disposed = true;
       placed.forEach(({ marker }) => marker.remove());
@@ -77,6 +79,11 @@ export function ExpeditionMap({ event, collected, highlight, selected, onSelect 
     });
   }, [collected, selected, highlight, ready]);
 
+  // Named in the page's language, again whenever it changes.
+  useEffect(() => {
+    markers.current.forEach(({ element, bar }) => element.setAttribute("aria-label", t("emap.marker", { n: bar + 1 })));
+  }, [t, ready]);
+
   useEffect(() => {
     if (highlight === null || !ready) return;
     const place = event.bars[highlight]?.places[0];
@@ -84,8 +91,8 @@ export function ExpeditionMap({ event, collected, highlight, selected, onSelect 
   }, [highlight, ready, event]);
 
   return <>
-    <div className="expedition-map" ref={host} aria-label="선율 조각 지도" />
-    {error && <div className="tile-error" role="alert">{error}</div>}
+    <div className="expedition-map" ref={host} aria-label={t("emap.aria")} />
+    {error && <div className="tile-error" role="alert">{t(error)}</div>}
     <small className="map-attribution"><a href="https://openfreemap.org/">OpenFreeMap</a> · <a href="https://openmaptiles.org/">OpenMapTiles</a> · <a href="https://www.openstreetmap.org/copyright">© OpenStreetMap</a></small>
   </>;
 }

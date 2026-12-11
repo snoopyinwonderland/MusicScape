@@ -66,4 +66,7 @@ proxy; the API base comes from `?api=` and is kept in localStorage, see `src/lib
 - Every algorithm change comes with a test (synthetic fixtures are fine; see `tests/test_skyline.py`).
 - Never commit DEM tiles, model weights, user photos, or copyrighted melodies/audio.
 - Privacy: don't log raw coordinates or store uploaded photos unless a feature explicitly requires it.
-- UI copy is Korean.
+- UI copy is Korean by default, with English and Simplified Chinese translations kept in step: every
+  user-visible string goes through `apps/web/src/lib/i18n` (`ko.ts` holds the keys; `en.ts`/`zh.ts` must
+  have every one, checked by `tests/i18n.test.mjs`). Data names (walks, cities, landmarks, composers)
+  stay Korean in the data files and are translated on screen via `src/lib/i18n/names.ts`.

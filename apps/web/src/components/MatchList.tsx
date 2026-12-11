@@ -1,5 +1,6 @@
 import { useState } from "react";
 
+import { useLang } from "@/components/Lang";
 import { ShapeCompare, type CompareMode, type ComparePhoto } from "@/components/ShapeCompare";
 import { StaffSnippet } from "@/components/StaffSnippet";
 import { noteOrderIndex } from "@/lib/compare";
@@ -26,15 +27,14 @@ export function matchKey(m: MusicMatch) {
 }
 
 export function MatchList({ matches, playingId, playhead, onTogglePlay, contour, photo }: Props) {
+  const { lang, t } = useLang();
   const [compare, setCompare] = useState<CompareMode>("overlay");
   if (matches.length === 0) {
-    return <p className="muted">일치하는 곡을 찾지 못했습니다.</p>;
+    return <p className="muted">{t("match.none")}</p>;
   }
   return (
     <>
-    <p className="muted pct-note">
-      일치율은 무작위로 만든 능선 중 이 곡보다 덜 맞는 능선의 비율입니다. 50%가 우연히 맞는 수준이고, 곡의 선율을 그대로 그리면 100%에 가깝습니다.
-    </p>
+    <p className="muted pct-note">{t("match.pctNote")}</p>
     <ol className="matches">
       {matches.map((m) => {
         const pct = Math.round(m.similarity * 100);
@@ -52,24 +52,24 @@ export function MatchList({ matches, playingId, playhead, onTogglePlay, contour,
             </div>
             <div className="match-foot">
               <div className="meta">
-                음표 {m.melody_start + 1}–{m.melody_end + 1} 구간
-                {key && ` · ${keyLabel(key)}(추정)`} · {m.license}
+                {t("match.range", { from: m.melody_start + 1, to: m.melody_end + 1 })}
+                {key && ` · ${t("match.keyGuess", { key: keyLabel(key, lang) })}`} · {m.license}
                 {m.preview_url && (
-                  <> · <a href={m.preview_url} target="_blank" rel="noreferrer">원곡 영상</a></>
+                  <> · <a href={m.preview_url} target="_blank" rel="noreferrer">{t("match.video")}</a></>
                 )}
               </div>
               {m.melody_pitches.length > 0 && (
                 <button type="button" className="button small" onClick={() => onTogglePlay(m)}
-                  aria-label={`${m.title} 일치 구간 ${playing ? "정지" : "듣기"}`}>
-                  {playing ? "■ 정지" : "▶ 이 구간 듣기"}
+                  aria-label={t(playing ? "match.stopAria" : "match.playAria", { title: m.title })}>
+                  {t(playing ? "common.stopShort" : "match.play")}
                 </button>
               )}
             </div>
             {playing && contour && (
               <div className="compare">
-                <div className="segmented small" role="group" aria-label="윤곽과 선율 보기 방식">
-                  <button type="button" aria-pressed={compare === "overlay"} onClick={() => setCompare("overlay")}>겹쳐 보기</button>
-                  <button type="button" aria-pressed={compare === "stacked"} onClick={() => setCompare("stacked")}>위아래로</button>
+                <div className="segmented small" role="group" aria-label={t("match.compareAria")}>
+                  <button type="button" aria-pressed={compare === "overlay"} onClick={() => setCompare("overlay")}>{t("match.overlay")}</button>
+                  <button type="button" aria-pressed={compare === "stacked"} onClick={() => setCompare("stacked")}>{t("match.stacked")}</button>
                 </div>
                 <ShapeCompare contour={contour} match={m} playhead={playhead} mode={compare} photo={photo} />
               </div>

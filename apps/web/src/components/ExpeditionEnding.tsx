@@ -1,6 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useLang } from "@/components/Lang";
+import { songTitle } from "@/lib/i18n/names";
 import { barAt, finderCell, finders, playedBar, scenePlace, songTimeline, type ExpeditionEvent, type Progress } from "@/lib/expedition";
 import { drawScene, noteSlots, PAPER, pitchRange, stripBox, type Rect } from "@/lib/inkScene";
 import { play, stopPlayback } from "@/lib/player";
@@ -22,6 +24,8 @@ const ease = (t: number) => (t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2);
 /** The finished song: every bar's scene in a row, the camera following the playhead, then the
  *  whole panorama with the melody drawn across it and everyone who found a bar. */
 export function ExpeditionEnding({ event, progress, instrument, onClose, finderArt }: Props) {
+  const { lang, t } = useLang();
+  const title = songTitle(event, lang);
   const canvas = useRef<HTMLCanvasElement>(null);
   const timeline = useMemo(() => songTimeline(event), [event]);
   const beat = useRef(0);
@@ -92,7 +96,7 @@ export function ExpeditionEnding({ event, progress, instrument, onClose, finderA
       scenes.forEach((s, i) => {
         const r = rects[i];
         if (r.x > W || r.x + r.w < 0) return;
-        drawScene(ctx, r, { ...s, finderArt, range, playhead: outro === 0 && i === current ? within : null, detail: Math.max(0.6, scale) });
+        drawScene(ctx, r, { ...s, finderArt, range, playhead: outro === 0 && i === current ? within : null, detail: Math.max(0.6, scale), lang });
       });
       // Mist where two places meet, below the strip so the paper roll stays unbroken.
       rects.slice(1).forEach((r) => {
@@ -121,28 +125,28 @@ export function ExpeditionEnding({ event, progress, instrument, onClose, finderA
     };
     frame = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(frame);
-  }, [event, progress, timeline, credits, run, finderArt]);
+  }, [event, progress, timeline, credits, run, finderArt, lang]);
 
-  return <div className="ending" role="dialog" aria-label={`${event.title} 완성 공연`}>
+  return <div className="ending" role="dialog" aria-label={t("ending.aria", { title })}>
     <canvas ref={canvas} className="ending-canvas" />
     <div className="ending-top">
-      <span>{event.title} · 함께 찾은 풍경으로 연주합니다<small className="turn-hint">휴대폰을 가로로 돌리면 크게 보여요</small></span>
-      <button onClick={onClose}>닫기</button>
+      <span>{t("ending.top", { title })}<small className="turn-hint">{t("ending.turn")}</small></span>
+      <button onClick={onClose}>{t("common.close")}</button>
     </div>
     {credits && <div className="ending-credits">
-      <h2>함께 찾은 사람들</h2>
-      <p>이름을 누르면 그 사람이 찾은 마디부터 다시 들려줍니다.</p>
+      <h2>{t("ending.people")}</h2>
+      <p>{t("ending.peopleHelp")}</p>
       <ul>
         {people.map((p) => <li key={p.name}>
           <button className={p.mine ? "mine" : ""} onClick={() => start(event.bars.findIndex((b) => b.index === p.bar))}>
             {finderArt && <span className="finder-portrait" aria-hidden="true" style={{
               backgroundImage: `url(${finderArt.src})`, backgroundPositionX: finderCell(p.name) ? "100%" : "0%",
             }} />}
-            {p.name}{p.mine ? " (나)" : ""} · {p.bar + 1}마디{p.encore ? " · 앙코르" : ""}
+            {p.name}{p.mine ? ` ${t("common.me")}` : ""} · {t("common.bar", { n: p.bar + 1 })}{p.encore ? ` · ${t("ending.encore")}` : ""}
           </button>
         </li>)}
       </ul>
-      <button className="primary" onClick={() => start(0)}>처음부터 다시</button>
+      <button className="primary" onClick={() => start(0)}>{t("ending.again")}</button>
     </div>}
   </div>;
 }

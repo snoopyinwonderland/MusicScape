@@ -3,10 +3,12 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 
+import { rich, useLang } from "@/components/Lang";
 import { ScenePreview } from "@/components/ScenePreview";
 import { PhraseStaff } from "@/components/PhraseStaff";
 import { barEvents } from "@/lib/expedition";
 import { play, stopPlayback } from "@/lib/player";
+import { composerName, placeName, songTitle } from "@/lib/i18n/names";
 import { compassName, nextViewpoint, turnAround, type Showcase } from "@/lib/showcase";
 
 interface Props {
@@ -17,6 +19,7 @@ interface Props {
 
 /** Opening screen: a real ridge seen from a landmark, played on the music box; the song is named after. */
 export function ShowcaseHero({ showcase, onFindSong }: Props) {
+  const { lang, t } = useLang();
   const { scenes, songs } = showcase;
   const [at, setAt] = useState(0);
   const [playhead, setPlayhead] = useState<number | null>(null);
@@ -55,30 +58,30 @@ export function ShowcaseHero({ showcase, onFindSong }: Props) {
     setAt(next);
   }
 
-  return <section className="hero" aria-label="노래하는 풍경">
+  return <section className="hero" aria-label={t("hero.aria")}>
     <p className="hero-where">
-      <b>{scene.viewpoint}</b>에서 {compassName(place.heading)}쪽을 바라보면
+      {rich(t("hero.where", { dir: compassName(place.heading, lang) }), { place: <b>{placeName(scene.viewpoint, lang)}</b> })}
     </p>
     <div className="hero-scene">
       <ScenePreview bar={scene.bar} place={place} finders={[]} finderArt={null} playhead={playhead} caption="" tape="ridge" />
-      {playhead === null && !shown && <button className="hero-play" onClick={listen} aria-label="능선의 노래 듣기">▶</button>}
+      {playhead === null && !shown && <button className="hero-play" onClick={listen} aria-label={t("hero.playAria")}>▶</button>}
     </div>
     <PhraseStaff bar={scene.bar} playhead={playhead} />
     <div className="hero-answer" aria-live="polite">
       {shown && song
         ? <>
-            <span className="hero-song">♪ {song.ko}</span>
-            <span className="muted"> · {song.composer} · 모양 닮음 {Math.round(place.score * 100)}점</span>
+            <span className="hero-song">♪ {songTitle(song, lang)}</span>
+            <span className="muted"> · {composerName(song.composer, lang)} · {t("common.likeness", { n: Math.round(place.score * 100) })}</span>
           </>
-        : <span className="muted">{playhead === null ? "이 능선이 부르는 노래는 무엇일까요?" : "능선을 따라 연주하는 중…"}</span>}
+        : <span className="muted">{t(playhead === null ? "hero.question" : "hero.playing")}</span>}
     </div>
     <div className="hero-actions">
-      <button className="button primary" onClick={listen}>{playhead === null ? (shown ? "▶ 다시 듣기" : "▶ 능선 듣기") : "■ 멈춤"}</button>
-      {canTurn && <button className="button" onClick={() => go(turnAround(scenes, at))}>↻ 다른 방향 보기</button>}
-      <button className="button" onClick={() => go(nextViewpoint(scenes, at))}>다른 산으로 →</button>
-      <Link className="button" href="/walk">2장 도시로 · 광화문 걷기 →</Link>
-      {!shown && playhead === null && <button className="link-button" onClick={reveal}>정답 먼저 보기</button>}
-      {shown && song && <button className="link-button" onClick={() => onFindSong(song.id)}>이 노래가 숨은 다른 곳 →</button>}
+      <button className="button primary" onClick={listen}>{t(playhead === null ? (shown ? "hero.listenAgain" : "common.listenRidge") : "common.stop")}</button>
+      {canTurn && <button className="button" onClick={() => go(turnAround(scenes, at))}>{t("hero.turn")}</button>}
+      <button className="button" onClick={() => go(nextViewpoint(scenes, at))}>{t("hero.nextMountain")}</button>
+      <Link className="button" href="/walk">{t("hero.walk")}</Link>
+      {!shown && playhead === null && <button className="link-button" onClick={reveal}>{t("hero.reveal")}</button>}
+      {shown && song && <button className="link-button" onClick={() => onFindSong(song.id)}>{t("hero.elsewhere")}</button>}
     </div>
   </section>;
 }

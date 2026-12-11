@@ -1,5 +1,6 @@
 // Browser sensor helpers. Geolocation and DeviceOrientation need a secure context
 // (HTTPS or localhost). On iOS, orientation also needs a user-gesture permission prompt.
+import { tNow, type T } from "./i18n.ts";
 
 export interface Position {
   lat: number;
@@ -36,12 +37,12 @@ export function rollWithTurn(roll: number | null | undefined, quarterTurns: numb
   return ((total + 540) % 360) - 180;
 }
 
-/** Korean text for a geolocation failure (the browser's own message is English and vague). */
-export function positionMessage(err: { code: number; message?: string }): string {
-  if (err.code === 1) return "위치 권한이 거부되었습니다. 브라우저(또는 휴대폰) 설정에서 이 사이트의 위치 접근을 허용해 주세요.";
-  if (err.code === 2) return "현재 위치를 찾지 못했습니다. GPS가 켜져 있는지 확인해 주세요.";
-  if (err.code === 3) return "위치를 찾는 데 시간이 너무 오래 걸렸습니다. 하늘이 트인 곳에서 다시 시도해 주세요.";
-  return err.message || "위치를 가져오지 못했습니다.";
+/** Readable text for a geolocation failure (the browser's own message is English and vague). */
+export function positionMessage(err: { code: number; message?: string }, t: T = tNow): string {
+  if (err.code === 1) return t("sensors.denied");
+  if (err.code === 2) return t("sensors.unavailable");
+  if (err.code === 3) return t("sensors.timeout");
+  return err.message || t("map.locateFailed");
 }
 
 export function getPosition(timeoutMs = 10_000): Promise<Position> {
@@ -137,7 +138,7 @@ export interface Fix extends Position {
 /** Keep a GPS fix warm (e.g. while the camera is open) until the returned function is called. */
 export function watchPosition(onFix: (fix: Fix) => void, onError: (message: string) => void): () => void {
   if (typeof navigator === "undefined" || !("geolocation" in navigator)) {
-    onError("이 브라우저는 위치를 제공하지 않습니다.");
+    onError(tNow("sensors.unsupported"));
     return () => {};
   }
   const id = navigator.geolocation.watchPosition(

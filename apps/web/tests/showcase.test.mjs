@@ -15,7 +15,7 @@ const songs = [
 ];
 
 test("compass names cover the circle", () => {
-  assert.deepEqual([0, 44, 46, 90, 180, 225, 270, 337, 359, -10].map(compassName),
+  assert.deepEqual([0, 44, 46, 90, 180, 225, 270, 337, 359, -10].map((b) => compassName(b)),
     ["북", "북동", "북동", "동", "남", "남서", "서", "북서", "북", "북"]);
 });
 
@@ -30,7 +30,8 @@ test("turning around stays at the viewpoint; walking on visits the next one", ()
 
 test("songs are found by Korean or original title or composer, spaces ignored", () => {
   assert.deepEqual(searchSongs(songs, "엘리 제").map((s) => s.id), ["fur-elise"]);
-  assert.deepEqual(searchSongs(songs, "mozart").map((s) => s.id), []);
+  assert.deepEqual(searchSongs(songs, "mozart").map((s) => s.id), ["twinkle"], "the composer's English name too");
+  assert.deepEqual(searchSongs(songs, "chopin").map((s) => s.id), []);
   assert.deepEqual(searchSongs(songs, "모차르트").map((s) => s.id), ["twinkle"]);
   assert.deepEqual(searchSongs(songs, "maman").map((s) => s.id), ["twinkle"]);
   assert.equal(searchSongs(songs, "  ").length, 2);
