@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { axisX, ridgeUnderStaff, silhouettePath, terrainLine, timeAxis } from "../src/lib/terrainOverlay.ts";
+import { axisX, ridgeUnderStaff, sceneUnderStaff, silhouettePath, terrainLine, timeAxis } from "../src/lib/terrainOverlay.ts";
 
 // Noteheads: x by rhythm (uneven), y down = lower pitch.
 const pitches = [60, 64, 62, 67, 65, 72, 69, 60];
@@ -58,6 +58,27 @@ test("the scene's skyline under the staff passes each note at the skyline's heig
   });
   assert.ok(laid.line[0].x === 30 && laid.line.at(-1).x === 230);
   assert.equal(ridgeUnderStaff([null, null], onsets, durations, heads), null);
+});
+
+test("under the staff, roofs above the land become blocks on the time axis and the land stays a line", () => {
+  // 9 columns: land rising 1..5°, then three columns of one 12° roof, then land again.
+  const ridge = [1, 2, 3, 12, 12, 12.4, 4, 3, 2];
+  const terrain = [1, 2, 3, 4, 4.5, 4.5, 4, 3, 2];
+  const onsets = [0, 1, 2, 3];
+  const durations = [1, 1, 1, 1];
+  const heads = [{ x: 20, y: 60 }, { x: 70, y: 40 }, { x: 110, y: 45 }, { x: 160, y: 70 }];
+  const scene = sceneUnderStaff(ridge, [terrain], onsets, durations, heads);
+  assert.ok(scene);
+  assert.equal(scene.blocks.length, 1, "neighbouring roofs within a few px share one roof");
+  const [block] = scene.blocks;
+  assert.ok(Math.abs(block.x0 - axisX(scene.axis, 2.5 / 8)) < 1e-9, "the wall falls between columns, in time");
+  assert.ok(Math.abs(block.x1 - axisX(scene.axis, 5.5 / 8)) < 1e-9);
+  assert.equal(scene.land.length, 2, "land on both sides of the building");
+  for (const run of scene.land) for (const p of run) assert.ok(p.x < block.x0 || p.x > block.x1);
+  assert.ok(block.top < Math.min(...scene.land.flat().map((p) => p.y)), "the roof stands above the land");
+  // Without terrain layers every column is a building, as in the scene.
+  assert.equal(sceneUnderStaff(ridge, [], onsets, durations, heads).land.length, 0);
+  assert.equal(sceneUnderStaff([null, null], [terrain], onsets, durations, heads), null);
 });
 
 test("the silhouette closes at the bottom", () => {

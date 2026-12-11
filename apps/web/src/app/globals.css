@@ -145,6 +145,13 @@ h2 { margin: 32px 0 12px; font-size: 1.15rem; }
 .staff-terrain.scene .fill { fill: #3f3f46; fill-opacity: 0.09; }
 .staff-terrain.scene .ridge { stroke: #3f3f46; stroke-opacity: 0.4; stroke-width: 2; }
 .staff-terrain.scene .head { stroke: #e11d48; stroke-opacity: 0.5; }
+/* Its buildings as the scene draws them (cool steel faces, windows, straight walls), kept light
+   enough for the notes in front. */
+.staff-terrain.scene .steel-top { stop-color: #343c4a; stop-opacity: 0.30; }
+.staff-terrain.scene .steel-foot { stop-color: #343c4a; stop-opacity: 0.12; }
+.staff-terrain.scene .pane { fill: #f0ece0; fill-opacity: 0.55; }
+.staff-terrain.scene .pane.lit { fill: #fae2a0; fill-opacity: 0.9; }
+.staff-terrain.scene .walls { fill: none; stroke: #1c2028; stroke-opacity: 0.45; stroke-width: 1.2; stroke-linejoin: miter; }
 .staff-legend .swatch.terrain {
   display: inline-block; width: 14px; height: 8px; margin-left: 6px;
   background: rgba(52, 127, 114, 0.18); border-top: 2px solid rgba(52, 127, 114, 0.6);

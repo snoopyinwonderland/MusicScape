@@ -1,11 +1,15 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+
+import { blockWindows } from "@/lib/inkScene";
 
 import { alongPoints } from "@/lib/compare";
 import type { Key } from "@/lib/melody";
 import { excerptToMei } from "@/lib/mei";
-import { axisX, ridgeUnderStaff, silhouettePath, terrainLine, type Point, type TimeAxis } from "@/lib/terrainOverlay";
+import {
+  axisX, ridgeUnderStaff, sceneUnderStaff, silhouettePath, terrainLine, type Point, type StaffScene, type TimeAxis,
+} from "@/lib/terrainOverlay";
 import type { Excerpt } from "@/lib/types";
 import { getToolkit } from "@/lib/verovio";
 
@@ -39,6 +43,11 @@ interface Props {
   ridge?: (number | null)[] | null;
   /** The scene's playhead (0..1 of the phrase's time): a line at that place under the staff. */
   playAt?: number | null;
+  /**
+   * With `ridge`, the scene's terrain-only layers: the skyline is then drawn as the scene draws a
+   * street, buildings as flat-roofed blocks with windows and the land as a brush line.
+   */
+  layers?: (number | null)[][] | null;
 }
 
 const SVG_NS = "http://www.w3.org/2000/svg";
@@ -51,13 +60,47 @@ interface Overlay {
   heads: number[];
   /** With `ridge`: phrase time → x. */
   axis?: TimeAxis;
+  /** With `ridge` and `layers`: buildings and land. */
+  scene?: StaffScene;
 }
 
 // Printed-score look: black on white; matched notes violet, context grey, sounding note red.
 const COLORS = { matched: "#6d28d9", context: "#a1a1aa", active: "#e11d48" };
 
 /** The measures around a match, real rhythm, matched notes coloured. Engraved by Verovio. */
-export function StaffSnippet({ excerpt, keyGuess, activeNote, terrain, showTerrain = false, playIndex = null, legend = true, label, skipped, number = null, ridge = null, playAt = null }: Props) {
+const polyline = (points: Point[]) => `M${points.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(" L")}`;
+
+/** Buildings and land under a staff, as the walk's scene draws them (inkScene's drawBuildings). */
+function StreetUnderStaff({ scene, height, gradient }: { scene: StaffScene; height: number; gradient: string }) {
+  const cell = Math.max(1.6, height * 0.02);
+  const bottom = height * 0.92;
+  const { blocks } = scene;
+  // Straight walls and roofs: a wall shared with a neighbour stops at the lower roof.
+  const walls = blocks.map((b, k) => {
+    const prev = blocks[k - 1];
+    const next = blocks[k + 1];
+    const left = prev && Math.abs(prev.x1 - b.x0) < 0.5 ? Math.max(prev.top, b.top) : height;
+    const right = next && Math.abs(next.x0 - b.x1) < 0.5 ? Math.max(next.top, b.top) : height;
+    return `M${b.x0.toFixed(1)},${left.toFixed(1)} L${b.x0.toFixed(1)},${b.top.toFixed(1)} L${b.x1.toFixed(1)},${b.top.toFixed(1)} L${b.x1.toFixed(1)},${right.toFixed(1)}`;
+  }).join(" ");
+  return <>
+    <defs>
+      <linearGradient id={gradient} x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" className="steel-top" />
+        <stop offset="1" className="steel-foot" />
+      </linearGradient>
+    </defs>
+    {blocks.map((b, k) => <g key={k}>
+      <rect x={b.x0 - 0.5} y={b.top} width={b.x1 - b.x0 + 1} height={Math.max(0, height - b.top)} fill={`url(#${gradient})`} />
+      {blockWindows(b, k, cell, bottom).map((w, i) =>
+        <rect key={i} x={w.x} y={w.y} width={w.w} height={w.h} className={w.lit ? "pane lit" : "pane"} />)}
+    </g>)}
+    {walls && <path d={walls} className="walls" />}
+    {scene.land.map((run, k) => <path key={k} d={polyline(run)} className="ridge" />)}
+  </>;
+}
+
+export function StaffSnippet({ excerpt, keyGuess, activeNote, terrain, showTerrain = false, playIndex = null, legend = true, label, skipped, number = null, ridge = null, playAt = null, layers = null }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const [svg, setSvg] = useState("");
   const [error, setError] = useState("");
@@ -170,14 +213,22 @@ export function StaffSnippet({ excerpt, keyGuess, activeNote, terrain, showTerra
     });
     const size = { width: root.offsetWidth, height: root.offsetHeight };
     if (ridge) {
-      const laid = ridgeUnderStaff(ridge, timed.map((n) => n.onset), timed.map((n) => n.duration), heads);
+      const onsets = timed.map((n) => n.onset);
+      const durations = timed.map((n) => n.duration);
+      if (layers) {
+        const scene = sceneUnderStaff(ridge, layers, onsets, durations, heads);
+        setOverlay(scene ? { ...size, line: scene.line, heads: heads.map((p) => p.x), axis: scene.axis, scene } : null);
+        return;
+      }
+      const laid = ridgeUnderStaff(ridge, onsets, durations, heads);
       setOverlay(laid ? { ...size, line: laid.line, heads: heads.map((p) => p.x), axis: laid.axis } : null);
       return;
     }
     const line = terrainLine(terrain!, heads);
     setOverlay(line.length ? { ...size, line, heads: heads.map((p) => p.x) } : null);
-  }, [svg, noteIds, excerpt, terrain, ridge]);
+  }, [svg, noteIds, excerpt, terrain, ridge, layers]);
 
+  const gradient = `staff-steel-${useId().replace(/:/g, "")}`;
   const matched = excerpt.notes.filter((n) => n.matched).length;
   const shown = showTerrain || !!ridge;
   const headX = overlay?.axis
@@ -223,7 +274,9 @@ export function StaffSnippet({ excerpt, keyGuess, activeNote, terrain, showTerra
                 viewBox={`0 0 ${overlay.width} ${overlay.height}`}
               >
                 <path d={silhouettePath(overlay.line, overlay.height)} className="fill" />
-                <path d={`M${overlay.line.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(" L")}`} className="ridge" />
+                {overlay.scene
+                  ? <StreetUnderStaff scene={overlay.scene} height={overlay.height} gradient={gradient} />
+                  : <path d={polyline(overlay.line)} className="ridge" />}
                 {headX !== null && <line className="head" x1={headX} x2={headX} y1={0} y2={overlay.height} />}
               </svg>
             )}

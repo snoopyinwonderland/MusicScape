@@ -322,6 +322,29 @@ export function buildingBlocks(tops: (number | null)[], rect: Rect, y: (angle: n
   return blocks;
 }
 
+export interface Pane { x: number; y: number; w: number; h: number; lit: boolean }
+
+/**
+ * Block `k`'s windows: a grid of `cell`-wide panes set in from the walls, from under the roof to
+ * above `bottom` (the street). One in five is dark and one in five lit, the same ones every time.
+ */
+export function blockWindows(b: Block, k: number, cell: number, bottom: number): Pane[] {
+  const width = b.x1 - b.x0;
+  const stepX = cell * 2.2;
+  const stepY = cell * 2.6;
+  const columns = Math.floor((width - cell) / stepX);
+  if (columns < 1 || bottom - b.top <= stepY * 1.5) return [];
+  const left = b.x0 + (width - (columns - 1) * stepX - cell) / 2;
+  const out: Pane[] = [];
+  for (let row = 0, wy = b.top + stepY * 0.6; wy + cell * 1.3 < bottom; row++, wy += stepY) {
+    for (let col = 0; col < columns; col++) {
+      const lit = (k * 7 + row * 13 + col * 29) % 5;
+      if (lit !== 0) out.push({ x: left + col * stepX, y: wy, w: cell, h: cell * 1.3, lit: lit === 1 });
+    }
+  }
+  return out;
+}
+
 const BUILDING = [52, 60, 74] as const;
 
 function steel(alpha: number) {
@@ -343,22 +366,9 @@ function drawBuildings(ctx: CanvasRenderingContext2D, blocks: Block[], rect: Rec
     ctx.fillStyle = face;
     // Half a pixel over each wall so neighbouring faces leave no seam.
     ctx.fillRect(b.x0 - 0.5, b.top, b.x1 - b.x0 + 1, floor - b.top);
-    // Windows: a grid set in from the walls, stopping above the street.
-    const width = b.x1 - b.x0;
-    const stepX = cell * 2.2;
-    const stepY = cell * 2.6;
-    const columns = Math.floor((width - cell) / stepX);
-    const bottom = floor - rect.h * 0.1;
-    if (columns >= 1 && bottom - b.top > stepY * 1.5) {
-      const left = b.x0 + (width - (columns - 1) * stepX - cell) / 2;
-      for (let row = 0, wy = b.top + stepY * 0.6; wy + cell * 1.3 < bottom; row++, wy += stepY) {
-        for (let col = 0; col < columns; col++) {
-          const lit = (k * 7 + row * 13 + col * 29) % 5;
-          if (lit === 0) continue;
-          ctx.fillStyle = lit === 1 ? "rgba(250,226,160,0.75)" : "rgba(240,236,224,0.32)";
-          ctx.fillRect(left + col * stepX, wy, cell, cell * 1.3);
-        }
-      }
+    for (const w of blockWindows(b, k, cell, floor - rect.h * 0.1)) {
+      ctx.fillStyle = w.lit ? "rgba(250,226,160,0.75)" : "rgba(240,236,224,0.32)";
+      ctx.fillRect(w.x, w.y, w.w, w.h);
     }
   });
   // Straight roofs and walls in a darker line.
