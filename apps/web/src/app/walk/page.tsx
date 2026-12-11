@@ -19,7 +19,7 @@ import {
   canStand, collections, facesPhrase, forkBetween, forksOn, forkWays, hint, isWall, joinedEvents, joinedSpans, knownCollected, landmarkNear,
   lineLength, loadCollected, moreHidden, moveBy, nearestLine, nearestView, parseWalk, parseWalkIndex, poseAt, QUIET_BAR, saveCollected,
   routeBetween, routeLength, runOn, skylineBar, skylinePlace, spanPlayhead, spotInEarshot, stickAt, stickAxis, stopBetween, turnBetween, walkLines,
-  FRIENDS, friendName, loadFriend, saveFriend, type Fork, type Friend, type Gait, type Leg, type Walk, type WalkEntry, type WalkSpot,
+  DEFAULT_FRIEND, FRIENDS, friendName, loadFriend, saveFriend, type Fork, type Friend, type Gait, type Leg, type Walk, type WalkEntry, type WalkSpot,
 } from "@/lib/walk";
 import { landmarkLine, pickLine, type LineKind } from "@/lib/walkLines";
 import { translate } from "@/lib/i18n";
@@ -88,7 +88,7 @@ export default function WalkPage() {
   // The music-box song picked from the list: its staff takes the place of the sound's staff above.
   const [boxPick, setBoxPick] = useState<string | null>(null);
   const sceneRef = useRef<HTMLElement>(null);
-  const [friend, setFriend] = useState<Friend>("squirrel");
+  const [friend, setFriend] = useState<Friend>(DEFAULT_FRIEND);
   // Auto-walk stopped where a branch leaves the street: which way now?
   const [fork, setFork] = useState<Fork | null>(null);
   const [knob, setKnob] = useState<{ x: number; y: number } | null>(null);

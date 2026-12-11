@@ -113,7 +113,7 @@ export const LINES_EN: Record<LineKind, string[]> = {
     "Measuring roof heights… staircase melody detected!",
     "Smoothing the outline… unkinking the kinks…",
     "In the hills the wind played along. Here it's the buses.",
-    "Is there a squirrel with acorns hidden on that rooftop?",
+    "Is there a chipmunk with acorns hidden on that rooftop?",
     "Counting buildings like stairs. One, two, three, do!",
     "Should I ask the pigeons the way… nah, they can't keep a beat.",
     "Grooming my tail. One must look neat in the city.",
@@ -134,7 +134,7 @@ export const LINES_EN: Record<LineKind, string[]> = {
   blocked: [
     "Oops, a building! I can't walk through walls.",
     "That's not a street. I can't leave the map.",
-    "Bonk! Squirrels can't climb walls… well, we can, but not today.",
+    "Bonk! Chipmunks can't climb walls… well, we can, but not today.",
   ],
   wall: [
     "The wall is too close. Walls don't sing… probably.",
@@ -172,7 +172,7 @@ export const LINES_ZH: Record<LineKind, string[]> = {
     "正在测量屋顶高度…检测到阶梯式旋律！",
     "正在打磨轮廓线…把歪歪扭扭的地方捋直…",
     "在山里是风来伴奏，这里却是公交车在伴奏。",
-    "那个屋顶上会不会有藏了橡果的松鼠？",
+    "那个屋顶上会不会有藏了橡果的花栗鼠？",
     "把楼的高度当台阶来数。一、二、三、哆！",
     "要不要问问鸽子怎么走…算了，它们不懂节拍。",
     "正在梳理尾巴毛。在城里要整整齐齐的。",
@@ -193,7 +193,7 @@ export const LINES_ZH: Record<LineKind, string[]> = {
   blocked: [
     "哎呀，是建筑！墙可穿不过去。",
     "这里不是路。不能走出地图哦。",
-    "咚！松鼠爬不了墙…不对，其实能爬，只是今天不想爬。",
+    "咚！花栗鼠爬不了墙…不对，其实能爬，只是今天不想爬。",
   ],
   wall: [
     "墙太近了。墙不会唱歌…大概吧。",
@@ -249,7 +249,7 @@ export const LANDMARK_LINES_EN: Record<string, string> = {
   "와이탄 남쪽": "That pointy tower: what song would you hear from the top?",
   "보행가 입구": "No cars from here on. Look around all you like.",
   "푸젠중루": "So many signs you can barely see the sky. I can still hear the roofline, though!",
-  "그랜드 아미 플라자": "They say lots of squirrel friends live in Central Park!",
+  "그랜드 아미 플라자": "They say lots of my squirrel cousins live in Central Park!",
   "세인트 패트릭 대성당": "Two pointy spires, two high notes.",
   "록펠러 센터": "The buildings are so tall my neck hurts.",
   "긴자 잇초메": "The shop signs twinkle. My eyes are busy.",
@@ -282,7 +282,7 @@ export const LANDMARK_LINES_ZH: Record<string, string> = {
   "와이탄 남쪽": "那座尖尖的塔，从塔顶会听到什么歌呢？",
   "보행가 입구": "从这里开始车开不进来。可以放心东张西望了。",
   "푸젠중루": "招牌太多了，只能看到一点点天空。不过还是听得到屋顶线！",
-  "그랜드 아미 플라자": "听说中央公园里住着好多松鼠朋友！",
+  "그랜드 아미 플라자": "听说中央公园里住着好多松鼠亲戚！",
   "세인트 패트릭 대성당": "两个尖尖的屋顶，两个高音。",
   "록펠러 센터": "楼太高了，脖子都酸了。",
   "긴자 잇초메": "店铺招牌闪闪发亮。眼睛都忙不过来了。",

@@ -29,7 +29,7 @@ export const zh: Record<Key, string> = {
   "place.offsetPoint": "{base}{dir}{km}公里处",
 
   "home.tagline": "沿着山脊和屋顶线走，就成了一首歌。来听听真实地形唱出的歌吧。",
-  "home.walkBanner": "第2章 走进城市 · 和松鼠一起漫步光化门，寻找屋顶线的歌 →",
+  "home.walkBanner": "第2章 走进城市 · 和乡下老鼠一起漫步光化门，寻找屋顶线的歌 →",
   "home.expeditionBanner": "粉丝远征队 · 正在一起收集《欢乐颂》的小节 →",
   "home.photoTitle": "我照片里的山脊是哪首歌？",
   "home.mapLink": "在地图上寻找隐藏的旋律 ↗",
@@ -298,7 +298,7 @@ export const zh: Record<Key, string> = {
   "exp.loading": "正在加载远征队信息…",
   "exp.title": "粉丝远征队 · {title}",
   "exp.intro": "收集藏在地图上的旋律碎片，就能完成整首曲子。全部集齐后，会举行一场所有寻找者共同登场的演出。",
-  "exp.friendsAlt": "围着围巾的乡下老鼠和拿着相机的松鼠远征队员",
+  "exp.friendsAlt": "围着围巾的乡下老鼠和拿着相机的花栗鼠远征队员",
   "exp.scoreAria": "共同乐谱",
   "exp.barBridgeTitle": "第{n}小节 · 连接小节",
   "exp.bridge": "连接",
@@ -376,7 +376,7 @@ export const zh: Record<Key, string> = {
   "walk.right": "右",
   "walk.more": "{dots} 同一首曲子还藏在另外 {n} 个地方",
   "walk.allFound": "{dots} 全部集齐了",
-  "friend.squirrel": "松鼠",
+  "friend.squirrel": "花栗鼠",
   "friend.mouse": "乡下老鼠",
 
   "api.unreachable": "无法连接分析服务器。请确认电脑上的服务器和隧道已开启。",

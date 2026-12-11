@@ -376,13 +376,16 @@ export function friendName(friend: Friend, lang: Lang = "ko"): string {
 }
 const FRIEND_KEY = "musicscape.walk.friend";
 
-/** A stored choice, the squirrel when there is none or it is not one of the friends. */
+/** Who walks until the player picks: the country mouse, come down from the mountains (chapter 2). */
+export const DEFAULT_FRIEND: Friend = "mouse";
+
+/** A stored choice, the default friend when there is none or it is not one of the friends. */
 export function parseFriend(value: unknown): Friend {
-  return value === "mouse" ? "mouse" : "squirrel";
+  return value === "mouse" || value === "squirrel" ? value : DEFAULT_FRIEND;
 }
 
 export function loadFriend(): Friend {
-  try { return parseFriend(localStorage.getItem(FRIEND_KEY)); } catch { return "squirrel"; }
+  try { return parseFriend(localStorage.getItem(FRIEND_KEY)); } catch { return DEFAULT_FRIEND; }
 }
 
 export function saveFriend(friend: Friend) {

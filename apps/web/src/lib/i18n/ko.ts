@@ -32,7 +32,7 @@ export const ko = {
   "place.offsetPoint": "{base}에서 {dir}쪽 {km}km 지점",
 
   "home.tagline": "산 능선과 지붕선을 따라가면 노래가 됩니다. 실제 지형이 부르는 노래를 들어 보세요.",
-  "home.walkBanner": "2장 도시로 · 다람쥐와 광화문 거리를 걸으며 지붕선의 노래 찾기 →",
+  "home.walkBanner": "2장 도시로 · 시골 쥐와 광화문 거리를 걸으며 지붕선의 노래 찾기 →",
   "home.expeditionBanner": "팬 원정대 · 환희의 송가 마디를 함께 모으는 중 →",
   "home.photoTitle": "내 사진 속 능선은 무슨 노래?",
   "home.mapLink": "지도에서 숨은 멜로디 찾기 ↗",

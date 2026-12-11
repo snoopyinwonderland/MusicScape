@@ -29,7 +29,7 @@ export const en: Record<Key, string> = {
   "place.offsetPoint": "{km} km {dir} of {base}",
 
   "home.tagline": "Follow a mountain ridge or a roofline and it becomes a song. Hear the songs real landscapes sing.",
-  "home.walkBanner": "Chapter 2, the city · Walk Gwanghwamun with the squirrel and find the rooftops' songs →",
+  "home.walkBanner": "Chapter 2, the city · Walk Gwanghwamun with the country mouse and find the rooftops' songs →",
   "home.expeditionBanner": "Fan expedition · Gathering the bars of the Ode to Joy together →",
   "home.photoTitle": "Which song is the ridge in my photo?",
   "home.mapLink": "Find hidden melodies on the map ↗",
@@ -298,7 +298,7 @@ export const en: Record<Key, string> = {
   "exp.loading": "Loading the expedition…",
   "exp.title": "Fan expedition · {title}",
   "exp.intro": "Collect the melody fragments hidden on the map to complete the song. When they are all found, a performance opens featuring everyone who found them.",
-  "exp.friendsAlt": "The expedition: a country mouse in a scarf and a squirrel with a camera",
+  "exp.friendsAlt": "The expedition: a country mouse in a scarf and a chipmunk with a camera",
   "exp.scoreAria": "Shared score",
   "exp.barBridgeTitle": "Bar {n} · bridge bar",
   "exp.bridge": "bridge",
@@ -376,7 +376,7 @@ export const en: Record<Key, string> = {
   "walk.right": "right",
   "walk.more": "{dots} {n:# more place hides|# more places hide} this song",
   "walk.allFound": "{dots} all collected",
-  "friend.squirrel": "Squirrel",
+  "friend.squirrel": "Chipmunk",
   "friend.mouse": "Country Mouse",
 
   "api.unreachable": "Could not reach the analysis server. Check that the server and tunnel are running on the PC.",

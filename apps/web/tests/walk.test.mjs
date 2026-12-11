@@ -282,10 +282,10 @@ test("buildings become blocks: flat roofs, walls between columns, a gap ends a b
   assert.deepEqual(buildingBlocks([null, null], rect, y), []);
 });
 
-test("parseFriend keeps a stored friend and falls back to the squirrel", () => {
+test("parseFriend keeps a stored friend and falls back to the country mouse", () => {
   assert.equal(parseFriend("mouse"), "mouse");
   assert.equal(parseFriend("squirrel"), "squirrel");
-  for (const bad of [null, undefined, "", "cat", 3]) assert.equal(parseFriend(bad), "squirrel");
+  for (const bad of [null, undefined, "", "cat", 3]) assert.equal(parseFriend(bad), "mouse");
   assert.deepEqual(Object.keys(FRIENDS), ["squirrel", "mouse"]);
   assert.equal(FRIENDS.mouse, "시골 쥐", "the country mouse of the fable, come down from the hills");
 });
