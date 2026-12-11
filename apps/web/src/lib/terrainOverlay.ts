@@ -48,6 +48,78 @@ export function terrainLine(samples: (number | null)[], notes: Point[], perGap =
   return points;
 }
 
+/**
+ * Phrase time (0..1) → screen x on an engraved staff. An engraving does not space notes by their
+ * length (a whole note is not four quarters wide), so a skyline laid evenly under it would drift
+ * from the notes. Each onset is pinned to its notehead instead and time runs linearly between
+ * them; the last note runs on at the phrase's mean px per beat. Same clock as the scene's playhead.
+ */
+export interface TimeAxis {
+  t: number[];
+  x: number[];
+}
+
+export function timeAxis(onsets: number[], durations: number[], heads: number[]): TimeAxis | null {
+  const end = onsets.reduce((e, o, k) => Math.max(e, o + durations[k]), 0);
+  if (onsets.length < 1 || onsets.length !== heads.length || end <= 0) return null;
+  const t: number[] = [];
+  const x: number[] = [];
+  onsets.forEach((o, k) => {
+    // Keep both increasing (a chord or a tie piece can share a place; the first one counts).
+    if (t.length && (o / end <= t.at(-1)! || heads[k] <= x.at(-1)!)) return;
+    t.push(o / end);
+    x.push(heads[k]);
+  });
+  const last = onsets.length - 1;
+  const span = onsets[last] - onsets[0];
+  const perBeat = span > 0 && heads[last] > heads[0] ? (heads[last] - heads[0]) / span : 24;
+  const [first, final] = [t[0], t.at(-1)!];
+  if (first > 0) { t.unshift(0); x.unshift(x[0] - perBeat * first * end); }
+  if (final < 1) { t.push(1); x.push(x.at(-1)! + perBeat * (1 - final) * end); }
+  return { t, x };
+}
+
+/** x of phrase time `at` (0..1) on the axis. */
+export function axisX(axis: TimeAxis, at: number): number {
+  const { t, x } = axis;
+  const u = Math.min(1, Math.max(0, at));
+  let i = 0;
+  while (i < t.length - 2 && u > t[i + 1]) i++;
+  const f = t[i + 1] > t[i] ? (u - t[i]) / (t[i + 1] - t[i]) : 0;
+  return x[i] + (x[i + 1] - x[i]) * f;
+}
+
+/**
+ * The scene's skyline under a phrase's staff, in time: x along `timeAxis` (a note starts where the
+ * scene's playhead meets its hole), heights scaled onto the noteheads' spread from the skyline
+ * at each note's middle, as the scene's tape is. Higher terrain is higher on the staff.
+ */
+export function ridgeUnderStaff(
+  ridge: (number | null)[], onsets: number[], durations: number[], heads: Point[], perGap = 6,
+): { line: Point[]; axis: TimeAxis } | null {
+  const filled = fillGaps(ridge);
+  const axis = timeAxis(onsets, durations, heads.map((p) => p.x));
+  if (!filled || !axis || heads.length < 2) return null;
+  const end = onsets.reduce((e, o, k) => Math.max(e, o + durations[k]), 0);
+  const at = (u: number) => {
+    const pos = Math.min(1, Math.max(0, u)) * (filled.length - 1);
+    const i = Math.floor(pos);
+    return i + 1 < filled.length ? filled[i] + (filled[i + 1] - filled[i]) * (pos - i) : filled[i];
+  };
+  const s = stats(onsets.map((o, k) => at((o + durations[k] / 2) / end)));
+  const y = stats(heads.map((p) => p.y));
+  const toY = (v: number) => y.mean - (s.sd ? (v - s.mean) / s.sd : 0) * y.sd;
+  const line: Point[] = [];
+  for (let i = 0; i < axis.t.length - 1; i++) {
+    for (let k = 0; k < perGap; k++) {
+      const u = axis.t[i] + ((axis.t[i + 1] - axis.t[i]) * k) / perGap;
+      line.push({ x: axisX(axis, u), y: toY(at(u)) });
+    }
+  }
+  line.push({ x: axis.x.at(-1)!, y: toY(at(1)) });
+  return { line, axis };
+}
+
 /** Filled silhouette under the line, closed at `bottom`. */
 export function silhouettePath(points: Point[], bottom: number): string {
   if (points.length < 2) return "";

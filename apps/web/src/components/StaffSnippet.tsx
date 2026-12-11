@@ -5,7 +5,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { alongPoints } from "@/lib/compare";
 import type { Key } from "@/lib/melody";
 import { excerptToMei } from "@/lib/mei";
-import { silhouettePath, terrainLine, type Point } from "@/lib/terrainOverlay";
+import { axisX, ridgeUnderStaff, silhouettePath, terrainLine, type Point, type TimeAxis } from "@/lib/terrainOverlay";
 import type { Excerpt } from "@/lib/types";
 import { getToolkit } from "@/lib/verovio";
 
@@ -31,6 +31,14 @@ interface Props {
   skipped?: number[];
   /** Bar number printed above the start of the staff, as on a score's first system. */
   number?: number | null;
+  /**
+   * The scene's skyline across the phrase in time (0..1 left→right, as a walk scene's tape lays
+   * it), drawn faintly under every note and always shown. Each onset sits on its notehead.
+   * Takes the place of `terrain`.
+   */
+  ridge?: (number | null)[] | null;
+  /** The scene's playhead (0..1 of the phrase's time): a line at that place under the staff. */
+  playAt?: number | null;
 }
 
 const SVG_NS = "http://www.w3.org/2000/svg";
@@ -41,13 +49,15 @@ interface Overlay {
   line: Point[];
   /** x of the matched noteheads, in order. */
   heads: number[];
+  /** With `ridge`: phrase time → x. */
+  axis?: TimeAxis;
 }
 
 // Printed-score look: black on white; matched notes violet, context grey, sounding note red.
 const COLORS = { matched: "#6d28d9", context: "#a1a1aa", active: "#e11d48" };
 
 /** The measures around a match, real rhythm, matched notes coloured. Engraved by Verovio. */
-export function StaffSnippet({ excerpt, keyGuess, activeNote, terrain, showTerrain = false, playIndex = null, legend = true, label, skipped, number = null }: Props) {
+export function StaffSnippet({ excerpt, keyGuess, activeNote, terrain, showTerrain = false, playIndex = null, legend = true, label, skipped, number = null, ridge = null, playAt = null }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const [svg, setSvg] = useState("");
   const [error, setError] = useState("");
@@ -139,7 +149,7 @@ export function StaffSnippet({ excerpt, keyGuess, activeNote, terrain, showTerra
   // Measure the engraved noteheads of the matched notes and lay the skyline along them.
   useLayoutEffect(() => {
     const root = host.current;
-    if (!root || !svg || !terrain) {
+    if (!root || !svg || !(terrain || ridge)) {
       setOverlay(null);
       return;
     }
@@ -147,21 +157,32 @@ export function StaffSnippet({ excerpt, keyGuess, activeNote, terrain, showTerra
     const firstPiece = new Map<number, string>();
     for (const [id, index] of noteIds) if (!firstPiece.has(index)) firstPiece.set(index, id);
     const heads: Point[] = [];
+    const timed: { onset: number; duration: number }[] = [];
     excerpt.notes.forEach((note, index) => {
       const id = firstPiece.get(index);
-      if (!note.matched || !id) return;
+      if (!id || (!ridge && !note.matched)) return;
       const el = root.querySelector<SVGGElement>(`[id="${id}"]`);
       const head = el?.querySelector<SVGGraphicsElement>(".notehead") ?? el;
       if (!head) return;
       const r = head.getBoundingClientRect();
       heads.push({ x: r.left + r.width / 2 - origin.left, y: r.top + r.height / 2 - origin.top });
+      timed.push(note);
     });
-    const line = terrainLine(terrain, heads);
-    setOverlay(line.length ? { width: root.offsetWidth, height: root.offsetHeight, line, heads: heads.map((p) => p.x) } : null);
-  }, [svg, noteIds, excerpt, terrain]);
+    const size = { width: root.offsetWidth, height: root.offsetHeight };
+    if (ridge) {
+      const laid = ridgeUnderStaff(ridge, timed.map((n) => n.onset), timed.map((n) => n.duration), heads);
+      setOverlay(laid ? { ...size, line: laid.line, heads: heads.map((p) => p.x), axis: laid.axis } : null);
+      return;
+    }
+    const line = terrainLine(terrain!, heads);
+    setOverlay(line.length ? { ...size, line, heads: heads.map((p) => p.x) } : null);
+  }, [svg, noteIds, excerpt, terrain, ridge]);
 
   const matched = excerpt.notes.filter((n) => n.matched).length;
-  const headX = overlay && showTerrain && playIndex !== null ? alongPoints(overlay.heads, playIndex) : null;
+  const shown = showTerrain || !!ridge;
+  const headX = overlay?.axis
+    ? (playAt !== null ? axisX(overlay.axis, playAt) : null)
+    : overlay && showTerrain && playIndex !== null ? alongPoints(overlay.heads, playIndex) : null;
   // Keep the moving line in view when the staff is wider than the card.
   const scroller = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -195,7 +216,7 @@ export function StaffSnippet({ excerpt, keyGuess, activeNote, terrain, showTerra
             {number !== null && <span className="staff-number" aria-hidden="true">{number}</span>}
             {overlay && (
               <svg
-                className={`staff-terrain${showTerrain ? " visible" : ""}`}
+                className={`staff-terrain${shown ? " visible" : ""}${ridge ? " scene" : ""}`}
                 aria-hidden="true"
                 width={overlay.width}
                 height={overlay.height}

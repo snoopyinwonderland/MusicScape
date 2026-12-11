@@ -141,6 +141,10 @@ h2 { margin: 32px 0 12px; font-size: 1.15rem; }
 .staff-terrain .fill { fill: #347f72; fill-opacity: 0.16; }
 .staff-terrain .head { stroke: #0f172a; stroke-opacity: 0.55; stroke-width: 2; }
 .staff-terrain .ridge { fill: none; stroke: #347f72; stroke-opacity: 0.6; stroke-width: 2.5; stroke-linejoin: round; }
+/* A walk scene's skyline under its phrase: faint ink, like the scene above it. */
+.staff-terrain.scene .fill { fill: #3f3f46; fill-opacity: 0.09; }
+.staff-terrain.scene .ridge { stroke: #3f3f46; stroke-opacity: 0.4; stroke-width: 2; }
+.staff-terrain.scene .head { stroke: #e11d48; stroke-opacity: 0.5; }
 .staff-legend .swatch.terrain {
   display: inline-block; width: 14px; height: 8px; margin-left: 6px;
   background: rgba(52, 127, 114, 0.18); border-top: 2px solid rgba(52, 127, 114, 0.6);

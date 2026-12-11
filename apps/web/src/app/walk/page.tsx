@@ -515,7 +515,7 @@ export default function WalkPage() {
       ? <section className="walk-scene" ref={sceneRef} aria-label={`${picked.song.ko} 악보`}>
           <div className="walk-box-staff">
             {picked.bars.map((b, i) => <div key={b.index}>
-              <PhraseStaff bar={b} playhead={boxPlaying === picked.song.id ? spanPlayhead(pickedSpans[i], boxPlayhead) : null} />
+              <PhraseStaff bar={b} landscape playhead={boxPlaying === picked.song.id ? spanPlayhead(pickedSpans[i], boxPlayhead) : null} />
             </div>)}
           </div>
           <div className="walk-answer">
@@ -526,7 +526,7 @@ export default function WalkPage() {
           </div>
         </section>
       : spot && facing && <section className="walk-scene" ref={sceneRef} aria-label="들리는 풍경">
-      <PhraseStaff bar={spot.bar} playhead={playhead} />
+      <PhraseStaff bar={spot.bar} landscape playhead={playhead} />
       <div className="walk-answer" aria-live="polite">
         {heard && song
           ? <><span className="hero-song">♪ {song.ko}</span>
