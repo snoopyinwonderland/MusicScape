@@ -1,5 +1,6 @@
 // Ink-wash scene of one expedition bar: terrain layers far → near on paper, the ridge, the bar as a
 // music-box paper strip in the sky (holes: pitch up, note value across), a playhead, and the finders.
+import type { Lighting } from "./daylight.ts";
 import type { Bar, Find, Place } from "./expedition";
 import { barBeats, finderCell, nameHue } from "./expedition.ts";
 import { translate, type Lang } from "./i18n.ts";
@@ -280,6 +281,8 @@ export interface SceneOptions {
   tape?: "sky" | "ridge";
   /** Street scenes: draw the roofs standing above the land as solid ink (see `buildingTops`). */
   buildings?: boolean;
+  /** The hour's light (`lighting` in daylight.ts): sky color, the sun, mist and lit buildings. */
+  light?: Lighting;
 }
 
 /**
@@ -329,9 +332,10 @@ export interface Pane { x: number; y: number; w: number; h: number; lit: boolean
 
 /**
  * Block `k`'s windows: a grid of `cell`-wide panes set in from the walls, from under the roof to
- * above `bottom` (the street). One in five is dark and one in five lit, the same ones every time.
+ * above `bottom` (the street). One in five is dark and `lit` in five lit (one by day, more after
+ * dark), the same ones every time.
  */
-export function blockWindows(b: Block, k: number, cell: number, bottom: number): Pane[] {
+export function blockWindows(b: Block, k: number, cell: number, bottom: number, lit = 1): Pane[] {
   const width = b.x1 - b.x0;
   const stepX = cell * 2.2;
   const stepY = cell * 2.6;
@@ -341,8 +345,8 @@ export function blockWindows(b: Block, k: number, cell: number, bottom: number):
   const out: Pane[] = [];
   for (let row = 0, wy = b.top + stepY * 0.6; wy + cell * 1.3 < bottom; row++, wy += stepY) {
     for (let col = 0; col < columns; col++) {
-      const lit = (k * 7 + row * 13 + col * 29) % 5;
-      if (lit !== 0) out.push({ x: left + col * stepX, y: wy, w: cell, h: cell * 1.3, lit: lit === 1 });
+      const n = (k * 7 + row * 13 + col * 29) % 5;
+      if (n !== 0) out.push({ x: left + col * stepX, y: wy, w: cell, h: cell * 1.3, lit: n <= lit });
     }
   }
   return out;
@@ -356,22 +360,44 @@ function steel(alpha: number) {
 
 /**
  * Buildings drawn unlike the hills: flat cool-grey faces with straight walls and roofs, and rows
- * of windows (some lit, the same ones every time) instead of the hills' soft warm wash.
+ * of windows (some lit, the same ones every time) instead of the hills' soft warm wash. With
+ * `light`: the sun behind the walker brightens the faces, sideways it catches one wall edge, at
+ * sunset it warms them, and after dark more windows glow.
  */
-function drawBuildings(ctx: CanvasRenderingContext2D, blocks: Block[], rect: Rect) {
+function drawBuildings(ctx: CanvasRenderingContext2D, blocks: Block[], rect: Rect, light?: Lighting) {
   const floor = rect.y + rect.h;
   const cell = Math.max(1.6, rect.h * 0.016);
+  const front = light?.front ?? 0;
+  const night = light?.night ?? 0;
+  const side = light?.side ?? 0;
+  const lit = `rgba(${Math.round(250 + 5 * night)},${Math.round(226 - 12 * night)},${Math.round(160 - 30 * night)},${0.75 + 0.2 * night})`;
+  const dark = `rgba(${Math.round(240 - 90 * night)},${Math.round(236 - 81 * night)},${Math.round(224 - 54 * night)},${0.32 - 0.1 * night})`;
+  // After dark the faces sink below the night sky, so the roofs still read as a line.
+  const shade = (alpha: number) => `rgba(${BUILDING.map((c) => Math.round(c * (1 - 0.5 * night))).join(",")},${alpha + 0.1 * night})`;
   ctx.save();
   blocks.forEach((b, k) => {
+    const w = b.x1 - b.x0 + 1;
     const face = ctx.createLinearGradient(0, b.top, 0, floor);
-    face.addColorStop(0, steel(0.88));
-    face.addColorStop(1, steel(0.62));
+    face.addColorStop(0, shade(0.88 - 0.22 * front));
+    face.addColorStop(1, shade(0.62 - 0.18 * front));
     ctx.fillStyle = face;
     // Half a pixel over each wall so neighbouring faces leave no seam.
-    ctx.fillRect(b.x0 - 0.5, b.top, b.x1 - b.x0 + 1, floor - b.top);
-    for (const w of blockWindows(b, k, cell, floor - rect.h * 0.1)) {
-      ctx.fillStyle = w.lit ? "rgba(250,226,160,0.75)" : "rgba(240,236,224,0.32)";
-      ctx.fillRect(w.x, w.y, w.w, w.h);
+    ctx.fillRect(b.x0 - 0.5, b.top, w, floor - b.top);
+    if (light && light.warm > 0.005) {
+      ctx.fillStyle = `rgba(240,160,90,${light.warm})`;
+      ctx.fillRect(b.x0 - 0.5, b.top, w, floor - b.top);
+    }
+    if (Math.abs(side) > 0.05) {
+      const near = side > 0 ? b.x1 : b.x0;
+      const sheen = ctx.createLinearGradient(near, 0, near - Math.sign(side) * w * 0.45, 0);
+      sheen.addColorStop(0, `rgba(255,246,225,${0.22 * Math.abs(side)})`);
+      sheen.addColorStop(1, "rgba(255,246,225,0)");
+      ctx.fillStyle = sheen;
+      ctx.fillRect(b.x0 - 0.5, b.top, w, floor - b.top);
+    }
+    for (const p of blockWindows(b, k, cell, floor - rect.h * 0.1, light?.lit ?? 1)) {
+      ctx.fillStyle = p.lit ? lit : dark;
+      ctx.fillRect(p.x, p.y, p.w, p.h);
     }
   });
   // Straight roofs and walls in a darker line.
@@ -387,27 +413,88 @@ function drawBuildings(ctx: CanvasRenderingContext2D, blocks: Block[], rect: Rec
     ctx.lineTo(b.x1, next && Math.abs(next.x0 - b.x1) < 0.5 ? Math.max(next.top, b.top) : floor);
   });
   ctx.stroke();
+  // A low sun ahead leaves a bright edge along the roofs.
+  if (light && light.rim > 0.05) {
+    ctx.strokeStyle = `rgba(255,226,170,${0.85 * light.rim})`;
+    ctx.lineWidth = Math.max(1.2, rect.h * 0.005);
+    ctx.beginPath();
+    for (const b of blocks) { ctx.moveTo(b.x0, b.top - 1); ctx.lineTo(b.x1, b.top - 1); }
+    ctx.stroke();
+  }
   ctx.restore();
+}
+
+/**
+ * The sun where it stands in the view, a soft disk with a glow, redder the lower it is. Only the
+ * sky above the skyline shows it: roofs and ridges in front hide it (the washes are see-through).
+ */
+function drawSun(ctx: CanvasRenderingContext2D, rect: Rect, light: Lighting, ridge: (number | null)[], y: (angle: number) => number) {
+  if (light.sunAt === null) return;
+  const r = rect.h * 0.05;
+  const cx = rect.x + rect.w * light.sunAt;
+  const cy = y(light.altitude);
+  if (cy < rect.y - r) return;
+  ctx.save();
+  ctx.beginPath();
+  ctx.moveTo(rect.x, rect.y);
+  // Down the skyline (a wall, null, leaves no sky) and back along the top.
+  ridge.forEach((v, i) => ctx.lineTo(rect.x + (rect.w * i) / (ridge.length - 1), v === null || !Number.isFinite(v) ? rect.y : y(v)));
+  ctx.lineTo(rect.x + rect.w, rect.y);
+  ctx.closePath();
+  ctx.clip();
+  const high = Math.min(1, Math.max(0, light.altitude / 20));
+  const [cr, cg, cb] = [206 + 26 * high, 84 + 66 * high, 52 + 44 * high];
+  const glow = ctx.createRadialGradient(cx, cy, r * 0.8, cx, cy, r * 3.2);
+  glow.addColorStop(0, `rgba(${cr},${cg},${cb},${0.32 - 0.14 * high})`);
+  glow.addColorStop(1, `rgba(${cr},${cg},${cb},0)`);
+  ctx.fillStyle = glow;
+  ctx.fillRect(cx - r * 3.2, cy - r * 3.2, r * 6.4, r * 6.4);
+  ctx.fillStyle = `rgba(${cr},${cg},${cb},${0.8 - 0.35 * high})`;
+  ctx.beginPath();
+  ctx.arc(cx, cy, r, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+}
+
+/**
+ * Mist gathering at the mountains' feet, in the sky's own bottom color: the far land fades
+ * downwards as in an ink landscape, so the buildings drawn after it stand out in front.
+ */
+function drawMist(ctx: CanvasRenderingContext2D, rect: Rect, land: (number | null)[], y: (angle: number) => number, light: Lighting) {
+  const tops = land.filter((v): v is number => v !== null && Number.isFinite(v)).map(y);
+  if (tops.length === 0) return;
+  const top = tops.reduce((s, v) => s + v, 0) / tops.length;
+  const floor = rect.y + rect.h;
+  if (floor - top < 4) return;
+  const [r, g, b] = light.mist.map(Math.round);
+  const mist = ctx.createLinearGradient(0, top, 0, floor);
+  mist.addColorStop(0, `rgba(${r},${g},${b},0)`);
+  mist.addColorStop(0.7, `rgba(${r},${g},${b},0.5)`);
+  mist.addColorStop(1, `rgba(${r},${g},${b},0.62)`);
+  ctx.fillStyle = mist;
+  ctx.fillRect(rect.x, top, rect.w, floor - top);
 }
 
 export function drawScene(ctx: CanvasRenderingContext2D, rect: Rect,
   { bar, place, finders, finderArt, playhead, detail = 1, range = pitchRange([bar]), lang = "ko",
     caption = translate(lang, bar.required ? "common.bar" : "scene.bridge", { n: bar.index + 1 }),
-    tape = "sky", buildings = false }: SceneOptions) {
+    tape = "sky", buildings = false, light }: SceneOptions) {
   const me = translate(lang, "common.me");
   ctx.save();
   ctx.beginPath();
   ctx.rect(rect.x, rect.y, rect.w, rect.h);
   ctx.clip();
   const sky = ctx.createLinearGradient(0, rect.y, 0, rect.y + rect.h);
-  sky.addColorStop(0, "#f4f0e6");
-  sky.addColorStop(1, PAPER);
+  sky.addColorStop(0, light?.sky[0] ?? "#f4f0e6");
+  sky.addColorStop(1, light?.sky[1] ?? PAPER);
   ctx.fillStyle = sky;
   ctx.fillRect(rect.x, rect.y, rect.w, rect.h);
 
   const ridge = place?.ridge ?? Array.from({ length: 64 }, () => 0);
   const y = angleMapper(ridge, rect);
   if (place) {
+    // The sun first, so the land and the roofs hide it where they stand in front of it.
+    if (light) drawSun(ctx, rect, light, ridge, y);
     // The whole skyline (buildings included) as the faintest wash, then terrain far → near over it.
     fillLayer(ctx, ridge, rect, y, 0.13);
     const far = [...place.layers].reverse();
@@ -415,7 +502,8 @@ export function drawScene(ctx: CanvasRenderingContext2D, rect: Rect,
     // Buildings stand in front of everything, drawn as buildings (not one more ink hill); the
     // brush line then follows only the land between them.
     const tops = buildings ? buildingTops(ridge, place.layers) : null;
-    if (tops) drawBuildings(ctx, buildingBlocks(tops, rect, y), rect);
+    if (light && place.layers.length) drawMist(ctx, rect, place.layers[0], y, light);
+    if (tops) drawBuildings(ctx, buildingBlocks(tops, rect, y), rect, light);
     ctx.beginPath();
     trace(ctx, tops ? ridge.map((v, i) => (tops[i] === null ? v : null)) : ridge, rect, y);
     ctx.strokeStyle = ink(0.9);

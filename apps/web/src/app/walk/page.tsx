@@ -7,6 +7,7 @@ import { useLang } from "@/components/Lang";
 import { PhraseStaff } from "@/components/PhraseStaff";
 import { ScenePreview } from "@/components/ScenePreview";
 import { WalkMap } from "@/components/WalkMap";
+import { lighting, sunPosition } from "@/lib/daylight";
 import { barEvents, type Bar } from "@/lib/expedition";
 import { composerName, placeName, songTitle } from "@/lib/i18n/names";
 import { saveMapStart } from "@/lib/mapStart";
@@ -49,6 +50,16 @@ function walkId(): string {
   return /^[a-z0-9-]{1,64}$/.test(id) ? id : "gwanghwamun";
 }
 
+/**
+ * The street is lit by the sun as it stands there now; `?time=` (any date the browser reads, e.g.
+ * 2026-12-11T17:20+09:00) fixes another moment, to see the walk at dusk or at night.
+ */
+function fixedClock(): number | null {
+  const at = new URLSearchParams(window.location.search).get("time");
+  const ms = at ? Date.parse(at) : NaN;
+  return Number.isFinite(ms) ? ms : null;
+}
+
 const norm = (deg: number) => ((deg % 360) + 360) % 360;
 
 /** Keep receiving a finger's moves and release after it slides off; harmless if the browser refuses. */
@@ -84,6 +95,15 @@ export default function WalkPage() {
   // Running to a stop tapped on the map: the stop's id while on the way.
   const [running, setRunning] = useState<string | null>(null);
   const runRef = useRef<{ legs: Leg[]; speed: number; spot: WalkSpot } | null>(null);
+  // The moment the street is lit for (ms); set after mount, then kept current once a minute.
+  const [clock, setClock] = useState<number | null>(null);
+  useEffect(() => {
+    const fixed = fixedClock();
+    setClock(fixed ?? Date.now());
+    if (fixed !== null) return;
+    const timer = window.setInterval(() => setClock(Date.now()), 60_000);
+    return () => window.clearInterval(timer);
+  }, []);
 
   const viewRef = useRef<View>(view);
   const held = useRef(new Set<Input>());
@@ -306,6 +326,9 @@ export default function WalkPage() {
     return skylinePlace(look, walk.look_step, view.heading, walk.fov, { lat: view.lat, lon: view.lon, label: landmark ?? undefined }, land);
   }, [walk, look, land, view.heading, view.lat, view.lon, landmark]);
   const frontBar = spot && facing ? spot.bar : ownBar ?? QUIET_BAR;
+  // One sun for the whole walk (its start), so it does not drift while walking.
+  const sun = useMemo(() => (walk && clock !== null ? sunPosition(new Date(clock), walk.route[0][0], walk.route[0][1]) : null), [walk, clock]);
+  const frontLight = useMemo(() => (walk && sun ? lighting(sun, view.heading, walk.fov) : undefined), [walk, sun, view.heading]);
 
   // Things the squirrel notices: a sound nearby, finding it, a landmark, a wall, and idle chatter.
   const spotId = spot?.id ?? null;
@@ -543,7 +566,7 @@ export default function WalkPage() {
       <div className="walk-front" onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp}
         onPointerCancel={() => { drag.current = null; }} aria-label={t("walk.frontAria")}>
         {frontPlace
-          ? <ScenePreview bar={frontBar} place={frontPlace} finders={[]} finderArt={null} playhead={playhead} caption="" tape="ridge" buildings />
+          ? <ScenePreview bar={frontBar} place={frontPlace} finders={[]} finderArt={null} playhead={playhead} caption="" tape="ridge" buildings light={frontLight} />
           : <div className="scene-preview walk-blank" />}
         <span className="walk-compass">{compassLabel(view.heading, lang)} {Math.round(view.heading)}°{landmark ? ` · ${placeName(landmark, lang)}` : ""}</span>
         {spot && <span className={`walk-ear${facing ? " on" : ""}`}>{t(facing ? "walk.facing" : "walk.near")}</span>}
