@@ -46,6 +46,9 @@ export function ScenePreview({ bar, place, finders, playhead, finderArt, range, 
     observer.observe(el);
     return () => observer.disconnect();
   }, [bar, place, finders, playhead, finderArt, range, caption, tape, buildings, lang, light]);
-  return <canvas className="scene-preview" ref={canvas}
-    aria-label={t("scene.aria", { n: bar.index + 1 })} role="img" />;
+  // An expedition's bars are the song's numbered fragments; a phrase placed in its score (walks,
+  // the showcase) is named by its first bar's number there, if it has one.
+  const label = !bar.staff ? t("scene.aria", { n: bar.index + 1 })
+    : bar.staff.number ? t("scene.ariaFrom", { n: bar.staff.number }) : t("scene.ariaPlain");
+  return <canvas className="scene-preview" ref={canvas} aria-label={label} role="img" />;
 }

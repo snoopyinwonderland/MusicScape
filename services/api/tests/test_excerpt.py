@@ -1,6 +1,12 @@
 import numpy as np
 
-from app.music.excerpt import MAX_EXCERPT_NOTES, StreamNotes, build_excerpt
+from app.music.excerpt import (
+    MAX_EXCERPT_NOTES,
+    StreamNotes,
+    build_excerpt,
+    phrase_staff,
+    time_signature,
+)
 
 
 def _stream(notes: list[tuple[int, float, float, int, float, bool]]) -> StreamNotes:
@@ -42,6 +48,65 @@ def test_pickup_bar_is_flagged_and_last_bar_length_comes_from_its_notes() -> Non
     assert ex.measures[0].pickup
     assert ex.measures[-1].length == 3  # final bar: until the last note ends
     assert sum(n.matched for n in ex.notes) == 6
+
+
+def _bars(length: float, rhythm: list[float], bars: int, rest_bar: int | None = None
+          ) -> StreamNotes:
+    """`bars` measures of `length` quarters, each played as `rhythm`; `rest_bar` left silent."""
+    notes = []
+    for m in range(bars):
+        if m == rest_bar:
+            continue
+        pos = 0.0
+        for k, d in enumerate(rhythm):
+            notes.append((60 + (m + k) % 7, m * length + pos, d, m, 1 + pos, False))
+            pos += d
+    return _stream(notes)
+
+
+def test_time_signatures_from_bar_lengths() -> None:
+    assert time_signature(4, False) == (4, 4)
+    assert time_signature(2, False) == (2, 4)
+    assert time_signature(3, True) == (6, 8)
+    assert time_signature(1.5, False) == (3, 8)
+    assert time_signature(3.5, False) == (7, 8)
+    assert time_signature(4, True) == (4, 4)  # only 3 and 6 quarters can beat in dotted quarters
+    assert time_signature(0.75, False) is None
+    assert time_signature(8, False) == (4, 2)
+    assert time_signature(3.006, True) == (6, 8)  # a hair off, from tied-over data
+
+
+def test_free_bars_have_no_time_signature() -> None:
+    chant = _stream([
+        (60 + k, float(o), 1.0, m, 1.0, False)
+        for k, (m, o) in enumerate([(0, 0), (1, 8), (2, 15), (3, 22), (4, 30), (5, 39.5), (6, 49)])
+    ])
+    assert phrase_staff(chant, 0, 6)["meter"] is None
+
+
+def test_three_four_and_six_eight_told_apart_by_what_notes_hold_across() -> None:
+    waltz = _bars(3, [1, 1, 1], 8)  # quarters: the one on beat two holds across 1.5
+    assert phrase_staff(waltz, 2, 17)["meter"] == [3, 4]
+    barcarolle = _bars(3, [1, 0.5, 1, 0.5], 8)  # quarter-eighth twice: holds across 2
+    assert phrase_staff(barcarolle, 2, 17)["meter"] == [6, 8]
+    lilt = _bars(3, [1.5, 1.5], 8)  # dotted quarters hold across 1 and 2
+    assert phrase_staff(lilt, 2, 9)["meter"] == [6, 8]
+
+
+def test_a_phrase_from_mid_bar_keeps_its_rests_and_its_measures() -> None:
+    song = _bars(4, [1, 1, 2], 6, rest_bar=3)  # bar 3 is a whole-bar rest
+    staff = phrase_staff(song, 4, 12)  # from beat 2 of bar 1 to the first note of bar 5
+    assert staff["meter"] == [4, 4]
+    assert staff["at"] == 1
+    assert staff["measures"] == [4, 4, 4, 4, 4]  # the silent bar still counts
+    # The rest bar kept as time, not closed up.
+    assert staff["onsets"] == [0, 1, 3, 4, 5, 11, 12, 13, 15]
+
+
+def test_a_phrase_from_a_pickup_starts_with_the_short_bar() -> None:
+    staff = phrase_staff(TUNE, 0, 3)
+    assert staff["at"] == 0
+    assert staff["measures"][0] == 3 and staff["meter"] == [3, 4]
 
 
 def test_long_excerpts_fall_back_to_a_few_notes_of_context() -> None:

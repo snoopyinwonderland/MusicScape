@@ -1,7 +1,7 @@
 // A phrase engraved by Verovio as an image, for drawing on a canvas (the share card).
 import type { Bar } from "@/lib/expedition";
 import { excerptToMei } from "@/lib/mei";
-import { barExcerpt, barKey } from "@/lib/showcase";
+import { barExcerpt, barKey, barMeiOptions } from "@/lib/showcase";
 import { getToolkit } from "@/lib/verovio";
 
 // As the page's staff: matched notes violet, notes that sit out grey.
@@ -10,7 +10,7 @@ const REST = "#a1a1aa";
 
 export async function staffImage(bar: Bar): Promise<HTMLImageElement> {
   const excerpt = barExcerpt(bar);
-  const { mei, noteIds } = excerptToMei(excerpt, barKey(bar));
+  const { mei, noteIds } = excerptToMei(excerpt, barKey(bar), barMeiOptions(bar));
   const tk = await getToolkit();
   tk.setOptions({
     breaks: "none", pageWidth: 60000, adjustPageWidth: true, adjustPageHeight: true, scale: 80,

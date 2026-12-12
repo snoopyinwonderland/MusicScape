@@ -36,6 +36,22 @@ export interface Bar {
   /** A bridge bar (no place passed the floor) is played but not collected. */
   required: boolean;
   places: Place[];
+  /** Where the phrase sits in the song's measures, for bar lines on the staff (older files: none). */
+  staff?: BarStaff;
+}
+
+/** `phrase_staff` in services/api/app/music/excerpt.py. All in quarters. */
+export interface BarStaff {
+  /** Time signature, e.g. [6, 8]; null for free bars. */
+  meter: [number, number] | null;
+  /** Where the first note falls in its measure. */
+  at: number;
+  /** Lengths of the measures from the first note's to the last note's. */
+  measures: number[];
+  /** Each note's time from the first, rests kept (the played `notes` close long rests up). */
+  onsets: number[];
+  /** The first bar's number as the score prints it; null for a pickup or when unknown. */
+  number?: string | null;
 }
 
 export interface ExpeditionEvent {

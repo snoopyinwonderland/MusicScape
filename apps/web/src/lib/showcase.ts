@@ -1,6 +1,7 @@
 // Main-page showcase (docs/GAME_DESIGN.md §13), built by services/api/scripts/build_showcase.py.
 // Static files, no API: landscapes that sing (index.json) and where each song is hidden (songs/<id>.json).
-import type { Bar, ExpeditionEvent } from "./expedition";
+import type { Bar, BarStaff, ExpeditionEvent } from "./expedition";
+import type { MeiOptions } from "./mei.ts";
 import { translate, type Lang } from "./i18n.ts";
 import { songAliases } from "./i18n/names.ts";
 import { estimateKey, type Key } from "./melody.ts";
@@ -132,15 +133,51 @@ export function songFromUrl(search: string, songs: ShowcaseSong[]): string | nul
 }
 
 /**
- * A phrase as a score excerpt for the staff under its scene. The phrase starts mid-song and its
- * rests are closed up, so its meter is unknown: one open measure, no time signature, every note shown.
+ * A phrase as a score excerpt for the staff under its scene. Only the phrase's own notes are
+ * written. With `bar.staff` they sit in the song's measures: the first bar starts at the first
+ * note, short like a pickup, the last stops at the last note, and rests the played phrase closes up
+ * are written out. Without it (older files) the meter is unknown: one open measure, every note shown.
  */
 export function barExcerpt(bar: Bar): Excerpt {
+  const staff = usableStaff(bar);
+  if (staff) {
+    const eps = 1e-3;
+    const starts: number[] = [];
+    let t = -staff.at;
+    for (const length of staff.measures) { starts.push(t); t += length; }
+    const end = bar.notes.reduce((e, [, , duration], i) => Math.max(e, staff.onsets[i] + duration), 0);
+    const last = starts.length - 1;
+    return {
+      measures: starts.map((start, i) => {
+        const from = Math.max(start, 0);
+        const to = i === last ? Math.min(start + staff.measures[i], end) : start + staff.measures[i];
+        return { start: from, length: Math.max(0, to - from), pickup: false };
+      }),
+      notes: bar.notes.map(([pitch, , duration], i) => {
+        const onset = staff.onsets[i];
+        let measure = 0;
+        while (measure < last && starts[measure + 1] <= onset + eps) measure++;
+        return { pitch, onset, duration, measure, matched: true };
+      }),
+    };
+  }
   const end = bar.notes.reduce((e, [, onset, duration]) => Math.max(e, onset + duration), 0);
   return {
     measures: [{ start: 0, length: end, pickup: true }],
     notes: bar.notes.map(([pitch, onset, duration]) => ({ pitch, onset, duration, measure: 0, matched: true })),
   };
+}
+
+/** The bar's place in the song's measures, if it has one that fits its notes. */
+function usableStaff(bar: Bar): BarStaff | null {
+  const s = bar.staff;
+  return s && s.measures.length && s.onsets.length === bar.notes.length ? s : null;
+}
+
+/** How to write the bar's excerpt: its time signature, and how far into its first bar it starts. */
+export function barMeiOptions(bar: Bar): MeiOptions {
+  const staff = usableStaff(bar);
+  return staff ? { time: staff.meter, lead: staff.at, firstNumber: staff.number ?? null } : { time: null };
 }
 
 /** Key to write the phrase in (C major when it cannot be guessed). */

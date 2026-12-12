@@ -35,6 +35,7 @@ from app.expedition import (  # noqa: E402
     heading_scores,
     pick_phrases,
 )
+from app.music.excerpt import StreamNotes, phrase_staff  # noqa: E402
 from app.music.shape_index import ShapeIndex  # noqa: E402
 from app.pipeline.reference.dem import DemReferenceProvider, get_dem_provider  # noqa: E402
 from app.pipeline.reference.horizon import column_azimuths  # noqa: E402
@@ -232,6 +233,8 @@ class Song:
     onsets: np.ndarray
     durations: np.ndarray
     phrases: list[Phrase]
+    # The stream's notes with their measures, for bar lines and the time signature on the staff.
+    stream: StreamNotes | None = None
 
 
 PICKED = Path(__file__).with_name("showcase_songs.json")
@@ -259,7 +262,7 @@ def load_songs(index: ShapeIndex, per_song: int = PHRASES_PER_SONG) -> list[Song
         songs.append(Song(
             slug, ko, title, composer, str(index.streams[stream]["license"]),
             notes.pitches.astype(float), notes.onsets.astype(float), notes.durations.astype(float),
-            phrases,
+            phrases, notes,
         ))
     return songs
 
@@ -310,6 +313,9 @@ def bar(song: Song, j: int, place: dict) -> dict:
     ]
     out = {"index": j, "start": s, "length": phrase.length, "notes": notes, "required": True,
            "places": [place]}
+    # Estimated from the stream; scripts/add_bar_staff.py then reads the score's own bars.
+    if song.stream is not None:
+        out["staff"] = phrase_staff(song.stream, s, e - 1)
     # Notes that go against this place's ridge on both sides: drawn in a dotted ring, not played.
     if place.get("ridge"):
         settings = get_settings()

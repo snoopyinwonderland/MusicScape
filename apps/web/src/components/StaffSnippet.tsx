@@ -7,7 +7,7 @@ import { blockWindows } from "@/lib/inkScene";
 
 import { alongPoints } from "@/lib/compare";
 import type { Key } from "@/lib/melody";
-import { excerptToMei } from "@/lib/mei";
+import { excerptToMei, type MeiOptions } from "@/lib/mei";
 import {
   axisX, ridgeUnderStaff, sceneUnderStaff, silhouettePath, terrainLine, type Point, type StaffScene, type TimeAxis,
 } from "@/lib/terrainOverlay";
@@ -49,6 +49,14 @@ interface Props {
    * street, buildings as flat-roofed blocks with windows and the land as a brush line.
    */
   layers?: (number | null)[][] | null;
+  /** How to write the excerpt (time signature, a short first bar); guessed when absent. */
+  written?: MeiOptions;
+  /**
+   * [onset, duration] of each excerpt note as it is played, when the staff writes the rhythm
+   * otherwise (a phrase's long rests are closed up when played, written out on the staff): the
+   * ridge and the playhead under the staff follow the played time.
+   */
+  played?: [number, number][];
 }
 
 const SVG_NS = "http://www.w3.org/2000/svg";
@@ -101,13 +109,13 @@ function StreetUnderStaff({ scene, height, gradient }: { scene: StaffScene; heig
   </>;
 }
 
-export function StaffSnippet({ excerpt, keyGuess, activeNote, terrain, showTerrain = false, playIndex = null, legend = true, label, skipped, number = null, ridge = null, playAt = null, layers = null }: Props) {
+export function StaffSnippet({ excerpt, keyGuess, activeNote, terrain, showTerrain = false, playIndex = null, legend = true, label, skipped, number = null, ridge = null, playAt = null, layers = null, written, played }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const [svg, setSvg] = useState("");
   const { t } = useLang();
   const [error, setError] = useState(false);
   const [overlay, setOverlay] = useState<Overlay | null>(null);
-  const { mei, noteIds } = useMemo(() => excerptToMei(excerpt, keyGuess), [excerpt, keyGuess]);
+  const { mei, noteIds } = useMemo(() => excerptToMei(excerpt, keyGuess, written), [excerpt, keyGuess, written]);
 
   useEffect(() => {
     let cancelled = false;
@@ -211,7 +219,8 @@ export function StaffSnippet({ excerpt, keyGuess, activeNote, terrain, showTerra
       if (!head) return;
       const r = head.getBoundingClientRect();
       heads.push({ x: r.left + r.width / 2 - origin.left, y: r.top + r.height / 2 - origin.top });
-      timed.push(note);
+      const time = played?.[index];
+      timed.push(time ? { onset: time[0], duration: time[1] } : note);
     });
     const size = { width: root.offsetWidth, height: root.offsetHeight };
     if (ridge) {
@@ -228,7 +237,7 @@ export function StaffSnippet({ excerpt, keyGuess, activeNote, terrain, showTerra
     }
     const line = terrainLine(terrain!, heads);
     setOverlay(line.length ? { ...size, line, heads: heads.map((p) => p.x) } : null);
-  }, [svg, noteIds, excerpt, terrain, ridge, layers]);
+  }, [svg, noteIds, excerpt, terrain, ridge, layers, played]);
 
   const gradient = `staff-steel-${useId().replace(/:/g, "")}`;
   const matched = excerpt.notes.filter((n) => n.matched).length;

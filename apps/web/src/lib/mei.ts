@@ -173,18 +173,41 @@ function assemble(tokens: Token[]): string {
   return out;
 }
 
-export function excerptToMei(excerpt: Excerpt, chosen: Key): MeiResult {
+export interface MeiOptions {
+  /** Time signature to write (null: none); guessed from the full bars when absent. */
+  time?: [number, number] | null;
+  /** Quarters missing from the front of a short first bar (a phrase from mid-bar), so its
+   * beams group by the song's beats. */
+  lead?: number;
+  /** The first bar's number in the song's score: Verovio prints it at the start of the staff
+   * (not "1", as engravers leave it off). None: bars are numbered from 1, so nothing shows. */
+  firstNumber?: string | null;
+}
+
+const escapeAttr = (s: string) => s.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
+
+/** Each bar's `n`: the score's numbers on from the first, or 1, 2, … (which Verovio leaves unprinted). */
+function barNumbers(count: number, first: string | null | undefined): string[] {
+  const start = first && /^\d+$/.test(first) ? Number(first) : null;
+  return Array.from({ length: count }, (_, i) =>
+    start !== null ? String(start + i) : i === 0 && first ? first : String(i + 1));
+}
+
+export function excerptToMei(excerpt: Excerpt, chosen: Key, options: MeiOptions = {}): MeiResult {
   const key = tonality(chosen);
   const flats = prefersFlats(key.tonic, key.mode);
   const fifths = keyFifths(key);
   const signature = signatureMap(fifths);
   const clef = chooseClef(excerpt.notes.map((n) => n.pitch));
-  const time = meter(excerpt);
+  const time = options.time !== undefined ? options.time : meter(excerpt);
+  const lead = options.lead ?? 0;
   const beatLength = time && time[1] === 8 && time[0] % 3 === 0 ? 1.5 : 1;
   const noteIds = new Map<string, number>();
   const pieceCount = new Map<number, number>();
 
-  const bars = layout(excerpt).map((pieces, bi) => {
+  const laid = layout(excerpt);
+  const numbers = barNumbers(laid.length, options.firstNumber);
+  const bars = laid.map((pieces, bi) => {
     const accidentals = new Map<number, Accid>(); // by diatonic step, this bar only
     const tokens: Token[] = [];
     let tupletGroup = 0;
@@ -203,7 +226,7 @@ export function excerptToMei(excerpt: Excerpt, chosen: Key): MeiResult {
         tuplet = tupletGroup;
         quarters *= 1.5; // three in the time of two: write the undivided value
       }
-      const beat = Math.floor(piece.start / beatLength + EPS);
+      const beat = Math.floor((piece.start + (bi === 0 ? lead : 0)) / beatLength + EPS);
       const parts = split(Math.max(1, Math.round(quarters * UNITS_PER_QUARTER)));
       if (piece.kind === "rest") {
         for (const u of parts) {
@@ -244,7 +267,7 @@ export function excerptToMei(excerpt: Excerpt, chosen: Key): MeiResult {
         tokens.push({ xml: `<note ${attrs.join(" ")}/>`, units: u, isNote: true, beat, tuplet });
       });
     });
-    return `<measure n="${bi + 1}"><staff n="1"><layer n="1">${assemble(tokens)}</layer></staff></measure>`;
+    return `<measure n="${escapeAttr(numbers[bi])}"><staff n="1"><layer n="1">${assemble(tokens)}</layer></staff></measure>`;
   });
 
   const meterAttrs = time ? ` meter.count="${time[0]}" meter.unit="${time[1]}"` : "";

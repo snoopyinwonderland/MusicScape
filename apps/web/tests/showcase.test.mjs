@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  barExcerpt, barKey, barNoteAt, compassName, nextViewpoint, parseShowcase, parseSongFinds, searchSongs, songFromUrl, songShelf, songUrl, STEADY_BEAT, steadyBar, turnAround,
+  barExcerpt, barKey, barMeiOptions, barNoteAt, compassName, nextViewpoint, parseShowcase, parseSongFinds, searchSongs, songFromUrl, songShelf, songUrl, STEADY_BEAT, steadyBar, turnAround,
 } from "../src/lib/showcase.ts";
 import { angleMapper, ridgeSlots } from "../src/lib/inkScene.ts";
 import { barEvents } from "../src/lib/expedition.ts";
@@ -99,6 +99,34 @@ test("a phrase becomes one open measure on the staff, its sounding note follows 
   assert.ok(!mei.includes("meter.count"), "no time signature for a phrase cut from mid-song");
   assert.equal(new Set(noteIds.values()).size, 4);
   assert.deepEqual([null, 0, 0.2, 0.3, 0.5, 0.99].map((p) => barNoteAt(bar, p)), [null, 0, 0, 1, 2, 3]);
+});
+
+test("a phrase placed in its song's measures gets bar lines and a time signature, and only its own notes", () => {
+  // 6/8, from the second eighth of a bar; a two-quarter rest the played phrase closes to one.
+  const bar = { index: 5, start: 128, length: 4, required: true, places: [],
+    notes: [[67, 0, 1], [69, 1, 1.5], [71, 3.5, 1], [72, 4.5, 1.5]],
+    staff: { meter: [6, 8], at: 0.5, measures: [3, 3, 3], onsets: [0, 1, 4.5, 5.5] } };
+  const excerpt = barExcerpt(bar);
+  // The first bar starts at the first note (short, like a pickup), the last stops at the last.
+  assert.deepEqual(excerpt.measures, [
+    { start: 0, length: 2.5, pickup: false }, { start: 2.5, length: 3, pickup: false }, { start: 5.5, length: 1.5, pickup: false }]);
+  assert.deepEqual(excerpt.notes.map((n) => [n.onset, n.measure]), [[0, 0], [1, 0], [4.5, 1], [5.5, 2]]);
+  const { mei, noteIds } = excerptToMei(excerpt, barKey(bar), barMeiOptions(bar));
+  assert.match(mei, /meter.count="6" meter.unit="8"/);
+  assert.equal(mei.match(/<measure /g).length, 3);
+  const layers = [...mei.matchAll(/<layer n="1">(.*?)<\/layer>/g)].map(([, body]) => body);
+  assert.ok(!layers[0].includes("<rest"), "nothing written before the phrase's first note");
+  assert.match(layers[1], /^<rest dur="2"\/>/, "the song's rest written out");
+  assert.equal(new Set(noteIds.values()).size, 4);
+  // Bars carry the score's numbers on from the first, which Verovio prints at the staff's start;
+  // a pickup (no number) is numbered 1, 2, … so nothing shows.
+  const numbered = { ...bar, staff: { ...bar.staff, number: "17" } };
+  assert.deepEqual([...excerptToMei(barExcerpt(numbered), barKey(bar), barMeiOptions(numbered)).mei.matchAll(/<measure n="([^"]*)"/g)].map((m) => m[1]),
+    ["17", "18", "19"]);
+  assert.deepEqual([...mei.matchAll(/<measure n="([^"]*)"/g)].map((m) => m[1]), ["1", "2", "3"]);
+  // A file without `staff` keeps the open measure, with no time signature.
+  assert.deepEqual(barMeiOptions({ ...bar, staff: undefined }), { time: null });
+  assert.equal(barExcerpt({ ...bar, staff: undefined }).measures.length, 1);
 });
 
 test("steadyBar plays every phrase at one pace, rhythm kept", () => {
