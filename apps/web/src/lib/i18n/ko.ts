@@ -412,6 +412,8 @@ export const ko = {
   "share.onMap": "지도에서 보기",
   "share.instaShared": "링크를 복사해 뒀어요. 스토리라면 링크 스티커에 붙여 넣으세요.",
   "share.instaSaved": "카드를 저장하고 링크를 복사했어요. Instagram에 카드를 올리고, 스토리라면 링크 스티커에 링크를 붙여 넣으세요.",
+  "share.instaSharedLink": "링크는 복사하지 못했어요. 스토리라면 이 링크를 링크 스티커에 넣으세요: {link}",
+  "share.instaSavedLink": "카드를 저장했어요. 링크는 복사하지 못했어요. Instagram에 카드를 올리고, 스토리라면 이 링크를 링크 스티커에 넣으세요: {link}",
   "friend.squirrel": "다람쥐",
   "friend.mouse": "시골 쥐",
 

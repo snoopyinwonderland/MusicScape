@@ -409,6 +409,8 @@ export const zh: Record<Key, string> = {
   "share.onMap": "在地图上查看",
   "share.instaShared": "链接已复制。如果发快拍，请贴到链接贴纸里。",
   "share.instaSaved": "卡片已保存，链接已复制。请把卡片发到 Instagram；如果发快拍，请把链接贴到链接贴纸里。",
+  "share.instaSharedLink": "链接未能复制。如果发快拍，请把这个链接放进链接贴纸：{link}",
+  "share.instaSavedLink": "卡片已保存，但链接未能复制。请把卡片发到 Instagram；如果发快拍，请把这个链接放进链接贴纸：{link}",
   "friend.squirrel": "花栗鼠",
   "friend.mouse": "乡下老鼠",
 

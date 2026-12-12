@@ -6,6 +6,7 @@ import {
 import { angleMapper, ridgeSlots } from "../src/lib/inkScene.ts";
 import { barEvents } from "../src/lib/expedition.ts";
 import { excerptToMei } from "../src/lib/mei.ts";
+import { readdirSync, readFileSync } from "node:fs";
 
 const scene = (id, viewpoint) => ({ id, viewpoint, song: id, bar: { index: 0, start: 0, length: 1, notes: [], required: true, places: [] } });
 const scenes = [scene("a", "인왕산"), scene("b", "남산"), scene("c", "인왕산"), scene("d", "관악산")];
@@ -142,4 +143,23 @@ test("steadyBar plays every phrase at one pace, rhythm kept", () => {
   const scene = { id: "a", viewpoint: "v", song: "x", bar: fast };
   assert.equal(parseShowcase({ version: 1, area: "", bpm: 80, fov: 60, scenes: [scene], songs: [] }).scenes[0].bar.notes[0][2], 0.5);
   assert.equal(parseSongFinds({ version: 1, id: "x", ko: "곡", bars: [fast] }).bars[0].notes[0][2], 0.5);
+});
+
+test("every note of every shipped phrase is written on its staff", () => {
+  // Guards the staff against dropping notes: written times come from the score, lengths from the
+  // stream, and every note must still get its own id in the MEI.
+  const read = (path) => JSON.parse(readFileSync(new URL(`../public/${path}`, import.meta.url), "utf8"));
+  const bars = [];
+  for (const f of readdirSync(new URL("../public/showcase/songs/", import.meta.url))) bars.push(...read(`showcase/songs/${f}`).bars);
+  for (const f of readdirSync(new URL("../public/walk/", import.meta.url)).filter((f) => f.endsWith(".json"))) {
+    for (const spot of read(`walk/${f}`).spots ?? []) bars.push(spot.bar);
+  }
+  const short = [];
+  for (const bar of bars.filter((b) => b.staff)) {
+    const { noteIds } = excerptToMei(barExcerpt(bar), barKey(bar), barMeiOptions(bar));
+    const written = new Set(noteIds.values());
+    if (written.size !== bar.notes.length) short.push(`${bar.index}: ${written.size}/${bar.notes.length}`);
+  }
+  assert.ok(bars.length > 400);
+  assert.deepEqual(short, []);
 });

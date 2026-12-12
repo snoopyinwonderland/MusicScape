@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import { useLang } from "@/components/Lang";
+import type { Key } from "@/lib/i18n";
 import { lighting, sunPosition } from "@/lib/daylight";
 import { composerName, placeName, songTitle } from "@/lib/i18n/names";
 import { mapImage } from "@/lib/mapImage";
@@ -26,10 +27,13 @@ interface Props {
 export function ShareSheet({ walk, spot, onClose }: Props) {
   const { lang, t } = useLang();
   const [format, setFormat] = useState<CardFormat>("square");
-  const [preview, setPreview] = useState<string | null>(null);
+  // The card drawn last and the shape it was drawn for. Sharing and saving wait for the card of the
+  // shape now picked: while a new shape draws, the last card is neither shown nor sent.
+  const [card, setCard] = useState<{ format: CardFormat; blob: Blob; url: string } | null>(null);
   const [failed, setFailed] = useState(false);
   const [notice, setNotice] = useState("");
-  const blob = useRef<Blob | null>(null);
+  const ready = card?.format === format ? card : null;
+  const preview = ready?.url ?? null;
   const dialog = useRef<HTMLDivElement>(null);
   const [staff, setStaff] = useState<HTMLImageElement | null | undefined>(undefined);
   // The street map for each card shape (its box differs), drawn when the shape is first picked.
@@ -86,19 +90,21 @@ export function ShareSheet({ walk, spot, onClose }: Props) {
       brand: t("walk.title", { where }), headline: t("share.headline"), song: songName, detail,
       foot: t("share.cardFoot"), site: `${window.location.host}${BASE}`, coords,
     }, { bar: spot.bar, place, light, staff, map, heading: stop.heading, fov: walk.fov, lang });
-    // A card drawn for an earlier shape may finish after this one: it is dropped.
+    // A card drawn for an earlier shape may finish after this one: it is dropped. Each card's URL
+    // is let go once a newer card replaces it or the sheet closes.
     let live = true;
-    let url: string | null = null;
     canvas.toBlob((b) => {
       if (!live) return;
       if (!b) { setFailed(true); return; }
-      blob.current = b;
-      url = URL.createObjectURL(b);
-      setPreview(url);
+      const url = URL.createObjectURL(b);
+      setCard((old) => { if (old) URL.revokeObjectURL(old.url); return { format, blob: b, url }; });
       setFailed(false);
     }, "image/png");
-    return () => { live = false; if (url) URL.revokeObjectURL(url); };
+    return () => { live = false; };
   }, [format, staff, map, spot, place, light, lang, song, songName, likeness, stop, where, coords, walk.fov, t]);
+  const lastUrl = useRef<string | null>(null);
+  useEffect(() => { lastUrl.current = card?.url ?? null; }, [card]);
+  useEffect(() => () => { if (lastUrl.current) URL.revokeObjectURL(lastUrl.current); }, []);
 
   // Focus once on opening (not on every render of the page behind), Escape closes.
   const close = useRef(onClose);
@@ -112,8 +118,13 @@ export function ShareSheet({ walk, spot, onClose }: Props) {
   }, []);
 
   const fileName = `musicscape-${spot.id}-${format}.png`;
-  const file = () => (blob.current ? new File([blob.current], fileName, { type: "image/png" }) : null);
-  const flash = (text: string) => { setNotice(text); window.setTimeout(() => setNotice(""), 2600); };
+  const file = () => (ready ? new File([ready.blob], fileName, { type: "image/png" }) : null);
+  const noticeTimer = useRef(0);
+  const flash = (text: string, ms = 2600) => {
+    setNotice(text);
+    window.clearTimeout(noticeTimer.current);
+    noticeTimer.current = window.setTimeout(() => setNotice(""), ms);
+  };
 
   async function share() {
     const f = file();
@@ -127,32 +138,44 @@ export function ShareSheet({ walk, spot, onClose }: Props) {
     }
   }
 
-  function save() {
-    if (!preview) return;
+  function download(): boolean {
+    if (!preview) return false;
     const a = document.createElement("a");
     a.href = preview;
     a.download = fileName;
     a.click();
-    flash(t("share.saved"));
+    return true;
+  }
+
+  function save() {
+    if (download()) flash(t("share.saved"));
   }
 
   async function copy() {
-    try { await navigator.clipboard.writeText(link); flash(t("share.copied")); } catch { flash(link); }
+    try { await navigator.clipboard.writeText(link); flash(t("share.copied")); } catch { flash(link, 12000); }
   }
 
   // Instagram takes only the picture: the link is copied for a story's link sticker. A phone hands
-  // the card to the app through its share sheet; a computer saves it and opens Instagram.
+  // the card to the app through its share sheet; a computer saves it and opens Instagram. The copy
+  // starts first (the share sheet must open within the tap) and the notice says whether it worked;
+  // if not, it shows the link to copy by hand, long enough to read.
   async function toInstagram() {
     const f = file();
     if (!f) return;
-    navigator.clipboard?.writeText(link).catch(() => {});
+    const copying = navigator.clipboard
+      ? navigator.clipboard.writeText(link).then(() => true, () => false)
+      : Promise.resolve(false);
+    const tell = async (copiedKey: Key, failedKey: Key) => {
+      if (await copying) flash(t(copiedKey));
+      else flash(t(failedKey, { link }), 12000);
+    };
     if (navigator.canShare?.({ files: [f] })) {
-      try { await navigator.share({ files: [f] }); flash(t("share.instaShared")); } catch { /* closed */ }
+      try { await navigator.share({ files: [f] }); await tell("share.instaShared", "share.instaSharedLink"); } catch { /* closed */ }
       return;
     }
-    save();
+    download();
     window.open("https://www.instagram.com/", "_blank", "noopener,noreferrer");
-    flash(t("share.instaSaved"));
+    await tell("share.instaSaved", "share.instaSavedLink");
   }
 
   return <div className="share-backdrop" onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>

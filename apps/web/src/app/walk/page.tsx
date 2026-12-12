@@ -11,6 +11,7 @@ import { WalkMap } from "@/components/WalkMap";
 import { lighting, sunPosition } from "@/lib/daylight";
 import { barEvents, type Bar } from "@/lib/expedition";
 import { composerName, placeName, songTitle } from "@/lib/i18n/names";
+import { holdInPlace } from "@/lib/holdInPlace";
 import { saveMapStart } from "@/lib/mapStart";
 import type { Key } from "@/lib/melody";
 import { play, stopPlayback } from "@/lib/player";
@@ -90,6 +91,8 @@ export default function WalkPage() {
   // The music-box song picked from the list: its staff takes the place of the sound's staff above.
   const [boxPick, setBoxPick] = useState<string | null>(null);
   const sceneRef = useRef<HTMLElement>(null);
+  /** Stops holding the music box's last pressed ▶ in place. */
+  const holdRef = useRef<(() => void) | null>(null);
   const [friend, setFriend] = useState<Friend>(DEFAULT_FRIEND);
   // Auto-walk stopped where a branch leaves the street: which way now?
   const [fork, setFork] = useState<Fork | null>(null);
@@ -371,8 +374,6 @@ export default function WalkPage() {
   useEffect(() => { if (facing) sayKind("found", 2600); }, [facing, sayKind]);
   // Turning to a sound puts its staff back in place of a music-box song's.
   useEffect(() => { if (facing) setBoxPick(null); }, [facing, spotId]);
-  // A song picked down in the music box shows its staff up here: bring it into view.
-  useEffect(() => { if (boxPick) sceneRef.current?.scrollIntoView({ block: "nearest", behavior: "smooth" }); }, [boxPick]);
   useEffect(() => {
     const words = landmark ? landmarkLine(landmark, langRef.current) : undefined;
     if (!landmark || spokenLandmarks.current.has(landmark) || !words) return;
@@ -541,7 +542,18 @@ export default function WalkPage() {
     turnAnim.current = { from: viewRef.current.heading, turn: turnBetween(viewRef.current.heading, atSpot.bar.places[0].heading), start: performance.now() };
   }
 
-  function playBox(songId: string) {
+  /** A song's name tapped in the music box: show its staff up in the scene and bring it into view. */
+  function pickBox(songId: string) {
+    if (boxPlaying && boxPlaying !== songId) silence();
+    setBoxPick(songId);
+    // After React has put the staff in.
+    requestAnimationFrame(() => sceneRef.current?.scrollIntoView({ block: "nearest", behavior: "smooth" }));
+  }
+
+  /** ▶ in the music box. The staff above changes; the list, and the button pressed, stay put. */
+  function playBox(songId: string, button?: HTMLElement) {
+    holdRef.current?.();
+    holdRef.current = button ? holdInPlace(button) : null;
     if (boxPlaying === songId) { silence(); return; }
     const group = box.find((c) => c.song.id === songId);
     if (!group || !walk) return;
@@ -692,10 +704,10 @@ export default function WalkPage() {
         : <ul>
             {box.map((c) => <li key={c.song.id} className={picked?.song.id === c.song.id ? "on" : undefined}>
               <button className="walk-box-pick" aria-pressed={picked?.song.id === c.song.id}
-                onClick={() => { if (boxPlaying && boxPlaying !== c.song.id) silence(); setBoxPick(c.song.id); }}>
+                onClick={() => pickBox(c.song.id)}>
                 <b>♪ {songTitle(c.song, lang)}</b> <span className="muted">{composerName(c.song.composer, lang)} · {t("walk.similar", { n: Math.max(...c.bars.map(likeness)) })}</span>
                 {c.total > 1 && <span className="walk-box-more">{moreHidden(c.bars.length, c.total, lang)}</span>}</button>
-              <button className="button" onClick={() => playBox(c.song.id)}>
+              <button className="button" onClick={(e) => playBox(c.song.id, e.currentTarget)}>
                 {t(boxPlaying === c.song.id ? "common.stop" : c.bars.length > 1 ? "walk.playJoined" : "walk.play")}</button>
             </li>)}
           </ul>}

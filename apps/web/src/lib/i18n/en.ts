@@ -409,6 +409,8 @@ export const en: Record<Key, string> = {
   "share.onMap": "View on map",
   "share.instaShared": "Link copied. For a story, paste it into a link sticker.",
   "share.instaSaved": "Card saved and link copied. Post the card on Instagram; for a story, paste the link into a link sticker.",
+  "share.instaSharedLink": "The link couldn't be copied. For a story, put this link in a link sticker: {link}",
+  "share.instaSavedLink": "Card saved; the link couldn't be copied. Post the card on Instagram; for a story, put this link in a link sticker: {link}",
   "friend.squirrel": "Chipmunk",
   "friend.mouse": "Country Mouse",
 
