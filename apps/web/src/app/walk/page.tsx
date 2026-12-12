@@ -6,6 +6,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useLang } from "@/components/Lang";
 import { PhraseStaff } from "@/components/PhraseStaff";
 import { ScenePreview } from "@/components/ScenePreview";
+import { ShareSheet } from "@/components/ShareSheet";
 import { WalkMap } from "@/components/WalkMap";
 import { lighting, sunPosition } from "@/lib/daylight";
 import { barEvents, type Bar } from "@/lib/expedition";
@@ -13,12 +14,13 @@ import { composerName, placeName, songTitle } from "@/lib/i18n/names";
 import { saveMapStart } from "@/lib/mapStart";
 import type { Key } from "@/lib/melody";
 import { play, stopPlayback } from "@/lib/player";
+import { sharedSpotId } from "@/lib/shareCard";
 import { barKey } from "@/lib/showcase";
 import { compassLabel } from "@/lib/viewMap";
 import {
-  canStand, collections, facesPhrase, forkBetween, forksOn, forkWays, hint, isWall, joinedEvents, joinedSpans, knownCollected, landmarkNear,
-  lineLength, loadCollected, moreHidden, moveBy, nearestLine, nearestView, parseWalk, parseWalkIndex, poseAt, QUIET_BAR, saveCollected,
-  routeBetween, routeLength, runOn, skylineBar, skylinePlace, spanPlayhead, spotInEarshot, stickAt, stickAxis, stopBetween, turnBetween, walkLines,
+  approach, bestSpot, canStand, collections, distanceM, facesPhrase, forkBetween, forksOn, forkWays, hint, isWall, joinedEvents, joinedSpans, knownCollected, landmarkNear,
+  lineLength, loadCollected, lookHere, moreHidden, moveBy, nearestLine, parseWalk, parseWalkIndex, poseAt, QUIET_BAR, saveCollected,
+  routeBetween, routeLength, runOn, runSeconds, skylineBar, skylinePlace, spanPlayhead, spotHere, spotInEarshot, stickAt, stickAxis, stopBetween, turnBetween, walkLines, withCollected,
   DEFAULT_FRIEND, FRIENDS, friendName, loadFriend, saveFriend, type Fork, type Friend, type Gait, type Leg, type Walk, type WalkEntry, type WalkSpot,
 } from "@/lib/walk";
 import { landmarkLine, pickLine, type LineKind } from "@/lib/walkLines";
@@ -94,7 +96,16 @@ export default function WalkPage() {
   const [knob, setKnob] = useState<{ x: number; y: number } | null>(null);
   // Running to a stop tapped on the map: the stop's id while on the way.
   const [running, setRunning] = useState<string | null>(null);
-  const runRef = useRef<{ legs: Leg[]; speed: number; spot: WalkSpot } | null>(null);
+  // The stop whose share card is open; keys do not walk while it is.
+  const [shareSpot, setShareSpot] = useState<WalkSpot | null>(null);
+  const sharing = useRef(false);
+  useEffect(() => { sharing.current = !!shareSpot; if (shareSpot) held.current.clear(); }, [shareSpot]);
+  // The way along the streets, when it started, how long it takes, where on the streets it set off
+  // and the walker's step off that line then (shrinking to nothing at the stop).
+  const runRef = useRef<{
+    legs: Leg[]; length: number; start: number; seconds: number; from: { line: number; at: number };
+    offset: { lat: number; lon: number }; spot: WalkSpot;
+  } | null>(null);
   // The moment the street is lit for (ms); set after mount, then kept current once a minute.
   const [clock, setClock] = useState<number | null>(null);
   useEffect(() => {
@@ -145,12 +156,24 @@ export default function WalkPage() {
         const parsed = parseWalk(data);
         if (!parsed) throw new Error("format");
         const start = poseAt(parsed.route, 0);
-        const first: View = { lat: start.lat, lon: start.lon, heading: start.bearing, gait: "idle" };
+        // A shared card's link: start on its stop, facing the sound.
+        const sharedId = sharedSpotId(window.location.search);
+        const shared = sharedId ? parsed.spots.find((s) => s.id === sharedId) : undefined;
+        const at = shared?.bar.places[0];
+        const first: View = at
+          ? { lat: at.lat, lon: at.lon, heading: at.heading, gait: "idle" }
+          : { lat: start.lat, lon: start.lon, heading: start.bearing, gait: "idle" };
+        if (shared) {
+          autoLine.current = shared.line ?? 0;
+          autoAt.current = shared.at;
+          visited.current.add(shared.id);
+        }
         viewRef.current = first;
         setView(first);
         setWalk(parsed);
         setCollected(knownCollected(parsed, loadCollected(parsed.id)));
-        sayKind("start", 5000);
+        if (shared) say(translate(langRef.current, "walk.sharedStart"), 6000);
+        else sayKind("start", 5000);
       })
       .catch(() => setError(true));
     fetch(`${BASE}/walk/index.json`)
@@ -158,7 +181,7 @@ export default function WalkPage() {
       .then((data) => setWalks(parseWalkIndex(data)))
       .catch(() => setWalks([]));
     return () => { stopPlayback(); window.clearTimeout(lineTimer.current); };
-  }, [sayKind]);
+  }, [say, sayKind]);
 
   const silence = useCallback(() => {
     stopPlayback();
@@ -207,24 +230,29 @@ export default function WalkPage() {
       } else if (runRef.current) {
         // Running to a tapped stop: along the streets, past other sounds and forks without stopping.
         const run = runRef.current;
-        const next = runOn(run.legs, run.speed * dt);
-        run.legs = next.legs;
+        const done = Math.min(1, (now - run.start) / 1000 / run.seconds);
+        const next = run.legs.length ? runOn(run.legs, done * run.length) : { line: run.from.line, at: run.from.at, backwards: false };
         const pose = poseAt(lines[next.line].route, next.at);
-        const fade = Math.max(0, 1 - dt * 2.5);
-        autoOffset.current = { lat: autoOffset.current.lat * fade, lon: autoOffset.current.lon * fade };
+        // The step off the street's line shrinks with the way left, to nothing at the stop.
+        const off = 1 - done;
+        autoOffset.current = { lat: run.offset.lat * off, lon: run.offset.lon * off };
         lat = pose.lat + autoOffset.current.lat;
         lon = pose.lon + autoOffset.current.lon;
-        heading = norm(heading + turnBetween(heading, next.backwards ? pose.bearing + 180 : pose.bearing) * Math.min(1, dt * 6));
-        gait = "run";
-        if (!next.legs.length) {
+        if (run.length >= 1) heading = norm(heading + turnBetween(heading, next.backwards ? pose.bearing + 180 : pose.bearing) * Math.min(1, dt * 6));
+        gait = run.length >= 1 ? "run" : "walk";
+        if (done >= 1) {
           runRef.current = null;
           setRunning(null);
           gait = "idle";
+          const stop = run.spot.bar.places[0];
+          lat = stop.lat;
+          lon = stop.lon;
+          autoOffset.current = { lat: 0, lon: 0 };
           // Auto-walk goes on from here; this sound is the one being heard, not one to stop at again.
-          autoLine.current = next.line;
-          autoAt.current = next.at;
+          autoLine.current = run.spot.line ?? 0;
+          autoAt.current = run.spot.at;
           visited.current.add(run.spot.id);
-          turnAnim.current = { from: heading, turn: turnBetween(heading, run.spot.bar.places[0].heading), start: now + 300 };
+          turnAnim.current = { from: heading, turn: turnBetween(heading, stop.heading), start: now + 300 };
         }
       } else if (autoRef.current) {
         const line = autoLine.current;
@@ -246,6 +274,10 @@ export default function WalkPage() {
           autoRef.current = false;
           setAuto(false);
           gait = "idle";
+          // On the stop's own point, where its phrase can be heard (not still a step off the line).
+          lat = spot.bar.places[0].lat;
+          lon = spot.bar.places[0].lon;
+          autoOffset.current = { lat: 0, lon: 0 };
           // Ears up, a breath, then turn to where the sound comes from.
           turnAnim.current = { from: heading, turn: turnBetween(heading, spot.bar.places[0].heading), start: now + 700 };
         } else if (forkHere) {
@@ -269,7 +301,7 @@ export default function WalkPage() {
         }
         // Letting go of a turn close to a sound settles exactly on it.
         if (!turnInput && wasTurning) {
-          const spot = spotInEarshot(walk, lat, lon);
+          const spot = spotHere(walk, lat, lon);
           if (spot && facesPhrase(spot, heading)) heading = spot.bar.places[0].heading;
         }
         if (moveInput) {
@@ -299,7 +331,7 @@ export default function WalkPage() {
   const listenRef = useRef<() => void>(() => {});
   useEffect(() => {
     const down = (e: KeyboardEvent) => {
-      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
+      if (sharing.current || e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
       const input = KEYS[e.code];
       if (input) { e.preventDefault(); held.current.add(input); return; }
       if (e.code === "Space" && !e.repeat && !(e.target instanceof HTMLButtonElement)) { e.preventDefault(); listenRef.current(); }
@@ -312,20 +344,23 @@ export default function WalkPage() {
     return () => { window.removeEventListener("keydown", down); window.removeEventListener("keyup", up); window.removeEventListener("blur", clear); };
   }, []);
 
+  // Heard within earshot; its phrase is played, scored and collected only standing at the stop,
+  // where the roofline in front is the one the phrase was matched with.
   const spot = useMemo(() => (walk ? spotInEarshot(walk, view.lat, view.lon) : null), [walk, view.lat, view.lon]);
-  const facing = !!spot && facesPhrase(spot, view.heading);
-  const near = useMemo(() => (walk ? nearestView(walk, view.lat, view.lon) : null), [walk, view.lat, view.lon]);
-  const look = near?.look ?? spot?.look ?? null;
-  const land = near?.look ? near.land : spot?.land ?? null;
+  const atSpot = useMemo(() => (walk ? spotHere(walk, view.lat, view.lon) : null), [walk, view.lat, view.lon]);
+  const facing = !!atSpot && facesPhrase(atSpot, view.heading);
+  const { look, land } = useMemo(() => (walk ? lookHere(walk, view.lat, view.lon) : { look: null, land: null }), [walk, view.lat, view.lon]);
   const key = useMemo<Key>(() => (spot ? barKey(spot.bar) : C_MAJOR), [spot]);
   const landmark = walk ? landmarkNear(walk, view.lat, view.lon) : null;
-  // Always the skyline where the walker stands, also when facing a sound: the player has turned
-  // to compare that roofline with the notes, so the view must not jump to the stop's own point.
+  // The skyline where the walker stands. Settled exactly on a stop's heading, it is the stop's own
+  // scored ridge: the stored all-around one is sampled every few degrees and blurs roof edges.
   const frontPlace = useMemo(() => {
     if (!walk || !look) return null;
-    return skylinePlace(look, walk.look_step, view.heading, walk.fov, { lat: view.lat, lon: view.lon, label: landmark ?? undefined }, land);
-  }, [walk, look, land, view.heading, view.lat, view.lon, landmark]);
-  const frontBar = spot && facing ? spot.bar : ownBar ?? QUIET_BAR;
+    const here = skylinePlace(look, walk.look_step, view.heading, walk.fov, { lat: view.lat, lon: view.lon, label: landmark ?? undefined }, land);
+    const stop = atSpot?.bar.places[0];
+    return stop && Math.abs(turnBetween(stop.heading, view.heading)) < 0.5 ? { ...here, ridge: stop.ridge } : here;
+  }, [walk, look, land, view.heading, view.lat, view.lon, landmark, atSpot]);
+  const frontBar = atSpot && facing ? atSpot.bar : ownBar ?? QUIET_BAR;
   // One sun for the whole walk (its start), so it does not drift while walking.
   const sun = useMemo(() => (walk && clock !== null ? sunPosition(new Date(clock), walk.route[0][0], walk.route[0][1]) : null), [walk, clock]);
   const frontLight = useMemo(() => (walk && sun ? lighting(sun, view.heading, walk.fov) : undefined), [walk, sun, view.heading]);
@@ -364,9 +399,9 @@ export default function WalkPage() {
   const collect = useCallback((s: WalkSpot) => {
     setCollected((ids) => {
       if (ids.includes(s.id) || !walk) return ids;
-      const next = [...ids, s.id];
-      saveCollected(walk.id, next);
-      return next;
+      // Stored ids this build does not show are kept, not overwritten.
+      saveCollected(walk.id, withCollected(loadCollected(walk.id), s.id));
+      return [...ids, s.id];
     });
   }, [walk]);
 
@@ -375,8 +410,8 @@ export default function WalkPage() {
     if (!walk || !look) return;
     if (playhead !== null) { silence(); return; }
     setBoxPlaying(null);
-    if (spot && facing) {
-      const s = spot;
+    if (atSpot && facing) {
+      const s = atSpot;
       setBoxPick(null);
       play(barEvents(s.bar), {
         bpm: walk.bpm, instrument: "music_box", onProgress: setPlayhead,
@@ -391,20 +426,22 @@ export default function WalkPage() {
       bpm: walk.bpm, instrument: "music_box", onProgress: setPlayhead,
       onEnd: () => { setPlayhead(null); setOwnBar(null); },
     });
-  }, [walk, look, playhead, spot, facing, key, collect, silence, sayKind]);
+  }, [walk, look, playhead, atSpot, facing, key, collect, silence, sayKind]);
   useEffect(() => { listenRef.current = listen; }, [listen]);
 
   if (error) return <main className="walk-page"><p className="error">{t("walk.loadFailed")}</p><Link href="/">{t("common.back")}</Link></main>;
   if (!walk) return <main className="walk-page"><p className="muted">{t("walk.loading")}</p></main>;
 
   const found = new Set(collected);
-  const heard = !!spot && found.has(spot.id);
-  const song = spot ? walk.songs.find((s) => s.id === spot.song) : undefined;
+  const heard = !!atSpot && found.has(atSpot.id);
+  const song = atSpot ? walk.songs.find((s) => s.id === atSpot.song) : undefined;
   const box = collections(walk, collected);
   // The music-box song shown in the staff area: the one playing, else the one picked.
   const picked = box.find((c) => c.song.id === (boxPlaying ?? boxPick)) ?? null;
   const pickedSpans = picked ? joinedSpans(picked.bars) : [];
-  const bubble = line || (spot && !facing ? hint(view.heading, spot.bar.places[0].heading, lang) : "");
+  const bubble = line || (atSpot
+    ? (facing ? "" : hint(view.heading, atSpot.bar.places[0].heading, lang))
+    : spot && !running ? approach(view.heading, view, spot.bar.places[0], lang) : "");
   const lines = walkLines(walk);
   const here = nearestLine(lines, view.lat, view.lon);
   const progress = Math.round((here.at / (lineLength(lines[here.line]) || 1)) * 100);
@@ -437,14 +474,18 @@ export default function WalkPage() {
     turnAnim.current = null;
     const legs = routeBetween(lines, near, { line: target.line ?? 0, at: target.at });
     const length = routeLength(legs);
-    if (length < 1) {
+    const stop = target.bar.places[0];
+    const away = distanceM(viewRef.current, stop);
+    if (length < 1 && away < 1) {
       runRef.current = null;
       setRunning(null);
       visited.current.add(target.id);
-      turnAnim.current = { from: viewRef.current.heading, turn: turnBetween(viewRef.current.heading, target.bar.places[0].heading), start: performance.now() };
+      turnAnim.current = { from: viewRef.current.heading, turn: turnBetween(viewRef.current.heading, stop.heading), start: performance.now() };
       return;
     }
-    runRef.current = { legs, speed: Math.max(RUN_SPEED, length / RUN_SECONDS), spot: target };
+    // Across the street as well as along it: the run ends on the stop's own point.
+    const seconds = runSeconds(length, away, RUN_SPEED, WALK_SPEED, RUN_SECONDS);
+    runRef.current = { legs, length, start: performance.now(), seconds, from: near, offset: autoOffset.current, spot: target };
     setRunning(target.id);
     say(t(length > 300 ? "walk.runFar" : "walk.runNear"), 2000);
   }
@@ -489,11 +530,15 @@ export default function WalkPage() {
     go(line, at);
   }
 
+  function closeShare() { setShareSpot(null); }
+
   function stopAuto() { autoRef.current = false; setAuto(false); runRef.current = null; setRunning(null); }
 
+  /** Turn to the sound standing at it; within earshot but farther, first walk over to it. */
   function faceSound() {
     if (!spot) return;
-    turnAnim.current = { from: viewRef.current.heading, turn: turnBetween(viewRef.current.heading, spot.bar.places[0].heading), start: performance.now() };
+    if (!atSpot) { runTo(spot.id); return; }
+    turnAnim.current = { from: viewRef.current.heading, turn: turnBetween(viewRef.current.heading, atSpot.bar.places[0].heading), start: performance.now() };
   }
 
   function playBox(songId: string) {
@@ -538,7 +583,7 @@ export default function WalkPage() {
   };
   const onPointerUp = () => {
     drag.current = null;
-    const heading = spot && facesPhrase(spot, viewRef.current.heading) ? spot.bar.places[0].heading : viewRef.current.heading;
+    const heading = atSpot && facesPhrase(atSpot, viewRef.current.heading) ? atSpot.bar.places[0].heading : viewRef.current.heading;
     viewRef.current = { ...viewRef.current, heading, gait: "idle" };
     setView(viewRef.current);
   };
@@ -604,7 +649,7 @@ export default function WalkPage() {
           : auto
             ? <button className="button" onClick={stopAuto}>{t("walk.stopAuto")}</button>
             : <button className="button" onClick={startAuto}>{t(spot ? "walk.keepWalking" : "walk.auto")}</button>}
-        {spot && !facing && <button className="button" onClick={faceSound}>{t("walk.faceSound")}</button>}
+        {spot && !facing && !running && <button className="button" onClick={faceSound}>{t(atSpot ? "walk.faceSound" : "walk.goSound")}</button>}
         <span className="muted walk-count">{t("walk.count", { n: collected.length, total: walk.spots.length })}</span>
       </div>
     </div>
@@ -621,19 +666,21 @@ export default function WalkPage() {
             <span className="muted"> · {composerName(picked.song.composer, lang)} · {t("common.likeness", { n: Math.max(...picked.bars.map(likeness)) })}</span>
             {" "}<button className="walk-scene-close" onClick={() => { if (boxPlaying) silence(); setBoxPick(null); }}>
               {t(spot && facing ? "walk.toSound" : "common.close")}</button>
+            {" "}<button className="walk-share" onClick={() => setShareSpot(bestSpot(walk, picked))}>↗ {t("walk.shareCard")}</button>
           </div>
         </section>
-      : spot && facing && <section className="walk-scene" ref={sceneRef} aria-label={t("walk.heardAria")}>
-      <PhraseStaff bar={spot.bar} landscape playhead={playhead} />
+      : atSpot && facing && <section className="walk-scene" ref={sceneRef} aria-label={t("walk.heardAria")}>
+      <PhraseStaff bar={atSpot.bar} landscape playhead={playhead} />
       <div className="walk-answer" aria-live="polite">
         {heard && song
           ? <><span className="hero-song">♪ {songTitle(song, lang)}</span>
-              <span className="muted"> · {composerName(song.composer, lang)} · {t("common.likeness", { n: Math.round(spot.bar.places[0].score * 100) })}</span></>
+              <span className="muted"> · {composerName(song.composer, lang)} · {t("common.likeness", { n: Math.round(atSpot.bar.places[0].score * 100) })}</span>
+              {" "}<button className="walk-share" onClick={() => setShareSpot(atSpot)}>↗ {t("walk.shareCard")}</button></>
           : <span className="muted">{t(playhead === null ? "walk.tryPlay" : "walk.playing")}</span>}
       </div>
       <p className="walk-links">
         <Link href="/">{t("walk.shootHere")}</Link>
-        <Link href="/map" onClick={() => saveMapStart({ lat: spot.bar.places[0].lat, lon: spot.bar.places[0].lon, heading: view.heading })}>
+        <Link href="/map" onClick={() => saveMapStart({ lat: atSpot.bar.places[0].lat, lon: atSpot.bar.places[0].lon, heading: view.heading })}>
           {t("walk.mapHere")}</Link>
       </p>
     </section>}
@@ -655,5 +702,6 @@ export default function WalkPage() {
       <p className="muted walk-note">{t("walk.boxNote")}</p>
     </section>
     <p className="walk-note muted walk-foot">{t("walk.foot")}</p>
+    {shareSpot && <ShareSheet walk={walk} spot={shareSpot} onClose={closeShare} />}
   </main>;
 }

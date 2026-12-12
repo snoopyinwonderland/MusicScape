@@ -178,6 +178,15 @@ export function routeBetween(lines: WalkLine[], from: { line: number; at: number
   return legs.filter((leg) => Math.abs(leg.to - leg.from) > 0.01);
 }
 
+/**
+ * How long a run to a tapped stop takes: `length` m along the streets at `run` m/s (faster for a
+ * far stop, so it takes at most about `longest` s), and at least the `away` m straight to the
+ * stop at `walk` m/s, so a stop across the street is walked over to rather than jumped to.
+ */
+export function runSeconds(length: number, away: number, run: number, walk: number, longest: number): number {
+  return Math.max(0.4, length / Math.max(run, length / longest), away / walk);
+}
+
 /** Meters of a run. */
 export function routeLength(legs: Leg[]): number {
   return legs.reduce((sum, leg) => sum + Math.abs(leg.to - leg.from), 0);
@@ -415,6 +424,47 @@ export function spotInEarshot(walk: Walk, lat: number, lon: number, radius = HEA
   return best;
 }
 
+/**
+ * Standing at a stop: closer than this to its point, the nearest grid point is the stop's own
+ * (grid points are ≥ 12 m apart), so the skyline drawn is the one its phrase was scored on.
+ * Within earshot but farther, the roofline in front is another one: a few meters across the
+ * street it often fits the phrase not at all, so the phrase is heard and scored only here.
+ */
+export const AT_SPOT_M = 5;
+
+/** The stop the walker stands at, or null. */
+export function spotHere(walk: Walk, lat: number, lon: number): WalkSpot | null {
+  return spotInEarshot(walk, lat, lon, AT_SPOT_M);
+}
+
+/**
+ * The all-around skyline (and land) to draw here: at a stop its own, the one its phrase was
+ * scored from (near a junction another grid point can be nearer than the stop's), else the
+ * nearest grid point's, else a stop's within earshot.
+ */
+export function lookHere(walk: Walk, lat: number, lon: number): { look: (number | null)[] | null; land: (number | null)[] | null } {
+  const stop = spotHere(walk, lat, lon);
+  if (stop) return { look: stop.look, land: stop.land ?? null };
+  const near = nearestView(walk, lat, lon);
+  if (near?.look) return { look: near.look, land: near.land };
+  const heard = spotInEarshot(walk, lat, lon);
+  return { look: heard?.look ?? null, land: heard?.land ?? null };
+}
+
+/** Compass bearing (deg, clockwise from north) from a to b. */
+export function bearingTo(a: { lat: number; lon: number }, b: { lat: number; lon: number }): number {
+  const [east, north] = legMeters([a.lat, a.lon], [b.lat, b.lon]);
+  return ((Math.atan2(east, north) * 180) / Math.PI + 360) % 360;
+}
+
+/** Within earshot but not at the stop: which way to walk to it, from the walker's point of view. */
+export function approach(heading: number, from: { lat: number; lon: number }, to: { lat: number; lon: number }, lang: Lang = "ko"): string {
+  const d = turnBetween(heading, bearingTo(from, to));
+  const a = Math.abs(d);
+  const way = a <= 45 ? "ahead" : a >= 135 ? "behind" : d > 0 ? "right" : "left";
+  return translate(lang, "walk.closer", { way: translate(lang, `walk.way.${way}`) });
+}
+
 /** The landmark within `within` meters, nearest first, or null. */
 export function landmarkNear(walk: Walk, lat: number, lon: number, within = 60): string | null {
   let best: string | null = null;
@@ -463,11 +513,18 @@ export function loadCollected(walkId: string): string[] {
 
 /**
  * Stored ids this walk still has, once each. A rebuilt walk may drop a stop, and walks built
- * before ids named their phrase ("gwanghwamun-1") meant another song: those are forgotten.
+ * before ids named their phrase ("gwanghwamun-1") meant another song: those are not shown, but
+ * stay stored (see `withCollected`), so a later build that brings the stop back finds them.
  */
 export function knownCollected(walk: Walk, ids: string[]): string[] {
   const here = new Set(walk.spots.map((s) => s.id));
   return [...new Set(ids)].filter((id) => here.has(id));
+}
+
+/** The stored ids with one more, keeping the ones this build of the walk does not show. */
+export function withCollected(stored: string[], id: string): string[] {
+  const ids = [...new Set(stored)];
+  return ids.includes(id) ? ids : [...ids, id];
 }
 
 export function saveCollected(walkId: string, ids: string[]) {
@@ -498,6 +555,16 @@ export function collections(walk: Walk, collected: string[]): Collection[] {
   }
   for (const c of out) c.bars.sort((a, b) => a.index - b.index);
   return out;
+}
+
+/** The stop of a collected song's best-fitting phrase (ties: the earlier in the song): its share card. */
+export function bestSpot(walk: Walk, c: Collection): WalkSpot | null {
+  let best: WalkSpot | null = null;
+  for (const bar of c.bars) {
+    const spot = walk.spots.find((s) => s.song === c.song.id && s.bar.index === bar.index);
+    if (spot && (!best || spot.bar.places[0].score > best.bar.places[0].score)) best = spot;
+  }
+  return best;
 }
 
 /** For a song hidden in several places on this walk: "●○ 같은 곡이 1곳 더 숨어 있어요"; "" when only one. */
