@@ -402,7 +402,10 @@ export const en: Record<Key, string> = {
   "share.to": "Post to {site}",
   "share.text": "I found a phrase of '{song}' in the rooftops of {where} (shape likeness {n}). Hear it from the same spot.",
   "share.cardFoot": "Open the link to start right here, facing the same way",
-  "share.note": "Posting to a site sends only the text and the link; save the card image and add it yourself. The link holds only the walk and the phrase, never your location.",
+  "share.note": "Instagram gets only the card picture; the link is copied for you to paste into a story's link sticker. X, Threads and Facebook get only the text and the link, so save the card and add it yourself. The map and coordinates on the card are where the phrase is, never your location.",
+  "share.onMap": "View on map",
+  "share.instaShared": "Link copied. For a story, paste it into a link sticker.",
+  "share.instaSaved": "Card saved and link copied. Post the card on Instagram; for a story, paste the link into a link sticker.",
   "friend.squirrel": "Chipmunk",
   "friend.mouse": "Country Mouse",
 

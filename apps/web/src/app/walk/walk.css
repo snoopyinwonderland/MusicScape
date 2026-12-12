@@ -205,5 +205,7 @@
 .share-actions, .share-sites { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
 .share-actions .button { flex: 1 1 0; padding: 10px 8px; }
 .share-sites .button { padding: 6px 10px; font-size: .8rem; text-decoration: none; }
+.share-where { margin: 10px 0 0; font-size: .8rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.share-where a { color: var(--accent); }
 .share-note { margin: 10px 0 0; font-size: .75rem; line-height: 1.45; }
 .share-notice { margin: 4px 0 0; min-height: 1.2em; font-size: .8rem; color: var(--accent); }

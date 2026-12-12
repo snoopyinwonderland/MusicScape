@@ -402,7 +402,10 @@ export const zh: Record<Key, string> = {
   "share.to": "发到{site}",
   "share.text": "我在{where}的屋顶线里找到了《{song}》的一小节（形状相似度 {n}分）。来同一个地方听听吧。",
   "share.cardFoot": "打开链接，就从这里朝同一个方向开始",
-  "share.note": "发到各网站时只会带上文字和链接，卡片图片请保存后一起上传。链接里只有步行路线和这一小节，不含你的位置。",
+  "share.note": "Instagram 只接收卡片图片，链接已帮你复制，可贴到快拍的链接贴纸里。微博、X、Threads、Facebook 只接收文字和链接，卡片图片请保存后一起上传。卡片上的地图和坐标是这一小节所在的地点，不含你的位置。",
+  "share.onMap": "在地图上查看",
+  "share.instaShared": "链接已复制。如果发快拍，请贴到链接贴纸里。",
+  "share.instaSaved": "卡片已保存，链接已复制。请把卡片发到 Instagram；如果发快拍，请把链接贴到链接贴纸里。",
   "friend.squirrel": "花栗鼠",
   "friend.mouse": "乡下老鼠",
 

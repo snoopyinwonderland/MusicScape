@@ -5,12 +5,14 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useLang } from "@/components/Lang";
 import { lighting, sunPosition } from "@/lib/daylight";
 import { composerName, placeName, songTitle } from "@/lib/i18n/names";
+import { mapImage } from "@/lib/mapImage";
 import {
-  CARD_FORMATS, CARD_SIZES, drawCard, postUrl, SITE_NAMES, sitesFor, spotLink, type CardFormat,
+  CARD_FORMATS, CARD_SIZES, cardLayout, drawCard, formatCoords, osmLink, postUrl, SITE_NAMES, sitesFor, spotLink,
+  type CardFormat,
 } from "@/lib/shareCard";
 import { staffImage } from "@/lib/staffImage";
 import { compassLabel } from "@/lib/viewMap";
-import { skylinePlace, type Walk, type WalkSpot } from "@/lib/walk";
+import { skylinePlace, walkLines, type Walk, type WalkSpot } from "@/lib/walk";
 
 const BASE = process.env.NEXT_PUBLIC_BASE_PATH ?? "";
 
@@ -30,8 +32,11 @@ export function ShareSheet({ walk, spot, onClose }: Props) {
   const blob = useRef<Blob | null>(null);
   const dialog = useRef<HTMLDivElement>(null);
   const [staff, setStaff] = useState<HTMLImageElement | null | undefined>(undefined);
+  // The street map for each card shape (its box differs), drawn when the shape is first picked.
+  const [maps, setMaps] = useState<Partial<Record<CardFormat, HTMLCanvasElement | null>>>({});
 
   const stop = spot.bar.places[0];
+  const coords = formatCoords(stop.lat, stop.lon);
   const song = walk.songs.find((s) => s.id === spot.song);
   const where = `${walk.city ? `${placeName(walk.city, lang)} ` : ""}${placeName(walk.name, lang)}`;
   const link = useMemo(() => spotLink(window.location.origin, BASE, walk.id, spot.id), [walk.id, spot.id]);
@@ -52,8 +57,19 @@ export function ShareSheet({ walk, spot, onClose }: Props) {
     return () => { live = false; };
   }, [spot]);
 
+  const map = maps[format];
   useEffect(() => {
-    if (staff === undefined) return;
+    if (map !== undefined) return;
+    let live = true;
+    const box = cardLayout(format).map;
+    mapImage({ lat: stop.lat, lon: stop.lon, w: box.w, h: box.h, lines: walkLines(walk).map((l) => l.route) })
+      .catch(() => null)
+      .then((img) => { if (live) setMaps((m) => ({ ...m, [format]: img })); });
+    return () => { live = false; };
+  }, [format, map, stop, walk]);
+
+  useEffect(() => {
+    if (staff === undefined || map === undefined) return;
     const { w, h } = CARD_SIZES[format];
     const canvas = document.createElement("canvas");
     canvas.width = w;
@@ -68,8 +84,8 @@ export function ShareSheet({ walk, spot, onClose }: Props) {
     ].filter(Boolean).join(" · ");
     drawCard(ctx, format, {
       brand: t("walk.title", { where }), headline: t("share.headline"), song: songName, detail,
-      foot: t("share.cardFoot"), site: `${window.location.host}${BASE}`,
-    }, { bar: spot.bar, place, light, staff, lang });
+      foot: t("share.cardFoot"), site: `${window.location.host}${BASE}`, coords,
+    }, { bar: spot.bar, place, light, staff, map, heading: stop.heading, fov: walk.fov, lang });
     // A card drawn for an earlier shape may finish after this one: it is dropped.
     let live = true;
     let url: string | null = null;
@@ -82,7 +98,7 @@ export function ShareSheet({ walk, spot, onClose }: Props) {
       setFailed(false);
     }, "image/png");
     return () => { live = false; if (url) URL.revokeObjectURL(url); };
-  }, [format, staff, spot, place, light, lang, song, songName, likeness, stop, where, t]);
+  }, [format, staff, map, spot, place, light, lang, song, songName, likeness, stop, where, coords, walk.fov, t]);
 
   // Focus once on opening (not on every render of the page behind), Escape closes.
   const close = useRef(onClose);
@@ -124,6 +140,21 @@ export function ShareSheet({ walk, spot, onClose }: Props) {
     try { await navigator.clipboard.writeText(link); flash(t("share.copied")); } catch { flash(link); }
   }
 
+  // Instagram takes only the picture: the link is copied for a story's link sticker. A phone hands
+  // the card to the app through its share sheet; a computer saves it and opens Instagram.
+  async function toInstagram() {
+    const f = file();
+    if (!f) return;
+    navigator.clipboard?.writeText(link).catch(() => {});
+    if (navigator.canShare?.({ files: [f] })) {
+      try { await navigator.share({ files: [f] }); flash(t("share.instaShared")); } catch { /* closed */ }
+      return;
+    }
+    save();
+    window.open("https://www.instagram.com/", "_blank", "noopener,noreferrer");
+    flash(t("share.instaSaved"));
+  }
+
   return <div className="share-backdrop" onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
     <div className="share-sheet" role="dialog" aria-modal="true" aria-label={t("share.title")} tabIndex={-1} ref={dialog}>
       <header>
@@ -145,9 +176,15 @@ export function ShareSheet({ walk, spot, onClose }: Props) {
         <button className="button" onClick={save} disabled={!preview}>{t("share.save")}</button>
         <button className="button" onClick={copy}>{t("share.copy")}</button>
       </div>
+      <p className="share-where">
+        <span aria-hidden="true">📍</span> {stop.label ? `${placeName(stop.label, lang)} · ` : ""}{coords} · <a href={osmLink(stop.lat, stop.lon)}
+          target="_blank" rel="noopener noreferrer">{t("share.onMap")}</a>
+      </p>
       <div className="share-sites">
-        {sitesFor(lang).map((site) => <a key={site} className="button" href={postUrl(site, shareText, link)} target="_blank" rel="noopener noreferrer">
-          {t("share.to", { site: SITE_NAMES[site] })}</a>)}
+        {sitesFor(lang).map((site) => site === "instagram"
+          ? <button key={site} className="button" onClick={toInstagram} disabled={!preview}>{t("share.to", { site: SITE_NAMES[site] })}</button>
+          : <a key={site} className="button" href={postUrl(site, shareText, link)} target="_blank" rel="noopener noreferrer">
+            {t("share.to", { site: SITE_NAMES[site] })}</a>)}
       </div>
       <p className="muted share-note">{t("share.note")}</p>
       <p className="share-notice" aria-live="polite">{notice}</p>
