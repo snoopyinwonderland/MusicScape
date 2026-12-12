@@ -145,21 +145,57 @@ test("steadyBar plays every phrase at one pace, rhythm kept", () => {
   assert.equal(parseSongFinds({ version: 1, id: "x", ko: "곡", bars: [fast] }).bars[0].notes[0][2], 0.5);
 });
 
-test("every note of every shipped phrase is written on its staff", () => {
-  // Guards the staff against dropping notes: written times come from the score, lengths from the
-  // stream, and every note must still get its own id in the MEI.
+test("a paced phrase is written in the score's lengths, played at the steady pace", () => {
+  // Sixteenths: played as eighths (pace 2), still written as sixteenths in the score's bar.
+  const bar = { index: 0, start: 0, length: 4, required: true, places: [],
+    notes: [[60, 0, 0.25], [62, 0.25, 0.25], [64, 0.5, 0.25], [65, 0.75, 0.25]],
+    staff: { meter: [2, 4], at: 1, measures: [2], onsets: [0, 0.25, 0.5, 0.75], number: "5" } };
+  const paced = steadyBar(bar);
+  assert.equal(paced.pace, 2);
+  assert.deepEqual(paced.notes.map((n) => n[2]), [0.5, 0.5, 0.5, 0.5]);
+  assert.deepEqual(barExcerpt(paced).notes.map((n) => [n.onset, n.duration]), [[0, 0.25], [0.25, 0.25], [0.5, 0.25], [0.75, 0.25]]);
+  assert.deepEqual(barExcerpt(paced).measures, [{ start: 0, length: 1, pickup: false }]);
+  assert.equal(steadyBar(paced).pace, 2, "pacing twice changes nothing");
+  // A file without `staff` is written in the score's lengths too.
+  const { staff: _none, ...open } = bar;
+  assert.deepEqual(barExcerpt(steadyBar(open)).notes.map((n) => n.duration), [0.25, 0.25, 0.25, 0.25]);
+});
+
+test("every note of every shipped phrase is drawn on its staff, as the pages load it", async () => {
+  // The pages pace each phrase on loading (parseShowcase, parseSongFinds, parseWalk); the staff is
+  // drawn from that bar, so this goes the same way down to Verovio's SVG.
+  const { createRequire } = await import("node:module");
+  const { pathToFileURL } = await import("node:url");
+  const { parseWalk } = await import("../src/lib/walk.ts");
+  const require = createRequire(import.meta.url);
+  const wasm = await import(pathToFileURL(require.resolve("verovio/wasm")));
+  const esm = await import(pathToFileURL(require.resolve("verovio/esm")));
+  const tk = new esm.VerovioToolkit(await wasm.default());
+  tk.setOptions({ breaks: "none", pageWidth: 60000, adjustPageWidth: true, adjustPageHeight: true, scale: 58,
+    header: "none", footer: "none" });
   const read = (path) => JSON.parse(readFileSync(new URL(`../public/${path}`, import.meta.url), "utf8"));
   const bars = [];
-  for (const f of readdirSync(new URL("../public/showcase/songs/", import.meta.url))) bars.push(...read(`showcase/songs/${f}`).bars);
-  for (const f of readdirSync(new URL("../public/walk/", import.meta.url)).filter((f) => f.endsWith(".json"))) {
-    for (const spot of read(`walk/${f}`).spots ?? []) bars.push(spot.bar);
+  bars.push(...parseShowcase(read("showcase/index.json")).scenes.map((s) => ["index", s.bar]));
+  for (const f of readdirSync(new URL("../public/showcase/songs/", import.meta.url))) {
+    const song = parseSongFinds(read(`showcase/songs/${f}`));
+    bars.push(...song.bars.map((b) => [song.id, b]));
   }
-  const short = [];
-  for (const bar of bars.filter((b) => b.staff)) {
-    const { noteIds } = excerptToMei(barExcerpt(bar), barKey(bar), barMeiOptions(bar));
-    const written = new Set(noteIds.values());
-    if (written.size !== bar.notes.length) short.push(`${bar.index}: ${written.size}/${bar.notes.length}`);
+  for (const f of readdirSync(new URL("../public/walk/", import.meta.url)).filter((f) => f.endsWith(".json") && f !== "index.json")) {
+    const walk = parseWalk(read(`walk/${f}`));
+    bars.push(...walk.spots.map((s) => [s.id, s.bar]));
   }
-  assert.ok(bars.length > 400);
+  const drawnOf = (bar) => {
+    const { mei, noteIds } = excerptToMei(barExcerpt(bar), barKey(bar), barMeiOptions(bar));
+    assert.ok(tk.loadData(mei), tk.getLog());
+    const svg = tk.renderToSVG(1);
+    return new Set([...noteIds].filter(([id]) => svg.includes(`id="${id}"`)).map(([, i]) => i)).size;
+  };
+  const short = bars.filter(([, b]) => b.staff).map(([where, b]) => [where, b, drawnOf(b)])
+    .filter(([, b, drawn]) => drawn !== b.notes.length).map(([where, b, drawn]) => `${where}#${b.index}: ${drawn}/${b.notes.length}`);
+  assert.ok(bars.length > 500);
+  assert.ok(bars.some(([, b]) => (b.pace ?? 1) !== 1), "some phrases are paced");
   assert.deepEqual(short, []);
+  // Rossini's Semiramide, which once kept 3 of its 16 notes.
+  const semiramide = bars.find(([where, b]) => where === "bel-raggio-lusinghier-from-semiramide" && b.index === 38)[1];
+  assert.equal(drawnOf(semiramide), 16);
 });

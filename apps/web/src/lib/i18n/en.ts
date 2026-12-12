@@ -401,6 +401,7 @@ export const en: Record<Key, string> = {
   "share.save": "Save image",
   "share.copy": "Copy link",
   "share.copied": "Link copied.",
+  "share.copyByHand": "Couldn't copy the link. Copy it yourself to send: {link}",
   "share.saved": "Image saved.",
   "share.to": "Post to {site}",
   "share.text": "I found a phrase of '{song}' in the rooftops of {where} (shape likeness {n}). Hear it from the same spot.",

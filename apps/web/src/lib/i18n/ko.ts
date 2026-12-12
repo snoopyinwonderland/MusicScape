@@ -404,6 +404,7 @@ export const ko = {
   "share.save": "이미지 저장",
   "share.copy": "링크 복사",
   "share.copied": "링크를 복사했어요.",
+  "share.copyByHand": "링크를 복사하지 못했어요. 이 링크를 직접 복사해 보내세요: {link}",
   "share.saved": "이미지를 저장했어요.",
   "share.to": "{site}에 올리기",
   "share.text": "{where}의 지붕선에서 '{song}' 한 소절을 찾았어요 (모양 닮음 {n}점). 같은 자리에서 들어 보세요.",

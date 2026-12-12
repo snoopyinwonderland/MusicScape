@@ -50,7 +50,10 @@ export const STEADY_BEAT = 0.5;
 type Note = [number, number, number];
 const scaled = (notes: Note[], k: number): Note[] => notes.map(([p, o, d]) => [p, o * k, d * k]);
 
-/** The phrase stretched or squeezed so its median note lasts `STEADY_BEAT` (rhythm kept). */
+/**
+ * The phrase stretched or squeezed so its median note lasts `STEADY_BEAT` (rhythm kept). Only the
+ * playing clock changes: `pace` keeps the factor so the staff still writes the score's lengths.
+ */
 export function steadyBar<B extends Bar>(bar: B): B {
   const lengths = bar.notes.map(([, , d]) => d).filter((d) => d > 0).sort((a, b) => a - b);
   if (lengths.length === 0) return bar;
@@ -58,8 +61,14 @@ export function steadyBar<B extends Bar>(bar: B): B {
   const median = lengths.length % 2 ? lengths[Math.floor(mid)] : (lengths[mid - 1] + lengths[mid]) / 2;
   const k = STEADY_BEAT / median;
   if (Math.abs(k - 1) < 1e-6) return bar;
-  return { ...bar, notes: scaled(bar.notes, k), ...(bar.tail ? { tail: scaled(bar.tail, k) } : {}) };
+  return {
+    ...bar, notes: scaled(bar.notes, k), ...(bar.tail ? { tail: scaled(bar.tail, k) } : {}),
+    pace: (bar.pace ?? 1) * k,
+  };
 }
+
+/** A note's length as the score writes it (undoing `steadyBar`), to a millionth of a beat. */
+const writtenLength = (bar: Bar, duration: number) => Math.round((duration / (bar.pace ?? 1)) * 1e6) / 1e6;
 
 export function parseShowcase(value: unknown): Showcase | null {
   const s = value as Showcase;
@@ -145,7 +154,8 @@ export function barExcerpt(bar: Bar): Excerpt {
     const starts: number[] = [];
     let t = -staff.at;
     for (const length of staff.measures) { starts.push(t); t += length; }
-    const end = bar.notes.reduce((e, [, , duration], i) => Math.max(e, staff.onsets[i] + duration), 0);
+    // Written times only: the score's onsets with its lengths (never the played, paced ones).
+    const end = bar.notes.reduce((e, [, , duration], i) => Math.max(e, staff.onsets[i] + writtenLength(bar, duration)), 0);
     const last = starts.length - 1;
     return {
       measures: starts.map((start, i) => {
@@ -157,15 +167,14 @@ export function barExcerpt(bar: Bar): Excerpt {
         const onset = staff.onsets[i];
         let measure = 0;
         while (measure < last && starts[measure + 1] <= onset + eps) measure++;
-        return { pitch, onset, duration, measure, matched: true };
+        return { pitch, onset, duration: writtenLength(bar, duration), measure, matched: true };
       }),
     };
   }
-  const end = bar.notes.reduce((e, [, onset, duration]) => Math.max(e, onset + duration), 0);
-  return {
-    measures: [{ start: 0, length: end, pickup: true }],
-    notes: bar.notes.map(([pitch, onset, duration]) => ({ pitch, onset, duration, measure: 0, matched: true })),
-  };
+  const notes = bar.notes.map(([pitch, onset, duration]) => (
+    { pitch, onset: writtenLength(bar, onset), duration: writtenLength(bar, duration), measure: 0, matched: true }));
+  const end = notes.reduce((e, n) => Math.max(e, n.onset + n.duration), 0);
+  return { measures: [{ start: 0, length: end, pickup: true }], notes };
 }
 
 /** The bar's place in the song's measures, if it has one that fits its notes. */

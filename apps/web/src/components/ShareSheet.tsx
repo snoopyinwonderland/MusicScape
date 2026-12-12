@@ -128,11 +128,16 @@ export function ShareSheet({ walk, spot, onClose }: Props) {
 
   async function share() {
     const f = file();
+    // No share sheet: the text and link go to the clipboard, or, refused, are shown to copy by hand.
+    if (!(f && navigator.canShare?.({ files: [f] })) && !navigator.share) {
+      try { await navigator.clipboard.writeText(`${shareText} ${link}`); flash(t("share.copied")); }
+      catch { flash(t("share.copyByHand", { link }), 12000); }
+      return;
+    }
     try {
       // With the picture where the phone can send one; the link rides in the text either way.
       if (f && navigator.canShare?.({ files: [f] })) await navigator.share({ files: [f], title: t("share.headline"), text: `${shareText} ${link}` });
-      else if (navigator.share) await navigator.share({ title: t("share.headline"), text: shareText, url: link });
-      else { await navigator.clipboard.writeText(`${shareText} ${link}`); flash(t("share.copied")); }
+      else await navigator.share({ title: t("share.headline"), text: shareText, url: link });
     } catch {
       // share sheet closed
     }
@@ -152,7 +157,7 @@ export function ShareSheet({ walk, spot, onClose }: Props) {
   }
 
   async function copy() {
-    try { await navigator.clipboard.writeText(link); flash(t("share.copied")); } catch { flash(link, 12000); }
+    try { await navigator.clipboard.writeText(link); flash(t("share.copied")); } catch { flash(t("share.copyByHand", { link }), 12000); }
   }
 
   // Instagram takes only the picture: the link is copied for a story's link sticker. A phone hands

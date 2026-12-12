@@ -401,6 +401,7 @@ export const zh: Record<Key, string> = {
   "share.save": "保存图片",
   "share.copy": "复制链接",
   "share.copied": "链接已复制。",
+  "share.copyByHand": "无法复制链接。请手动复制后发送：{link}",
   "share.saved": "图片已保存。",
   "share.to": "发到{site}",
   "share.text": "我在{where}的屋顶线里找到了《{song}》的一小节（形状相似度 {n}分）。来同一个地方听听吧。",

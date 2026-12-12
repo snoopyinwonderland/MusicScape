@@ -38,6 +38,11 @@ export interface Bar {
   places: Place[];
   /** Where the phrase sits in the song's measures, for bar lines on the staff (older files: none). */
   staff?: BarStaff;
+  /**
+   * Played beats per written beat, set on the page when `notes` and `tail` are stretched to one
+   * pace (`steadyBar`); absent = 1. The staff writes `duration / pace`: the score's lengths.
+   */
+  pace?: number;
 }
 
 /** `phrase_staff` in services/api/app/music/excerpt.py. All in quarters. */
